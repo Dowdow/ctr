@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CTR Web — gamepad test</title>
+<style>
+  body { margin: 0; padding: 1.5rem; background: #0a1640; color: #fff6e0; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { margin-top: 0; color: #ffd21f; font-style: italic; }
+  .pad { border: 2px solid #2c4596; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; background: #12245e; }
+  .warn { color: #ff8a80; font-weight: 700; }
+  .ok { color: #8f8; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .3rem; margin: .6rem 0; }
+  .b { padding: .3rem .5rem; border: 1px solid #2c4596; border-radius: 6px; font-size: .85rem; }
+  .b.on { background: #ff7a00; color: #2a1200; border-color: #ffd21f; }
+  .b.seen { border-color: #ffd21f; }
+  .axis { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+  .bar { position: relative; width: 200px; height: 10px; background: #0a1640; border: 1px solid #2c4596; }
+  .bar i { position: absolute; top: 0; bottom: 0; width: 4px; background: #ffd21f; }
+  #log { font: .85rem ui-monospace, monospace; white-space: pre; max-height: 30vh; overflow-y: auto; background: #000; padding: .6rem; border-radius: 6px; }
+  button { background: linear-gradient(#ffd21f, #ff7a00); border: 2px solid #e0201b; border-radius: 8px; padding: .4rem 1.2rem; font-weight: 900; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Gamepad test</h1>
+<p>Plug in the gamepad and press any button. Then press every button and stick once, in this order:
+  bottom, right, left, top face buttons, L, R, ZL, ZR, minus, plus, left stick click, right stick click,
+  d-pad up, down, left, right, home, capture. Then click <b>Copy report</b> and paste it in the chat.</p>
+<p><button id="copy">Copy report</button> <span id="copied"></span></p>
+<div id="pads"><p>No gamepad detected yet: press a button.</p></div>
+<h2>Presses, in order</h2>
+<div id="log"></div>
+<script>
+// What the game should get for each index of the W3C "standard" layout (by position, not by label).
+const STANDARD = ['bottom face → ✕ accelerate', 'right face → ○ item', 'left face → □ brake', 'top face → △ back',
+  'L/LB → L1', 'R/RB → R1', 'ZL/LT → L2', 'ZR/RT → R2', 'minus/back → Select', 'plus/start → Start',
+  'left stick click → L3', 'right stick click → R3', 'd-pad up', 'd-pad down', 'd-pad left', 'd-pad right', 'home'];
+const state = {}; // per gamepad index: seen buttons, axis min/max, press order
+const log = [];
+
+function frame() {
+  const pads = [...navigator.getGamepads()].filter(Boolean);
+  const root = document.getElementById('pads');
+  if (pads.length) root.innerHTML = '';
+  for (const p of pads) {
+    const s = state[p.index] ??= { seen: new Set(), down: new Set(), min: [], max: [] };
+    const standard = p.mapping === 'standard';
+    let html = `<div class="pad"><b>#${p.index} ${p.id}</b><br>mapping: ` +
+      (standard ? '<span class="ok">standard</span> (browser knows this pad)' :
+        `<span class="warn">"${p.mapping}"</span> (not standard: raw button order, SDL can only guess)`) +
+      `<br>${p.buttons.length} buttons, ${p.axes.length} axes<div class="grid">`;
+    p.buttons.forEach((b, i) => {
+      const on = b.pressed || b.value > 0.5;
+      if (on && !s.down.has(i)) { log.push(`pad ${p.index}  button ${i}` + (standard && STANDARD[i] ? `  (${STANDARD[i]})` : '')); s.seen.add(i); }
+      on ? s.down.add(i) : s.down.delete(i);
+      html += `<div class="b ${on ? 'on' : s.seen.has(i) ? 'seen' : ''}">${i}${b.value && b.value < 1 ? ' ' + b.value.toFixed(2) : ''}` +
+        `${standard && STANDARD[i] ? '<br><small>' + STANDARD[i] + '</small>' : ''}</div>`;
+    });
+    html += '</div>';
+    p.axes.forEach((a, i) => {
+      s.min[i] = Math.min(s.min[i] ?? a, a); s.max[i] = Math.max(s.max[i] ?? a, a);
+      html += `<div class="axis">axis ${i} <span class="bar"><i style="left:${(a + 1) * 98}px"></i></span> ${a.toFixed(2)}` +
+        ` <small>(min ${s.min[i].toFixed(2)} max ${s.max[i].toFixed(2)})</small></div>`;
+    });
+    root.innerHTML += html + '</div>';
+  }
+  document.getElementById('log').textContent = log.join('\n');
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.getElementById('copy').onclick = async () => {
+  const pads = [...navigator.getGamepads()].filter(Boolean).map((p) => ({
+    id: p.id, mapping: p.mapping, buttons: p.buttons.length, axes: p.axes.length,
+    axisRange: p.axes.map((_, i) => [state[p.index]?.min[i], state[p.index]?.max[i]].map((v) => +(v ?? 0).toFixed(2))),
+  }));
+  const report = JSON.stringify({ browser: navigator.userAgent, pads, presses: log }, null, 1);
+  await navigator.clipboard.writeText(report);
+  document.getElementById('copied').textContent = 'Copied.';
+};
+</script>
+</body>
+</html>

@@ -11,6 +11,13 @@ docker compose up -d --build
 # open http://localhost:8080 and pick your ctr-u.bin
 ```
 
+## Gamepads
+
+Plug in a gamepad and press a button: the side panel shows its buttons. Buttons go by position
+(bottom face button = accelerate). If a pad is not recognized, use "Remap buttons" in the panel.
+To support a new model for everyone, remap it in the panel (`/pad-test.html` shows raw buttons), then paste "Copy as profile"
+into `web/pad-profiles.js` (data only, no code change).
+
 ## Test
 
 ```sh
@@ -21,7 +28,7 @@ scripts/smoke-web.sh 60        # headless browser: lobby → race, screenshots i
 ## Update upstream
 
 ```sh
-git -C upstream pull origin main
+git -C upstream pull origin master
 git add upstream
 scripts/smoke-web.sh 60        # a patch that no longer applies fails the build
 ```
@@ -32,7 +39,7 @@ scripts/smoke-web.sh 60        # a patch that no longer applies fails the build
 upstream/  ctr-native (submodule, never edited)
 patches/   our changes to upstream
 src/       our C code + web CMake build
-web/       page
+web/       page (pads.js: gamepads, pad-profiles.js: pad layouts, icons/: Kenney Input Prompts, CC0)
 server/    Rust server
 ```
 

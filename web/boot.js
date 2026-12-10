@@ -5,6 +5,7 @@ let disc = null;
 var Module = {
   canvas: $('canvas'),
   ctrNet: net, // web/net.js
+  ctrPads: pads, // web/pads.js
   // SDL listens to the keyboard on the canvas only (default: the whole window, which blocks typing in the lobby)
   preRun: [() => { Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas'; }],
   print: (t) => console.log(t),
@@ -179,15 +180,17 @@ $('go').onclick = () => {
   startRace(Number($('track').value), soloCharacter, Number($('laps').value));
 };
 $('leave').onclick = () => { if (online) { online = false; net.leave(); history.replaceState(null, '', location.pathname); } show('home'); };
-$('copy').onclick = () => {
-  const code = $('room-code').textContent;
-  // navigator.clipboard only exists on https or localhost: fall back to a temporary text field
+// navigator.clipboard only exists on https or localhost: fall back to a temporary text field
+function copyText(text) {
   const fallback = () => {
-    const t = Object.assign(document.createElement('textarea'), { value: code });
+    const t = Object.assign(document.createElement('textarea'), { value: text });
     document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
   };
-  (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).catch(fallback)
-    .finally(() => note('room-note', `Code ${code} copied: send it to your friends.`));
+  return (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).catch(fallback);
+}
+$('copy').onclick = () => {
+  const code = $('room-code').textContent;
+  copyText(code).finally(() => note('room-note', `Code ${code} copied: send it to your friends.`));
 };
 
 // Remove the loading screen once the engine has started, then finished, loading the track.
@@ -199,3 +202,95 @@ function hideLoadingWhenReady() {
     else if (seenLoading) { clearInterval(timer); $('loading').hidden = true; $('canvas').focus(); }
   }, 250);
 }
+
+// --- Controls panel --------------------------------------------------------------
+// Icons: Kenney "Input Prompts" (CC0, web/icons/LICENSE-kenney.txt). Buttons by position (bottom face button = ✕).
+const ICONS = {
+  playstation: { cross: 'playstation_button_color_cross', circle: 'playstation_button_color_circle', square: 'playstation_button_color_square',
+    triangle: 'playstation_button_color_triangle', l1: 'playstation_trigger_l1', r1: 'playstation_trigger_r1', l2: 'playstation_trigger_l2',
+    r2: 'playstation_trigger_r2', select: 'playstation3_button_select', start: 'playstation3_button_start', dpad: 'playstation_dpad',
+    stick: 'playstation_stick_l_horizontal' },
+  switch: { cross: 'switch_button_b', circle: 'switch_button_a', square: 'switch_button_y', triangle: 'switch_button_x', l1: 'switch_button_l',
+    r1: 'switch_button_r', l2: 'switch_button_zl', r2: 'switch_button_zr', select: 'switch_button_minus', start: 'switch_button_plus',
+    dpad: 'switch_dpad', stick: 'switch_stick_l_horizontal' },
+  xbox: { cross: 'xbox_button_color_a', circle: 'xbox_button_color_b', square: 'xbox_button_color_x', triangle: 'xbox_button_color_y',
+    l1: 'xbox_lb', r1: 'xbox_rb', l2: 'xbox_lt', r2: 'xbox_rt', select: 'xbox_button_view', start: 'xbox_button_menu', dpad: 'xbox_dpad',
+    stick: 'xbox_stick_l_horizontal' },
+};
+const ACTION_NAMES = { cross: 'Accelerate', square: 'Brake', circle: 'Item', triangle: 'Back', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2',
+  select: 'Select', start: 'Start', up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right' };
+// [action, gamepad buttons, keyboard keys (icon names)]; a string alone starts a section
+const CONTROLS = ['Driving',
+  ['Accelerate', ['cross'], ['c']],
+  ['Brake / reverse', ['square'], ['x']],
+  ['Use item', ['circle'], ['v']],
+  ['Hop / powerslide', ['r1', 'l1'], ['shift']],
+  ['L2 / R2', ['l2', 'r2'], ['ctrl']],
+  ['Steer', ['stick', 'dpad'], ['arrow_left', 'arrow_right']],
+  'Menus',
+  ['Navigate', ['dpad'], ['arrow_up', 'arrow_down', 'arrow_left', 'arrow_right']],
+  ['Confirm', ['cross'], ['c']],
+  ['Back', ['triangle'], ['z']],
+  ['Pause', ['start'], ['enter']],
+  ['Select', ['select'], ['space']],
+  'Window',
+  ['Fullscreen', [], ['f11']]];
+
+const icon = (name, alt) => Object.assign(document.createElement('img'), { src: `icons/${name}.svg`, alt, title: alt, className: 'icon' });
+const button = (text, onclick) => Object.assign(document.createElement('button'), { className: 'secondary', textContent: text, onclick });
+
+let remapper = null;
+function renderControls() {
+  const pad = pads.connected()[0];
+  const fam = pad ? pads.family(pad) : null;
+  const info = $('pad-info');
+  info.replaceChildren();
+  if (!pad) info.append(Object.assign(document.createElement('p'), { className: 'note', textContent: 'No gamepad: plug one in and press a button.' }));
+  else {
+    const src = pads.source(pad);
+    const name = Object.assign(document.createElement('div'), { className: 'pad-name', textContent: '🎮 ' + pad.id.replace(/\s*\(.*\)\s*$/, '') });
+    // recognized pads get a check mark next to their name (reason in the tooltip); unknown ones a hint
+    info.append(name);
+    if (src === 'guess') info.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Unknown model: if buttons are wrong, remap them.' }));
+    else name.append(Object.assign(document.createElement('span'), { className: 'ok', textContent: ' ✓',
+      title: { standard: 'Recognized by the browser', profile: 'Known model', custom: 'Your own button layout' }[src] }));
+    const row = Object.assign(document.createElement('div'), { className: 'row' });
+    row.append(button('Remap buttons', () => startRemap(pad)));
+    if (src === 'custom') {
+      row.append(button('Default layout', () => { pads.reset(pad); renderControls(); }));
+      row.append(button('Copy as profile', (e) => copyText(pads.profileText(pad)).then(() => { e.target.textContent = 'Copied'; })));
+    }
+    info.append(row);
+  }
+  const rows = [];
+  for (const c of CONTROLS) {
+    const tr = document.createElement('tr');
+    if (typeof c === 'string') {
+      // column titles share the first section's row
+      tr.innerHTML = rows.length ? `<th colspan="3">${c}</th>` : `<th>${c}</th><th class="col">${pad ? 'Gamepad' : ''}</th><th class="col">Keyboard</th>`;
+      rows.push(tr);
+      continue;
+    }
+    const [label, gp, keys] = c;
+    const cells = [document.createElement('td'), document.createElement('td'), document.createElement('td')];
+    cells[0].textContent = label;
+    if (pad) cells[1].append(...gp.map((a) => icon(ICONS[fam][a], a)));
+    cells[2].append(...keys.map((k) => icon('keyboard_' + k, k)));
+    tr.append(...cells);
+    rows.push(tr);
+  }
+  $('controls').replaceChildren(...rows);
+}
+function startRemap(pad) {
+  $('remap').hidden = false;
+  remapper = pads.remap(pad, (action, step) => {
+    $('remap-action').textContent = ACTION_NAMES[action];
+    $('remap-step').textContent = `(${step + 1}/${pads.REMAP_ORDER.length})`;
+  }, () => { remapper = null; $('remap').hidden = true; renderControls(); });
+}
+$('remap-skip').onclick = () => remapper?.skip();
+$('remap-cancel').onclick = () => remapper?.cancel();
+pads.onChange = renderControls;
+addEventListener('gamepadconnected', renderControls);
+addEventListener('gamepaddisconnected', renderControls);
+renderControls();

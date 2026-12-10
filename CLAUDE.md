@@ -31,7 +31,7 @@ out/        local outputs (logs, screenshots), ignored
 - Prefer code in `src/` over a patch. Keep patches small; in `game/` only call sites guarded by `#ifdef CTR_WEB` (later `CTR_NET`), never rewrite a function.
 - `src/web_race.c` is `#include`d into the game's unity TU by patches (005, 006) so it can use `GAME_TRACKER` and the enums directly.
 - Making or changing a patch: `scripts/edit-patches.sh start` (git repo in `.patch-work/`, one commit per patch), edit and commit there (see the script header), then `scripts/edit-patches.sh finish` (rewrites `patches/`, checks they apply on a clean upstream).
-- Updating upstream: `git -C upstream pull origin main`, commit the submodule, rebuild; a failing patch tells you what to fix. Upstream is very active (≈200 commits Sep–Dec 2026, big refactors in `game/`): update often, in small steps. Never `git submodule update --remote` by accident.
+- Updating upstream: `git -C upstream pull origin master`, commit the submodule, rebuild; a failing patch tells you what to fix. Upstream is very active (≈200 commits Sep–Dec 2026, big refactors in `game/`): update often, in small steps. Never `git submodule update --remote` by accident.
 - The Emscripten port (platform layer + CMake) could be proposed upstream one day; lobby/networking stay here.
 
 ## Commands
@@ -71,7 +71,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`.
 - `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`.
-- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD).
+- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL.
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
 
 ## Race-only mode
@@ -81,6 +81,13 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Returning to the lobby clears `ptrActiveMenu` (the skipped main menu used to close the "Quit?" box).
 - The page shows its own loading screen (with a short attribution notice we wrote) and hides it when `WebRace_IsLoading()` (wasm export, polled every 250 ms) goes back to 0 after being 1.
 - Tested by the user: lobby, race, quit from pause and from the end of a race.
+
+## Gamepads (web)
+
+- SDL on Emscripten only maps pads the browser reports as `mapping: "standard"`; many pads are not (e.g. PowerA Switch pad in Chrome/Windows: raw buttons, d-pad as a hat on one axis). So the page reads them: `web/pads.js` (Gamepad API → PSX bits, once per engine frame via `src/web_input.c`, patch 009). Keyboard still goes through SDL.
+- Layout order: player's own remap (localStorage) → browser "standard" → `web/pad-profiles.js` (data only, keyed by `vendor:product`, format `b1` / `a6+` / `h9`) → standard guess. "Copy as profile" in the panel gives a line for that file. Buttons by position: bottom face button = ✕.
+- `/pad-test.html`: raw Gamepad API viewer + report, to add new pads.
+- Icons: Kenney Input Prompts (CC0) in `web/icons/`, only the files used.
 
 ## Online races (phase 3, lockstep)
 

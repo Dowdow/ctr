@@ -1,0 +1,31 @@
+diff --git a/platform/native_input.c b/platform/native_input.c
+index 4d4f1e0..f59f1c4 100644
+--- a/platform/native_input.c
++++ b/platform/native_input.c
+@@ -465,6 +465,10 @@ internal void NativeInput_ApplyController(s32 slot)
+ 	snapshot->analog[3] = NativeInput_AxisToByte(leftY);
+ }
+ 
++#ifdef CTR_WEB
++#include "web_input.c" // src/: gamepads read by the page instead of SDL
++#endif
++
+ internal u16 NativeInput_ReadKeyboard(void)
+ {
+ 	const struct NativeInputKeyboardMapping *mapping = &s_keyboardMapping;
+@@ -792,7 +796,15 @@ void Platform_InputUpdate(void)
+ 	for (s32 slot = 0; slot < NATIVE_INPUT_MAX_CONTROLLERS; slot++)
+ 	{
+ 		NativeInput_ResetSnapshot(slot);
++#ifndef CTR_WEB
+ 		NativeInput_ApplyController(slot);
++#endif
++	}
++#ifdef CTR_WEB
++	WebInput_ApplyPads();
++#endif
++	for (s32 slot = 0; slot < NATIVE_INPUT_MAX_CONTROLLERS; slot++)
++	{
+ 		NativeInput_ApplyKeyboard(slot, keyboardButtons);
+ 	}
+ 	NativeInput_WritePadBus();

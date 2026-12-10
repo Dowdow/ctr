@@ -4,17 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CTR Web</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏎️</text></svg>">
 <style>
   /* palette inspired by the game: night blue, orange, yellow, red; racing checker pattern */
   :root { --bg: #0a1640; --panel: #12245e; --line: #2c4596; --text: #fff6e0; --muted: #b9c4ec; --orange: #ff7a00; --yellow: #ffd21f; --red: #e0201b; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: radial-gradient(circle at 30% 20%, #1b3a9c 0%, var(--bg) 65%); color: var(--text); font: 15px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
-  header { flex: none; padding: .7rem 1.5rem; display: flex; align-items: baseline; gap: 1rem; background: linear-gradient(90deg, var(--red), var(--orange) 55%, var(--yellow)); color: #1a0d00; position: relative; }
-  header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; background: repeating-conic-gradient(#111 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
-  header h1 { margin: 0; font-size: 1.35rem; font-weight: 900; font-style: italic; letter-spacing: .02em; }
-  header span { font-size: .9rem; font-weight: 600; opacity: .8; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.5rem; padding: 2rem 1.5rem 1.5rem; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 1.5rem; padding: 1.5rem; }
   #screen { min-height: 0; background: #000; border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange), 0 10px 30px #0008; display: grid; place-items: center; overflow: hidden; }
   canvas { display: block; outline: none; } /* size is managed by SDL: don't set it in CSS */
   #setup { max-width: 440px; padding: 2rem; text-align: center; }
@@ -59,22 +56,33 @@
   #characters button.taken { opacity: .55; cursor: not-allowed; }
   #characters button.taken::before { content: "🔒 "; }
   aside { min-height: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; }
-  aside h2 { font-size: .95rem; margin: 1rem 0 .4rem; color: var(--yellow); font-style: italic; text-transform: uppercase; letter-spacing: .05em; }
-  aside h2:first-child { margin-top: 0; }
+  #logo { display: block; width: 200px; margin: 0 0 .8rem; }
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
   td { padding: .25rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   td:last-child { text-align: right; white-space: nowrap; }
-  kbd { display: inline-block; min-width: 1.6em; padding: 0 .4em; border: 1px solid var(--orange); border-bottom-width: 3px; border-radius: 4px; background: #0a1640; color: var(--yellow); font: .85rem ui-monospace, monospace; text-align: center; }
+  /* controls panel: action | gamepad | keyboard */
+  #pad-info { display: flex; flex-direction: column; gap: .4rem; margin-bottom: .8rem; }
+  #pad-info .pad-name { font-weight: 700; }
+  #pad-info .ok { color: #5fe07a; font-weight: 900; cursor: help; }
+  #pad-info .row button { padding: .3rem .6rem; font-size: .85rem; }
+  #remap { margin-bottom: .8rem; padding: .6rem; border: 2px solid var(--orange); border-radius: 8px; }
+  #remap p { margin: 0 0 .5rem; }
+  #remap b { color: var(--yellow); }
+  #controls th { text-align: left; padding: 1rem 0 .3rem; color: var(--yellow); font-style: italic; text-transform: uppercase; letter-spacing: .05em; font-size: .9rem; }
+  #controls tr:first-child th { padding-top: 0; }
+  #controls td { padding: .35rem .3rem; vertical-align: middle; font-size: .95rem; }
+  #controls td:first-child { padding-left: 0; white-space: nowrap; }
+  #controls td:nth-child(2), #controls td:nth-child(3) { white-space: nowrap; }
+  #controls td:nth-child(3) { text-align: right; }
+  #controls th.col { color: var(--muted); font-size: .75rem; font-style: normal; font-weight: 400; letter-spacing: .08em; }
+  #controls th.col:last-child { text-align: right; }
+  #controls img.icon { width: 28px; height: 28px; vertical-align: middle; }
   .note { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
   /* narrow screen: the key list goes below the game, the page stays fixed */
-  @media (max-width: 1150px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 35%; } }
+  @media (max-width: 1260px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 35%; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>CTR Web</h1>
-  <span>Racing in the browser — prototype</span>
-</header>
 
 <main>
   <section id="screen">
@@ -122,39 +130,27 @@
   </section>
 
   <aside>
-    <h2>Driving</h2>
-    <table>
-      <tr><td>Accelerate (✕)</td><td><kbd>C</kbd></td></tr>
-      <tr><td>Brake / reverse (□)</td><td><kbd>X</kbd></td></tr>
-      <tr><td>Use item (○)</td><td><kbd>V</kbd></td></tr>
-      <tr><td>Hop / powerslide (R1, L1)</td><td><kbd>Shift</kbd></td></tr>
-      <tr><td>L2 / R2</td><td>Left / right <kbd>Ctrl</kbd></td></tr>
-      <tr><td>Steer</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
-    </table>
+    <svg id="logo" viewBox="0 0 200 40" role="img" aria-label="CTR Web">
+      <defs><pattern id="checker" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff"/><rect width="4" height="4" fill="#111"/><rect x="4" y="4" width="4" height="4" fill="#111"/></pattern>
+        <linearGradient id="flame" x1="0" x2="1"><stop offset="0" stop-color="#ff4a1c"/><stop offset=".55" stop-color="#ff7a00"/><stop offset="1" stop-color="#ffd21f"/></linearGradient></defs>
+      <path d="M4 6 L30 6 L26 34 L0 34 Z" fill="url(#checker)" stroke="#ffd21f" stroke-width="2"/>
+      <text x="38" y="30" font-family="system-ui, sans-serif" font-size="28" font-weight="900" font-style="italic" fill="url(#flame)">CTR<tspan fill="#fff6e0" stroke="none" dx="6" font-size="20">Web</tspan></text>
+    </svg>
+    <div id="pad-info"></div>
+    <div id="remap" hidden>
+      <p>Press the button for <b id="remap-action"></b> <span class="note" id="remap-step"></span></p>
+      <div class="row"><button id="remap-skip" class="secondary">Skip</button><button id="remap-cancel" class="secondary">Cancel</button></div>
+    </div>
+    <table id="controls"></table>
 
-    <h2>Menus</h2>
-    <table>
-      <tr><td>Navigate</td><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td></tr>
-      <tr><td>Confirm (✕)</td><td><kbd>C</kbd></td></tr>
-      <tr><td>Back (△)</td><td><kbd>Z</kbd> <span class="note">(W on AZERTY)</span></td></tr>
-      <tr><td>Start / pause</td><td><kbd>Enter</kbd></td></tr>
-      <tr><td>Select</td><td><kbd>Space</kbd></td></tr>
-    </table>
-
-    <h2>Window</h2>
-    <table>
-      <tr><td>Fullscreen</td><td><kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd></td></tr>
-      <tr><td>Keyboard → next player</td><td><kbd>F4</kbd></td></tr>
-      <tr><td>Gamepad → next player</td><td><kbd>F6</kbd></td></tr>
-    </table>
-
-    <h2>Gamepad</h2>
-    <p class="note">Plug it in, then press a button so the browser detects it.</p>
+    <p class="note">Keys go by position: on AZERTY, Z is W.</p>
     <p class="note">Click the game screen if the keyboard stops responding.</p>
   </aside>
 </main>
 
 <script src="net.js"></script>
+<script src="pad-profiles.js"></script>
+<script src="pads.js"></script>
 <script src="boot.js"></script>
 <script src="ctr_web.js"></script>
 </body>
