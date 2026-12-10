@@ -1,7 +1,19 @@
-diff -ruN a/game/230/MM_Title.c b/game/230/MM_Title.c
---- a/game/230/MM_Title.c	2026-12-10 13:05:28.129826632 +0100
-+++ b/game/230/MM_Title.c	2026-12-10 13:05:28.149613849 +0100
-@@ -459,7 +459,7 @@
+From e5b127f2ecf0a736ed50a4216e243b9c14b00a50 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:03 +0100
+Subject: [PATCH] 002-web-thread-signatures
+
+---
+ game/230/MM_Title.c   | 5 +++--
+ game/233/CS_Credits.c | 2 +-
+ include/functions.h   | 4 ++--
+ 3 files changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/game/230/MM_Title.c b/game/230/MM_Title.c
+index 4084c7a..3d3faa6 100644
+--- a/game/230/MM_Title.c
++++ b/game/230/MM_Title.c
+@@ -459,7 +459,7 @@ static inline void MM_Title_UpdateTrophySpecLight(struct Instance *titleInst)
  	INST_GETIDPP(titleInst)->halfVector.z = view.z;
  }
  
@@ -10,7 +22,7 @@ diff -ruN a/game/230/MM_Title.c b/game/230/MM_Title.c
  {
  	struct Instance **titleInstances;
  	struct Instance *titleInst;
-@@ -574,7 +574,8 @@
+@@ -574,7 +574,8 @@ u16 MM_Title_ThTick(struct Thread *title)
  		register u32 introFramePage CTR_PSX_REGISTER("$3");
  
  		CTR_PSX_LOAD_SYMBOL_PAGE(introFramePage, MM_TITLE_INTRO_FRAME_ASM_NAME);
@@ -20,10 +32,11 @@ diff -ruN a/game/230/MM_Title.c b/game/230/MM_Title.c
  	}
  }
  
-diff -ruN a/game/233/CS_Credits.c b/game/233/CS_Credits.c
---- a/game/233/CS_Credits.c	2026-12-10 13:05:28.133003996 +0100
-+++ b/game/233/CS_Credits.c	2026-12-10 13:05:28.149666406 +0100
-@@ -463,7 +463,7 @@
+diff --git a/game/233/CS_Credits.c b/game/233/CS_Credits.c
+index 0d87dda..452d8ba 100644
+--- a/game/233/CS_Credits.c
++++ b/game/233/CS_Credits.c
+@@ -463,7 +463,7 @@ void CS_Credits_DrawEpilogue(struct CreditsObj *co)
  	}
  }
  
@@ -32,10 +45,11 @@ diff -ruN a/game/233/CS_Credits.c b/game/233/CS_Credits.c
  {
  	s16 i;
  	struct CreditsObj *co = &cs_creditsObj;
-diff -ruN a/include/functions.h b/include/functions.h
---- a/include/functions.h	2026-12-10 13:05:28.128794883 +0100
-+++ b/include/functions.h	2026-12-10 13:05:28.149472424 +0100
-@@ -823,7 +823,7 @@
+diff --git a/include/functions.h b/include/functions.h
+index 483ba74..f1ab834 100644
+--- a/include/functions.h
++++ b/include/functions.h
+@@ -823,7 +823,7 @@ s32 MM_TransitionInOut(struct TransitionMeta *meta, s32 framesPassed, s32 numFra
  void MM_Title_MenuUpdate(void);
  void MM_Title_SetTrophyDPP(void);
  void MM_Title_CameraMove(struct Title *title, s16 frameIndex);
@@ -44,7 +58,7 @@ diff -ruN a/include/functions.h b/include/functions.h
  void MM_Title_Init(void);
  void MM_Title_CameraReset(void);
  void MM_Title_KillThread(void);
-@@ -1118,7 +1118,7 @@
+@@ -1118,7 +1118,7 @@ void CS_Credits_Init(void);
  char *CS_Credits_GetNextString(char *str);
  void CS_Credits_DestroyCreditGhost(void);
  void CS_Credits_AnimateCreditGhost(struct Instance *dst, struct Instance *src, s16 index);

@@ -19,7 +19,7 @@ patches/    changes to upstream as .patch files, applied in alphabetical order a
 src/        our C code (web platform, race-only mode, later networking) + web CMakeLists
 web/        HTML/JS page
 server/     Rust server (axum): static files with no-cache; WebSocket relay later
-scripts/    apply-patches.sh, smoke-native.sh, smoke-web.sh
+scripts/    apply-patches.sh, edit-patches.sh, smoke-native.sh, smoke-web.sh
 tests/      smoke-web.mjs (Playwright)
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
 assets/     the user's ctr-u.bin (ignored by git and docker)
@@ -30,7 +30,7 @@ out/        local outputs (logs, screenshots), ignored
 
 - Prefer code in `src/` over a patch. Keep patches small; in `game/` only call sites guarded by `#ifdef CTR_WEB` (later `CTR_NET`), never rewrite a function.
 - `src/web_race.c` is `#include`d into the game's unity TU by patches (005, 006) so it can use `GAME_TRACKER` and the enums directly.
-- Making a patch: copy `upstream/{game,include,platform}` twice into a temp dir (`a/`, `b/`), run `scripts/apply-patches.sh patches <dir>` on both, edit `b/`, then `diff -ruN a b > patches/NNN-name.patch`. Check it applies on a clean copy before building.
+- Making or changing a patch: `scripts/edit-patches.sh start` (git repo in `.patch-work/`, one commit per patch), edit and commit there (see the script header), then `scripts/edit-patches.sh finish` (rewrites `patches/`, checks they apply on a clean upstream).
 - Updating upstream: `git -C upstream pull origin main`, commit the submodule, rebuild; a failing patch tells you what to fix. Upstream is very active (≈200 commits Sep–Dec 2026, big refactors in `game/`): update often, in small steps. Never `git submodule update --remote` by accident.
 - The Emscripten port (platform layer + CMake) could be proposed upstream one day; lobby/networking stay here.
 

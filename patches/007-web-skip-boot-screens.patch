@@ -1,7 +1,18 @@
-diff -ruN a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
---- a/game/LOAD/LOAD_TenStages.c	2026-12-10 16:19:03.924034969 +0100
-+++ b/game/LOAD/LOAD_TenStages.c	2026-12-10 16:19:03.995416657 +0100
-@@ -112,7 +112,7 @@
+From d633f2f46abeca16226981d3280dbc4d248458a0 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:03 +0100
+Subject: [PATCH] 007-web-skip-boot-screens
+
+---
+ game/LOAD/LOAD_TenStages.c | 2 +-
+ game/MAIN/MainMain.c       | 2 ++
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
+index 92dabdf..ba5edc4 100644
+--- a/game/LOAD/LOAD_TenStages.c
++++ b/game/LOAD/LOAD_TenStages.c
+@@ -112,7 +112,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
  			LOAD_VramFile(bigfile, LOAD_FIRST_BOOT_COPYRIGHT_TIM_BIGFILE_INDEX, NULL, &vramSize, -1);
  			MainInit_VRAMDisplay();
  
@@ -10,10 +21,11 @@ diff -ruN a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
  			// NOTE(aalhendi): SCEA is already held by XA playback in MainMain. The copyright
  			// TIM has no XA, so keep it visible until the intro CSEQ reaches
  			// the point retail normally reaches while loading the ND crate.
-diff -ruN a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
---- a/game/MAIN/MainMain.c	2026-12-10 16:19:03.954911351 +0100
-+++ b/game/MAIN/MainMain.c	2026-12-10 16:19:03.995313886 +0100
-@@ -216,6 +216,7 @@
+diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
+index d65cf14..8e825e6 100644
+--- a/game/MAIN/MainMain.c
++++ b/game/MAIN/MainMain.c
+@@ -216,6 +216,7 @@ static inline void Main_StateZeroBody(void)
  	CseqMusic_Start(CSEQ_SONG_LEVEL, 0, NULL, 0, 0);
  	Music_Start(0);
  
@@ -21,7 +33,7 @@ diff -ruN a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
  	// "Start your engines, for Sony Computer..."
  	CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 0x50);
  
-@@ -229,6 +230,7 @@
+@@ -229,6 +230,7 @@ static inline void Main_StateZeroBody(void)
  		CDSYS_XAPauseAtEnd();
  	}
  

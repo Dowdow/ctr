@@ -1,7 +1,18 @@
-diff -ruN a/platform/native_glad.c b/platform/native_glad.c
---- a/platform/native_glad.c	2026-12-10 12:56:36.620600950 +0100
-+++ b/platform/native_glad.c	2026-12-10 12:56:36.634509082 +0100
-@@ -163,6 +163,11 @@
+From a927e7085aa26f5f897c36f7f68eb95b25dd7cf4 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:02 +0100
+Subject: [PATCH] 001-web-webgl2
+
+---
+ platform/native_glad.c     |  5 +++++
+ platform/native_renderer.c | 15 +++++++++++++--
+ 2 files changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/platform/native_glad.c b/platform/native_glad.c
+index 878d5b0..e43f35d 100644
+--- a/platform/native_glad.c
++++ b/platform/native_glad.c
+@@ -163,6 +163,11 @@ int gladLoadGL(void)
  {
  	int status = 0;
  
@@ -13,10 +24,11 @@ diff -ruN a/platform/native_glad.c b/platform/native_glad.c
  	if (open_gl())
  	{
  		status = gladLoadGLLoader(&get_proc);
-diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
---- a/platform/native_renderer.c	2026-12-10 12:56:36.620674424 +0100
-+++ b/platform/native_renderer.c	2026-12-10 12:56:36.635579891 +0100
-@@ -190,6 +190,11 @@
+diff --git a/platform/native_renderer.c b/platform/native_renderer.c
+index 08e515c..1c62b66 100644
+--- a/platform/native_renderer.c
++++ b/platform/native_renderer.c
+@@ -190,6 +190,11 @@ internal int NativeRenderer_InitialiseGLContext(char *windowName, int fullscreen
  	int major_version = 3;
  	int minor_version = 3;
  	int profile = SDL_GL_CONTEXT_PROFILE_CORE;
@@ -28,7 +40,7 @@ diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
  
  	// find best OpenGL version
  	do
-@@ -683,6 +688,12 @@
+@@ -683,6 +688,12 @@ typedef struct
  
  internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader);
  internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program);
@@ -41,7 +53,7 @@ diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
  internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader);
  internal void NativeRenderer_GenerateCommonTextures(void);
  internal void NativeRenderer_CompilePSXShader(GTEShader *sh, const char *source);
-@@ -917,14 +928,14 @@
+@@ -917,14 +928,14 @@ internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program)
  
  internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader)
  {

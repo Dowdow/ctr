@@ -1,7 +1,17 @@
-diff -ruN a/game/MAIN/MainRaceTrack.c b/game/MAIN/MainRaceTrack.c
---- a/game/MAIN/MainRaceTrack.c	2026-12-10 15:37:14.026065822 +0100
-+++ b/game/MAIN/MainRaceTrack.c	2026-12-10 15:37:14.053352200 +0100
-@@ -5,8 +5,16 @@
+From 7c7a1467ecc5fc016c942771681f5c36fa4207d5 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:03 +0100
+Subject: [PATCH] 005-web-race-only
+
+---
+ game/MAIN/MainRaceTrack.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/game/MAIN/MainRaceTrack.c b/game/MAIN/MainRaceTrack.c
+index 681b4f9..5529d09 100644
+--- a/game/MAIN/MainRaceTrack.c
++++ b/game/MAIN/MainRaceTrack.c
+@@ -5,8 +5,16 @@ extern struct GameTracker *g_gameTrackerPtr CTR_PSX_MATCH_SECTION(".sdata");
  extern LoadStage g_loadingStage CTR_PSX_MATCH_SECTION(".sdata");
  extern u32 g_loadingLevIdToLoad CTR_PSX_MATCH_SECTION(".sdata");
  

@@ -8,3 +8,4 @@ node_modules/
 /server/target/
 /.git
 /upstream/.git
+/.patch-work/

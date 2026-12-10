@@ -1,7 +1,17 @@
-diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
---- a/platform/native_renderer.c	2026-12-10 14:41:08.593212311 +0100
-+++ b/platform/native_renderer.c	2026-12-10 14:41:08.614042395 +0100
-@@ -690,8 +690,11 @@
+From 223701470043a95e940cff859a3f5d76efd10ac8 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:03 +0100
+Subject: [PATCH] 003-web-vram-readback
+
+---
+ platform/native_renderer.c | 27 +++++++++++++++++++++++++--
+ 1 file changed, 25 insertions(+), 2 deletions(-)
+
+diff --git a/platform/native_renderer.c b/platform/native_renderer.c
+index 1c62b66..43288e8 100644
+--- a/platform/native_renderer.c
++++ b/platform/native_renderer.c
+@@ -690,8 +690,11 @@ internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader);
  internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program);
  #ifdef __EMSCRIPTEN__
  #define GLSL_VERSION_LINE "#version 300 es\n"
@@ -13,7 +23,7 @@ diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
  #endif
  
  internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader);
-@@ -929,14 +932,14 @@
+@@ -929,14 +932,14 @@ internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program)
  internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader)
  {
  	const char *GLSL_HEADER_VERT = GLSL_VERSION_LINE
@@ -30,7 +40,7 @@ diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
  	                               "	precision highp float;\n"
  	                               "	#define varying     in\n"
  	                               "	#define texture2D   texture\n"
-@@ -1822,10 +1825,30 @@
+@@ -1822,10 +1825,30 @@ internal void NativeRenderer_SyncGpuVRAMToCPU(int x, int y, int w, int h)
  	glGetIntegerv(GL_PACK_ALIGNMENT, &previousPackAlignment);
  
  	glBindFramebuffer(GL_READ_FRAMEBUFFER, s_glVramFramebuffer);

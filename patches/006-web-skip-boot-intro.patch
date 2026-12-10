@@ -1,6 +1,16 @@
-diff -ruN a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
---- a/game/MAIN/MainMain.c	2026-12-10 16:05:30.714287375 +0100
-+++ b/game/MAIN/MainMain.c	2026-12-10 16:05:41.785359957 +0100
+From 2c91d53efc1dfbc9cf76e532b0c78821d56b6797 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:03 +0100
+Subject: [PATCH] 006-web-skip-boot-intro
+
+---
+ game/MAIN/MainMain.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
+index aaf6d70..d65cf14 100644
+--- a/game/MAIN/MainMain.c
++++ b/game/MAIN/MainMain.c
 @@ -1,4 +1,7 @@
  #include <common.h>
 +#ifdef CTR_WEB
@@ -9,7 +19,7 @@ diff -ruN a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
  
  char kartHwlPath[0x14] CTR_PSX_MATCH_SECTION(".data.kartHwlPath") = "\\sounds\\kart.hwl;1";
  
-@@ -165,7 +168,12 @@
+@@ -165,7 +168,12 @@ static inline void Main_StateZeroBody(void)
  	GAMEPROG_NewGame_OnBoot();
  	GAME_TRACKER->overlayIndex_null_notUsed = 0;
  

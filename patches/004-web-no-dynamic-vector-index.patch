@@ -1,7 +1,17 @@
-diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
---- a/platform/native_renderer.c	2026-12-10 15:04:00.688912266 +0100
-+++ b/platform/native_renderer.c	2026-12-10 15:04:00.705514768 +0100
-@@ -778,7 +778,13 @@
+From aa6eedc78b5af0c65ac64816314b8dc262b377a5 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
+Date: Thu, 10 Dec 2026 17:00:03 +0100
+Subject: [PATCH] 004-web-no-dynamic-vector-index
+
+---
+ platform/native_renderer.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/platform/native_renderer.c b/platform/native_renderer.c
+index 43288e8..59f6fbe 100644
+--- a/platform/native_renderer.c
++++ b/platform/native_renderer.c
+@@ -778,7 +778,13 @@ GLint u_psxTextureOutputStpLoc;
  	"		return color;\n"                                           \
  	"	}\n"
  
