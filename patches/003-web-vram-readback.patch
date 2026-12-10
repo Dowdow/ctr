@@ -1,0 +1,63 @@
+diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
+--- a/platform/native_renderer.c	2026-12-10 14:41:08.593212311 +0100
++++ b/platform/native_renderer.c	2026-12-10 14:41:08.614042395 +0100
+@@ -690,8 +690,11 @@
+ internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program);
+ #ifdef __EMSCRIPTEN__
+ #define GLSL_VERSION_LINE "#version 300 es\n"
++// web: GLSL ES only guarantees 9 bits for lowp int, too few for 16-bit PS1 VRAM pixels
++#define GLSL_INT_PRECISION "precision highp int;\n"
+ #else
+ #define GLSL_VERSION_LINE "\t#version 140\n"
++#define GLSL_INT_PRECISION "\tprecision lowp  int;\n"
+ #endif
+ 
+ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader);
+@@ -929,14 +932,14 @@
+ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader)
+ {
+ 	const char *GLSL_HEADER_VERT = GLSL_VERSION_LINE
+-	                               "	precision lowp  int;\n"
++	                               GLSL_INT_PRECISION
+ 	                               "	precision highp float;\n"
+ 	                               "	#define varying   out\n"
+ 	                               "	#define attribute in\n"
+ 	                               "	#define texture2D texture\n";
+ 
+ 	const char *GLSL_HEADER_FRAG = GLSL_VERSION_LINE
+-	                               "	precision lowp  int;\n"
++	                               GLSL_INT_PRECISION
+ 	                               "	precision highp float;\n"
+ 	                               "	#define varying     in\n"
+ 	                               "	#define texture2D   texture\n"
+@@ -1822,10 +1825,30 @@
+ 	glGetIntegerv(GL_PACK_ALIGNMENT, &previousPackAlignment);
+ 
+ 	glBindFramebuffer(GL_READ_FRAMEBUFFER, s_glVramFramebuffer);
++#ifdef __EMSCRIPTEN__
++	{
++		// web: WebGL2 only guarantees glReadPixels in RGBA; GL_RG reads fail on some GPUs
++		// and GPU-composed textures stay empty. Read RGBA, then repack R,G into u16.
++		local_persist u8 rgba[VRAM_WIDTH * VRAM_HEIGHT * 4];
++		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
++		glPixelStorei(GL_PACK_ALIGNMENT, 4);
++		glReadPixels(readRect.x, readRect.y, readRect.w, readRect.h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
++		for (int y = 0; y < readRect.h; y++)
++		{
++			const u8 *src = rgba + (size_t)y * readRect.w * 4;
++			u16 *dst = s_vram.cpuPixels + (size_t)(readRect.y + y) * VRAM_WIDTH + readRect.x;
++			for (int x = 0; x < readRect.w; x++)
++			{
++				dst[x] = (u16)(src[x * 4] | (src[x * 4 + 1] << 8));
++			}
++		}
++	}
++#else
+ 	glPixelStorei(GL_PACK_ROW_LENGTH, VRAM_WIDTH);
+ 	glPixelStorei(GL_PACK_ALIGNMENT, sizeof(u16));
+ 	glReadPixels(readRect.x, readRect.y, readRect.w, readRect.h, VRAM_FORMAT, GL_UNSIGNED_BYTE,
+ 	             s_vram.cpuPixels + (size_t)readRect.y * VRAM_WIDTH + readRect.x);
++#endif
+ 
+ 	for (int tileY = tileY0; tileY <= tileY1; tileY++)
+ 	{

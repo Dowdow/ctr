@@ -1,0 +1,17 @@
+diff -ruN a/platform/native_renderer.c b/platform/native_renderer.c
+--- a/platform/native_renderer.c	2026-12-10 15:04:00.688912266 +0100
++++ b/platform/native_renderer.c	2026-12-10 15:04:00.705514768 +0100
+@@ -778,7 +778,13 @@
+ 	"		return color;\n"                                           \
+ 	"	}\n"
+ 
++#ifdef __EMSCRIPTEN__
++// web: ANGLE/D3D11 emulates dynamic vector indexing (array[idx]) and gets it wrong on some Intel GPUs
++// -> wrong byte -> wrong palette entry -> missing 4/8-bit textures. A conditional avoids the emulation.
++#define GPU_ARRAY_FUNC "	float _idx2(vec2 array, int idx) { return idx == 0 ? array.x : array.y; }\n"
++#else
+ #define GPU_ARRAY_FUNC "	float _idx2(vec2 array, int idx) { return array[idx]; }\n"
++#endif
+ 
+ #define GPU_FRAGMENT_SAMPLE_SHADER(bit)                                                                                                               \
+ 	GPU_FETCH_VRAM_FUNC                                                                                                                               \

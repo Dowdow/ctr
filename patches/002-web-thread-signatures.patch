@@ -1,0 +1,55 @@
+diff -ruN a/game/230/MM_Title.c b/game/230/MM_Title.c
+--- a/game/230/MM_Title.c	2026-12-10 13:05:28.129826632 +0100
++++ b/game/230/MM_Title.c	2026-12-10 13:05:28.149613849 +0100
+@@ -459,7 +459,7 @@
+ 	INST_GETIDPP(titleInst)->halfVector.z = view.z;
+ }
+ 
+-u16 MM_Title_ThTick(struct Thread *title)
++void MM_Title_ThTick(struct Thread *title)
+ {
+ 	struct Instance **titleInstances;
+ 	struct Instance *titleInst;
+@@ -574,7 +574,8 @@
+ 		register u32 introFramePage CTR_PSX_REGISTER("$3");
+ 
+ 		CTR_PSX_LOAD_SYMBOL_PAGE(introFramePage, MM_TITLE_INTRO_FRAME_ASM_NAME);
+-		return CTR_PSX_PAGE_LVALUE(u16, introFramePage, MM_TITLE_INTRO_FRAME_PAGE_OFFSET, mm_titleIntroFrame);
++		// web: called through ThreadFunc (void); wasm rejects a mismatched return type, and the value was unused
++		(void)CTR_PSX_PAGE_LVALUE(u16, introFramePage, MM_TITLE_INTRO_FRAME_PAGE_OFFSET, mm_titleIntroFrame);
+ 	}
+ }
+ 
+diff -ruN a/game/233/CS_Credits.c b/game/233/CS_Credits.c
+--- a/game/233/CS_Credits.c	2026-12-10 13:05:28.133003996 +0100
++++ b/game/233/CS_Credits.c	2026-12-10 13:05:28.149666406 +0100
+@@ -463,7 +463,7 @@
+ 	}
+ }
+ 
+-void CS_Credits_ThTick(void)
++void CS_Credits_ThTick(struct Thread *thread)
+ {
+ 	s16 i;
+ 	struct CreditsObj *co = &cs_creditsObj;
+diff -ruN a/include/functions.h b/include/functions.h
+--- a/include/functions.h	2026-12-10 13:05:28.128794883 +0100
++++ b/include/functions.h	2026-12-10 13:05:28.149472424 +0100
+@@ -823,7 +823,7 @@
+ void MM_Title_MenuUpdate(void);
+ void MM_Title_SetTrophyDPP(void);
+ void MM_Title_CameraMove(struct Title *title, s16 frameIndex);
+-u16 MM_Title_ThTick(struct Thread *title);
++void MM_Title_ThTick(struct Thread *title);
+ void MM_Title_Init(void);
+ void MM_Title_CameraReset(void);
+ void MM_Title_KillThread(void);
+@@ -1118,7 +1118,7 @@
+ char *CS_Credits_GetNextString(char *str);
+ void CS_Credits_DestroyCreditGhost(void);
+ void CS_Credits_AnimateCreditGhost(struct Instance *dst, struct Instance *src, s16 index);
+-void CS_Credits_ThTick(void);
++void CS_Credits_ThTick(struct Thread *thread);
+ void CS_Credits_ThDestroy(struct Thread *self);
+ b32 CS_Credits_IsTextValid(void);
+ void CS_Credits_NewDancer(struct Thread *dancerTh, s16 dancerModelID);
