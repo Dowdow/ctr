@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTR Web</title>
+<style>
+  /* palette inspired by the game: night blue, orange, yellow, red; racing checker pattern */
+  :root { --bg: #0a1640; --panel: #12245e; --line: #2c4596; --text: #fff6e0; --muted: #b9c4ec; --orange: #ff7a00; --yellow: #ffd21f; --red: #e0201b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: radial-gradient(circle at 30% 20%, #1b3a9c 0%, var(--bg) 65%); color: var(--text); font: 15px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { flex: none; padding: .7rem 1.5rem; display: flex; align-items: baseline; gap: 1rem; background: linear-gradient(90deg, var(--red), var(--orange) 55%, var(--yellow)); color: #1a0d00; position: relative; }
+  header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; background: repeating-conic-gradient(#111 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
+  header h1 { margin: 0; font-size: 1.35rem; font-weight: 900; font-style: italic; letter-spacing: .02em; }
+  header span { font-size: .9rem; font-weight: 600; opacity: .8; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.5rem; padding: 2rem 1.5rem 1.5rem; }
+  #screen { min-height: 0; background: #000; border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange), 0 10px 30px #0008; display: grid; place-items: center; overflow: hidden; }
+  canvas { display: block; outline: none; } /* size is managed by SDL: don't set it in CSS */
+  #setup { max-width: 440px; padding: 2rem; text-align: center; }
+  #setup h2 { margin-top: 0; font-size: 1.2rem; color: var(--yellow); font-style: italic; }
+  #setup p { color: var(--muted); }
+  .file { display: block; margin: 1.2rem 0; padding: 1rem; border: 2px dashed var(--line); border-radius: 8px; cursor: pointer; }
+  .file:hover { border-color: var(--orange); }
+  .file input { display: block; margin: .5rem auto 0; color: var(--muted); }
+  button { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border: 2px solid var(--red); border-radius: 8px; padding: .6rem 1.8rem; font-weight: 900; font-style: italic; font-size: 1.05rem; cursor: pointer; }
+  button:disabled { opacity: .35; cursor: default; }
+  #status { min-height: 1.5em; font-size: .9rem; }
+  #screen { position: relative; }
+  #lobby { position: absolute; inset: 0; margin: auto; width: 360px; height: fit-content; padding: 1.5rem 1.8rem; background: var(--panel); border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange), 0 10px 40px #000c; display: flex; flex-direction: column; gap: .8rem; }
+  #lobby[hidden] { display: none; }
+  #loading { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
+  #loading[hidden] { display: none; }
+  #loading .loading-title { font-size: 1.6rem; font-weight: 900; font-style: italic; color: var(--yellow); animation: blink 1s ease-in-out infinite alternate; }
+  @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
+  #lobby h2 { margin: 0 0 .3rem; color: var(--yellow); font-style: italic; text-align: center; }
+  #lobby label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; }
+  #lobby select { flex: 1; max-width: 190px; padding: .35rem .5rem; background: var(--bg); color: var(--text); border: 1px solid var(--orange); border-radius: 6px; font: inherit; }
+  #lobby .note { text-align: center; }
+  aside { min-height: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; }
+  aside h2 { font-size: .95rem; margin: 1rem 0 .4rem; color: var(--yellow); font-style: italic; text-transform: uppercase; letter-spacing: .05em; }
+  aside h2:first-child { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  td { padding: .25rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:last-child { text-align: right; white-space: nowrap; }
+  kbd { display: inline-block; min-width: 1.6em; padding: 0 .4em; border: 1px solid var(--orange); border-bottom-width: 3px; border-radius: 4px; background: #0a1640; color: var(--yellow); font: .85rem ui-monospace, monospace; text-align: center; }
+  .note { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
+  /* narrow screen: the key list goes below the game, the page stays fixed */
+  @media (max-width: 1150px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 35%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>CTR Web</h1>
+  <span>Racing in the browser — prototype</span>
+</header>
+
+<main>
+  <section id="screen">
+    <div id="setup">
+      <h2>Disc image</h2>
+      <p>Pick your <code>ctr-u.bin</code> (NTSC-U, raw 2352 BIN). The file stays in your browser, nothing is sent to the server.</p>
+      <label class="file">Choose file
+        <input type="file" id="disc" accept=".bin">
+      </label>
+      <button id="start" disabled>Start</button>
+      <p id="status">Loading the engine…</p>
+    </div>
+    <canvas id="canvas" tabindex="-1" hidden></canvas>
+    <div id="loading" hidden>
+      <p class="loading-title">Loading…</p>
+      <p class="note">Crash Team Racing © 1999 Sony Computer Entertainment America, developed by Naughty Dog.<br>Unofficial fan project, not affiliated with the rights holders. Requires your own copy of the game.</p>
+    </div>
+    <form id="lobby" hidden>
+      <h2>New race</h2>
+      <label>Track <select id="track"></select></label>
+      <label>Character <select id="character"></select></label>
+      <label>Laps <select id="laps"><option>3</option><option>5</option><option>7</option></select></label>
+      <p class="note">7 bots fill the grid.</p>
+      <button type="submit">Start race</button>
+    </form>
+  </section>
+
+  <aside>
+    <h2>Driving</h2>
+    <table>
+      <tr><td>Accelerate (✕)</td><td><kbd>C</kbd></td></tr>
+      <tr><td>Brake / reverse (□)</td><td><kbd>X</kbd></td></tr>
+      <tr><td>Use item (○)</td><td><kbd>V</kbd></td></tr>
+      <tr><td>Hop / powerslide (R1, L1)</td><td><kbd>Shift</kbd></td></tr>
+      <tr><td>L2 / R2</td><td>Left / right <kbd>Ctrl</kbd></td></tr>
+      <tr><td>Steer</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+    </table>
+
+    <h2>Menus</h2>
+    <table>
+      <tr><td>Navigate</td><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td></tr>
+      <tr><td>Confirm (✕)</td><td><kbd>C</kbd></td></tr>
+      <tr><td>Back (△)</td><td><kbd>Z</kbd> <span class="note">(W on AZERTY)</span></td></tr>
+      <tr><td>Start / pause</td><td><kbd>Enter</kbd></td></tr>
+      <tr><td>Select</td><td><kbd>Space</kbd></td></tr>
+    </table>
+
+    <h2>Window</h2>
+    <table>
+      <tr><td>Fullscreen</td><td><kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd></td></tr>
+      <tr><td>Keyboard → next player</td><td><kbd>F4</kbd></td></tr>
+      <tr><td>Gamepad → next player</td><td><kbd>F6</kbd></td></tr>
+    </table>
+
+    <h2>Gamepad</h2>
+    <p class="note">Plug it in, then press a button so the browser detects it.</p>
+    <p class="note">Click the game screen if the keyboard stops responding.</p>
+  </aside>
+</main>
+
+<script src="boot.js"></script>
+<script src="ctr_web.js"></script>
+</body>
+</html>
