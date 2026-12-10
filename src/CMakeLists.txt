@@ -35,7 +35,7 @@ target_link_options(ctr_web PRIVATE
     -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=128MB
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3
     -sGL_ENABLE_GET_PROC_ADDRESS
-    -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,callMain
+    -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain
     -sINVOKE_RUN=0                  # main() is started by the page once the .bin is provided
     -sENVIRONMENT=web
     --profiling-funcs               # keep function names in error stacks

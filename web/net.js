@@ -1,0 +1,104 @@
+// Online races: room connection (lobby) and lockstep input exchange with the Rust relay (server/src/main.rs).
+// The engine calls frame()/waitFrame() once per race frame (src/web_race.c); each client sends its pad
+// for frame + DELAY and plays frame N only once it has every human's pad for N.
+const DELAY = 3;               // frames of input delay (100 ms at 30 fps)
+const NEUTRAL = [0, 0x8080];   // no button, sticks centred
+
+const net = {
+  race: { humans: 1, me: 0, characters: [0] }, // read by the engine when the lobby resolves
+  slot: -1,                    // our slot in the room, -1 = offline
+  ws: null,
+  code: '',
+  onWelcome: null, onRoom: null, onStart: null, onError: null, onClose: null, // set by boot.js
+
+  // create = host a new room with this code, otherwise join an existing one
+  connect(name, code, create) {
+    const q = new URLSearchParams({ room: code, name, ...(create ? { create: '1' } : {}) });
+    this.code = code;
+    this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
+    this.ws.binaryType = 'arraybuffer';
+    this.ws.onmessage = (e) => (typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)));
+    this.ws.onclose = () => { this.slot = -1; this.ws = null; this.onClose?.(); };
+  },
+  leave() { this.ws?.close(); },
+  send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
+
+  onText(m) {
+    if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
+    else if (m.t === 'room') this.onRoom?.(m);
+    else if (m.t === 'error') this.onError?.(m.message);
+    else if (m.t === 'start') { this.begin(m.roster); this.onStart?.(m); }
+    else if (m.t === 'left') { const d = this.driverOf.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
+    else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
+  },
+
+  // --- lockstep -----------------------------------------------------------------
+  begin(roster) {
+    this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character) };
+    this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
+    this.inputs = new Map();     // frame -> [[buttons, sticks] per driver]
+    this.left = new Map();       // driver -> last frame it sent before leaving
+    this.lastSent = DELAY - 1;
+    this.myHashes = new Map(); this.theirHashes = [];
+    for (let f = 0; f < DELAY; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
+  },
+  solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; },
+
+  onInput(dv) {
+    const d = this.driverOf?.get(dv.getUint8(0));
+    if (d === undefined) return;
+    const frame = dv.getUint32(1, true);
+    if (!this.inputs.has(frame)) this.inputs.set(frame, []);
+    this.inputs.get(frame)[d] = [dv.getUint32(5, true), dv.getUint32(9, true)];
+    this.waiter?.();
+  },
+
+  // Returns the flat [buttons, sticks, ...] of every human for this frame, or null if one is missing.
+  frame(f, buttons, sticks) {
+    const target = f + DELAY;
+    if (target > this.lastSent) {
+      this.lastSent = target;
+      if (!this.inputs.has(target)) this.inputs.set(target, []);
+      this.inputs.get(target)[this.race.me] = [buttons, sticks];
+      const out = new DataView(new ArrayBuffer(12));
+      out.setUint32(0, target, true); out.setUint32(4, buttons, true); out.setUint32(8, sticks, true);
+      this.ws?.send(out.buffer);
+    }
+    return this.collect(f);
+  },
+  collect(f) {
+    const row = this.inputs.get(f) || [];
+    const flat = new Uint32Array(this.race.humans * 2);
+    for (let d = 0; d < this.race.humans; d++) {
+      const v = row[d] || (this.left.has(d) && f > this.left.get(d) ? NEUTRAL : null);
+      if (!v) return null;
+      flat[d * 2] = v[0]; flat[d * 2 + 1] = v[1];
+    }
+    this.inputs.delete(f);
+    return flat;
+  },
+  waitFrame(f) {
+    return new Promise((resolve) => {
+      this.waiter = () => { const v = this.collect(f); if (v) { this.waiter = null; resolve(v); } };
+      this.waiter();
+    });
+  },
+
+  // --- desync detection: every client hashes the karts' positions every 30 frames ---
+  hash(f, h) {
+    h >>>= 0;
+    this.myHashes.set(f, h);
+    this.send({ t: 'hash', frame: f, hash: h });
+    this.theirHashes = this.theirHashes.filter((x) => !this.compare(x));
+  },
+  checkHash(slot, frame, hash) {
+    const x = { slot, frame, hash };
+    if (!this.compare(x)) this.theirHashes.push(x);
+  },
+  compare({ slot, frame, hash }) {
+    if (!this.myHashes.has(frame)) return false;
+    if (this.myHashes.get(frame) !== hash) console.error(`[net] DESYNC at frame ${frame} with slot ${slot}`);
+    else if (frame % 300 === 0) console.log(`[net] in sync at frame ${frame} with slot ${slot}`);
+    return true;
+  },
+};

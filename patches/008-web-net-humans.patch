@@ -1,0 +1,103 @@
+diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
+index 55d041b..7823a84 100644
+--- a/game/MAIN/MainFrame.c
++++ b/game/MAIN/MainFrame.c
+@@ -128,6 +128,10 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+ 			// cutscene/gameplay advancement. Use the recorded PS1-shaped frame delta
+ 			// before msInThisLEV and elapsedEventTime consume it.
+ 			NativeReplayScheduler_ConsumeFrameElapsedTimeMS(&gGT->elapsedTimeMS);
++#endif
++#ifdef CTR_WEB
++			// web: lockstep needs the same frame delta on every client, not the host clock
++			WebNet_FixFrameTime(&gGT->elapsedTimeMS);
+ #endif
+ 			gGT->msInThisLEV += gGT->elapsedTimeMS;
+ 			if (gGT->trafficLightsTimer > 0)
+diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
+index 4ae9c8f..8fdb1cc 100644
+--- a/game/MAIN/MainInit_Drivers.c
++++ b/game/MAIN/MainInit_Drivers.c
+@@ -1,4 +1,7 @@
+ #include <common.h>
++#ifdef CTR_WEB
++#include "web_race.c"
++#endif
+ 
+ // NOTE(aalhendi): Sibling MAIN units address g_gameTrackerPtr via $gp in retail.
+ extern struct GameTracker *g_gameTrackerPtr CTR_PSX_MATCH_SECTION(".sdata");
+@@ -18,6 +21,9 @@ void MainInit_Drivers(struct GameTracker *gGT)
+ 		BOTS_Adv_AdjustDifficulty();
+ 	}
+ 
++#ifdef CTR_WEB
++	WebNet_BeforeDriverBirth();
++#endif
+ 	GhostReplay_Init1();
+ 
+ 	if (LOAD_IsOpen_RacingOrBattle())
+@@ -26,7 +32,12 @@ void MainInit_Drivers(struct GameTracker *gGT)
+ 	}
+ 
+ 	// Head insertion requires reverse births to preserve player thread order.
++#ifdef CTR_WEB
++	// web: online humans beyond the local split-screen views are player karts too
++	for (i = WebNet_NumHumans(gGT->numPlyrCurrGame) - 1; i >= 0; i--)
++#else
+ 	for (i = gGT->numPlyrCurrGame - 1; i >= 0; i--)
++#endif
+ 	{
+ 		struct Driver *player = VehBirth_Player(i);
+ 		if (player != NULL)
+@@ -76,7 +87,11 @@ void MainInit_Drivers(struct GameTracker *gGT)
+ 					break;
+ 				}
+ 				}
++#ifdef CTR_WEB
++				for (i = WebNet_NumHumans(playerCount); i < count; i++)
++#else
+ 				for (i = playerCount; i < count; i++)
++#endif
+ 				{
+ 					BOTS_Driver_Init(i);
+ 				}
+diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
+index 8e825e6..2d53ba3 100644
+--- a/game/MAIN/MainMain.c
++++ b/game/MAIN/MainMain.c
+@@ -455,6 +455,9 @@ int main(void)
+ 			}
+ #endif
+ 			GAMEPAD_ProcessAnyoneVars(g_gamepadsPtr);
++#ifdef CTR_WEB
++			WebNet_InstallRemotePads(g_gamepadsPtr);
++#endif
+ 
+ 			// Start new frame (ClearOTagR)
+ 			MainFrame_ResetDB(GAME_TRACKER, g_gamepadsPtr);
+diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
+index 1005b29..87517da 100644
+--- a/game/UI/UI_RenderFrame.c
++++ b/game/UI/UI_RenderFrame.c
+@@ -274,6 +274,9 @@ void UI_RenderFrame_Racing()
+ 
+ 	// pointer to first Player thread
+ 	playerThread = GAME_TRACKER->threadBuckets[PLAYER].thread;
++#ifdef CTR_WEB
++	playerThread = WebNet_HudThread(playerThread); // web: the HUD shows the local player's kart
++#endif
+ 	CTR_PSX_OBSERVE_VALUE(unusedZero);
+ 	CTR_PSX_OBSERVE_VALUE(unusedZero);
+ 
+@@ -687,7 +690,12 @@ void UI_RenderFrame_Racing()
+ 
+ 			offset += UI_HUD_SLOT_COUNT;
+ 
++#ifdef CTR_WEB
++			// web: one HUD per local view, other online humans have none
++		} while (playerThread != 0 && offset < GAME_TRACKER->numPlyrCurrGame * UI_HUD_SLOT_COUNT);
++#else
+ 		} while (playerThread != 0);
++#endif
+ 	}
+ 
+ 	if (WrongWayDirection_bool != cVar22)

@@ -18,9 +18,9 @@ upstream/   ctr-native submodule, pinned to a commit. NEVER EDIT.
 patches/    changes to upstream as .patch files, applied in alphabetical order at build time
 src/        our C code (web platform, race-only mode, later networking) + web CMakeLists
 web/        HTML/JS page
-server/     Rust server (axum): static files with no-cache; WebSocket relay later
+server/     Rust server (axum): static files with no-cache + WebSocket room relay
 scripts/    apply-patches.sh, edit-patches.sh, smoke-native.sh, smoke-web.sh
-tests/      smoke-web.mjs (Playwright)
+tests/      smoke-web.mjs, net-web.mjs (Playwright)
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
@@ -64,13 +64,14 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
 - Adventure code is not deleted, only bypassed.
 - Original menus and pause will change or disappear with multiplayer; don't polish them.
-- Phases: 0 native baseline ✅ → 1 web port ✅ → 2 race-only ✅ → 3 multiplayer → 4 home server hosting.
+- Phases: 0 native baseline ✅ → 1 web port ✅ → 2 race-only ✅ → 3 multiplayer (2–4 players working, tested by the user in Firefox) → 4 home server hosting.
+- Commits: only at working milestones, not for spikes or WIP (user's request).
 
 ## How the web build works
 
 - `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`.
 - `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`.
-- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens.
+- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD).
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
 
 ## Race-only mode
@@ -80,6 +81,17 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Returning to the lobby clears `ptrActiveMenu` (the skipped main menu used to close the "Quit?" box).
 - The page shows its own loading screen (with a short attribution notice we wrote) and hides it when `WebRace_IsLoading()` (wasm export, polled every 250 ms) goes back to 0 after being 1.
 - Tested by the user: lobby, race, quit from pause and from the end of a race.
+
+## Online races (phase 3, lockstep)
+
+- Server: `/ws?room=name` in `server/src/main.rs`. JSON lobby (`welcome`, `room`, `pick`, `settings`, `lobby`, `start`, `left`, `hash`, `error`); 12-byte binary inputs `[frame][buttons][sticks]`, relayed with the sender's slot prepended. The server never simulates.
+- Page: `web/net.js` (room + lockstep buffers, `DELAY` = 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–7) and that everyone is in the lobby.
+- SDL only listens to the keyboard on the canvas (`SDL_EMSCRIPTEN_KEYBOARD_ELEMENT=canvas` set in `Module.preRun`), otherwise it swallows typing in the lobby.
+- Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Only camera (`cameraDC[0].driverToFollow`), HUD and `pushBuffer[me]` follow the local driver.
+- Characters online: the 1P arcade model pack of driver 0 only holds the 8 base characters → lobby restricts to IDs 0–7, distinct; `WebNet_BeforeDriverBirth` swaps them into the right slots.
+- Desync check: every 30 frames each client hashes kart positions + RNG; mismatches log `[net] DESYNC` in the console.
+- Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room) → `out/net.log`, `out/net-{a,b}-NN.png`.
+- Limit 4 humans (`MAX_PLAYERS`): the engine indexes 4-entry per-view arrays (`pushBuffer`, `cameraDC`) by driverID (VehStuckProc, VehFire, RB_*), out of bounds for drivers 4–7.
 
 ## Known issues
 
@@ -96,8 +108,17 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Input: `platform/native_input.c`. Engine: `drivers[8]`, `numPlyrCurrGame` / `numPlyrNextGame` / `numBotsNextGame` (`include/namespace_Main.h`). Number of humans = number of split-screen views (max 4) → **must be decoupled** for multiplayer.
 - RNG: `game/MixRNG` (same seed everywhere). Determinism already used by `--record` / `--replay` (`upstream/docs/REPLAYS.md`).
 
-## Later
+## To do (agreed with the user, in order)
 
-- Push to the remote repo (being created by the user).
-- Remember the .bin in the browser (OPFS) and read it in chunks instead of holding 600 MB in memory.
-- Optional password on the server.
+Phase 3 — multiplayer:
+1. Up to 8 humans: guard the 4-entry per-view arrays (`pushBuffer`, `cameraDC`) for drivers 4–7, then raise `MAX_PLAYERS`.
+2. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
+3. End of race online: untested — who triggers the end (numPlyrCurrGame = 1 → driver 0?), results, everyone back to the lobby together.
+4. Pause/menus online: pause currently pauses everyone; replace (e.g. quit without pause).
+5. Robustness: disconnect mid-race (kart goes neutral), background tab slows everyone, show desyncs in the page (console only today).
+6. Guest visuals: "1TH" rank suffix, local kart in low LOD when not driver 0, camera shake / respawn camera use `cameraDC[driverID]`.
+7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
+
+Phase 4 — hosting: HTTPS/WSS behind a reverse proxy on the home server, prod compose, optional password.
+
+Deferred: Chrome/ANGLE texture bug, canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.

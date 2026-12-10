@@ -18,7 +18,8 @@ await page.click('#start');
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
 await page.screenshot({ path: `${out}/web-lobby.png` });
-await page.click('#lobby button[type=submit]');
+await page.click('#solo');
+await page.click('#go');
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
 for (let t = 5; t <= Number(secs); t += 5) {
   await page.waitForTimeout(5000);
