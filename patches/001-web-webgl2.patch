@@ -1,13 +1,3 @@
-From a927e7085aa26f5f897c36f7f68eb95b25dd7cf4 Mon Sep 17 00:00:00 2001
-From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
-Date: Thu, 10 Dec 2026 17:00:02 +0100
-Subject: [PATCH] 001-web-webgl2
-
----
- platform/native_glad.c     |  5 +++++
- platform/native_renderer.c | 15 +++++++++++++--
- 2 files changed, 18 insertions(+), 2 deletions(-)
-
 diff --git a/platform/native_glad.c b/platform/native_glad.c
 index 878d5b0..e43f35d 100644
 --- a/platform/native_glad.c

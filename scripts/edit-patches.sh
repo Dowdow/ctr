@@ -39,7 +39,7 @@ finish)
   for c in $(git rev-list --reverse upstream..HEAD); do
     name="$(git log -1 --format=%s "$c")"
     case "$name" in [0-9][0-9][0-9]-*) ;; *) echo "commit $c: subject must look like NNN-name, got '$name'"; exit 1;; esac
-    git format-patch -1 "$c" --stdout --no-signature > "$OUT/$name.patch"
+    git diff --no-color "$c^" "$c" > "$OUT/$name.patch" # plain diff: no hash, date or author, stable across rebuilds
   done
   # self-check: the new set must apply cleanly to a fresh upstream
   CHECK="$(mktemp -d)"; fresh_upstream "$CHECK"

@@ -1,13 +1,3 @@
-From d633f2f46abeca16226981d3280dbc4d248458a0 Mon Sep 17 00:00:00 2001
-From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
-Date: Thu, 10 Dec 2026 17:00:03 +0100
-Subject: [PATCH] 007-web-skip-boot-screens
-
----
- game/LOAD/LOAD_TenStages.c | 2 +-
- game/MAIN/MainMain.c       | 2 ++
- 2 files changed, 3 insertions(+), 1 deletion(-)
-
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
 index 92dabdf..ba5edc4 100644
 --- a/game/LOAD/LOAD_TenStages.c

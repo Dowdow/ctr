@@ -1,12 +1,3 @@
-From 2c91d53efc1dfbc9cf76e532b0c78821d56b6797 Mon Sep 17 00:00:00 2001
-From: =?UTF-8?q?L=C3=A9o=20Riera?= <leo.riera@force-reseau.com>
-Date: Thu, 10 Dec 2026 17:00:03 +0100
-Subject: [PATCH] 006-web-skip-boot-intro
-
----
- game/MAIN/MainMain.c | 8 ++++++++
- 1 file changed, 8 insertions(+)
-
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
 index aaf6d70..d65cf14 100644
 --- a/game/MAIN/MainMain.c
