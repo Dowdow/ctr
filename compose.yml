@@ -1,0 +1,8 @@
+# Dev: docker compose up -d --build  ->  http://localhost:8080
+# Prod (home server): same image ("prod" target), contains no game data.
+services:
+  web:
+    build: { context: ., target: prod }
+    image: ctr:web
+    ports: ["8080:8080"]
+    restart: unless-stopped
