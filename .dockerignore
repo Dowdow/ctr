@@ -1,0 +1,10 @@
+# Game disc image and anything extracted from it: never in git or in a Docker image.
+/assets/
+*:Zone.Identifier
+/memcards/
+/debug/
+/out/
+node_modules/
+/server/target/
+/.git
+/upstream/.git
