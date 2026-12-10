@@ -1,0 +1,30 @@
+// Browser smoke test: open the page, provide the .bin, start, wait, capture screenshots and the console.
+// Usage: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
+import { chromium } from 'playwright';
+import fs from 'fs';
+const [url, bin, secs = '30', out = '/out'] = process.argv.slice(2);
+// CHROME_GL=gl -> ANGLE on OpenGL (Mesa llvmpipe), closer to a real GPU than SwiftShader (default)
+const gl = process.env.CHROME_GL === 'gl' ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const browser = await chromium.launch({ args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+const log = [];
+page.on('console', (m) => log.push(`[${m.type()}] ${m.text()}`));
+page.on('pageerror', (e) => log.push(`[pageerror] ${e.message}\n${e.stack}`));
+await page.goto(url);
+await page.setInputFiles('#disc', bin);
+await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 60000 });
+await page.click('#start');
+// race-only mode: the lobby must open, start the default race
+await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
+log.push('[test] lobby shown');
+await page.screenshot({ path: `${out}/web-lobby.png` });
+await page.click('#lobby button[type=submit]');
+// one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
+for (let t = 5; t <= Number(secs); t += 5) {
+  await page.waitForTimeout(5000);
+  await page.screenshot({ path: `${out}/web-${String(t).padStart(2, '0')}.png` });
+}
+await page.screenshot({ path: `${out}/web.png` });
+fs.writeFileSync(`${out}/web.log`, log.join('\n'));
+await browser.close();
+console.log(`capture: ${out}/web.png, console: ${out}/web.log (${log.length} lines)`);
