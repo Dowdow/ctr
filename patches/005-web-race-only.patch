@@ -1,0 +1,20 @@
+diff -ruN a/game/MAIN/MainRaceTrack.c b/game/MAIN/MainRaceTrack.c
+--- a/game/MAIN/MainRaceTrack.c	2026-12-10 15:37:14.026065822 +0100
++++ b/game/MAIN/MainRaceTrack.c	2026-12-10 15:37:14.053352200 +0100
+@@ -5,8 +5,16 @@
+ extern LoadStage g_loadingStage CTR_PSX_MATCH_SECTION(".sdata");
+ extern u32 g_loadingLevIdToLoad CTR_PSX_MATCH_SECTION(".sdata");
+ 
++#ifdef CTR_WEB
++#include "web_race.c" // src/: race-only mode
++#endif
++
+ void MainRaceTrack_StartLoad(s16 levelID)
+ {
++#ifdef CTR_WEB
++	levelID = WebRace_OnLevelLoad(levelID);
++	g_loadingLevIdToLoad = levelID;
++#endif
+ 	// clear backup,
+ 	// keep music,
+ 	// destroy "most" fx, let menu fx play to end

@@ -1,0 +1,24 @@
+diff -ruN a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
+--- a/game/MAIN/MainMain.c	2026-12-10 16:05:30.714287375 +0100
++++ b/game/MAIN/MainMain.c	2026-12-10 16:05:41.785359957 +0100
+@@ -1,4 +1,7 @@
+ #include <common.h>
++#ifdef CTR_WEB
++#include "web_race.c" // src/: race-only mode
++#endif
+ 
+ char kartHwlPath[0x14] CTR_PSX_MATCH_SECTION(".data.kartHwlPath") = "\\sounds\\kart.hwl;1";
+ 
+@@ -165,7 +168,12 @@
+ 	GAMEPROG_NewGame_OnBoot();
+ 	GAME_TRACKER->overlayIndex_null_notUsed = 0;
+ 
++#ifdef CTR_WEB
++	// web: first level is the race picked in the lobby, no boot crate or intro
++	GAME_TRACKER->levelID = WebRace_OnLevelLoad(NAUGHTY_DOG_CRATE);
++#else
+ 	GAME_TRACKER->levelID = NAUGHTY_DOG_CRATE;
++#endif
+ #ifdef CTR_NATIVE
+ 	memcpy(GAME_TRACKER->levelName, s_ndi, 4);
+ #else

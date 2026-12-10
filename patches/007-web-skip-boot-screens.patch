@@ -1,0 +1,31 @@
+diff -ruN a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
+--- a/game/LOAD/LOAD_TenStages.c	2026-12-10 16:19:03.924034969 +0100
++++ b/game/LOAD/LOAD_TenStages.c	2026-12-10 16:19:03.995416657 +0100
+@@ -112,7 +112,7 @@
+ 			LOAD_VramFile(bigfile, LOAD_FIRST_BOOT_COPYRIGHT_TIM_BIGFILE_INDEX, NULL, &vramSize, -1);
+ 			MainInit_VRAMDisplay();
+ 
+-#ifdef CTR_NATIVE
++#if defined(CTR_NATIVE) && !defined(CTR_WEB) // web: don't hold the legal screen, the page shows its own notice
+ 			// NOTE(aalhendi): SCEA is already held by XA playback in MainMain. The copyright
+ 			// TIM has no XA, so keep it visible until the intro CSEQ reaches
+ 			// the point retail normally reaches while loading the ND crate.
+diff -ruN a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
+--- a/game/MAIN/MainMain.c	2026-12-10 16:19:03.954911351 +0100
++++ b/game/MAIN/MainMain.c	2026-12-10 16:19:03.995313886 +0100
+@@ -216,6 +216,7 @@
+ 	CseqMusic_Start(CSEQ_SONG_LEVEL, 0, NULL, 0, 0);
+ 	Music_Start(0);
+ 
++#ifndef CTR_WEB // web: no publisher screen at boot, the page shows a loading screen
+ 	// "Start your engines, for Sony Computer..."
+ 	CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 0x50);
+ 
+@@ -229,6 +230,7 @@
+ 		CDSYS_XAPauseAtEnd();
+ 	}
+ 
++#endif
+ 	DecalGlobal_Clear(GAME_TRACKER);
+ 
+ 	// This loads UI textures (shared.vrm)
