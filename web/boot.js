@@ -46,7 +46,11 @@ const CHARACTERS = ['Crash', 'Cortex', 'Tiny', 'Coco', 'N. Gin', 'Dingodile', 'P
   'Papu Papu', 'Ripper Roo', 'Komodo Joe', 'N. Tropy', 'Penta Penguin', 'Fake Crash', 'Nitros Oxide'];
 // Online races use the arcade model pack of driver 0, which only holds the 8 base characters (IDs 0-7).
 const BASE_CHARACTERS = 8;
-TRACKS.forEach((n, i) => $('track').add(new Option(n, i)));
+// Nitros Oxide was not playable in the original game: the memory budget does not fit him on every track
+// (out of memory in MainInit_JitPoolsNew on Polar Pass, for example).
+const OXIDE = 15;
+// listed alphabetically, each option keeps the engine ID as value
+TRACKS.map((n, i) => [n, i]).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => $('track').add(new Option(n, i)));
 $('track').value = 3; // Crash Cove
 let online = false, soloCharacter = 0, engineWaiting = null;
 
@@ -54,8 +58,12 @@ const show = (id) => { $('home').hidden = id !== 'home'; $('room').hidden = id !
 const note = (id, text, error = false) => { $(id).textContent = text; $(id).classList.toggle('error', error); };
 
 // Called by the engine (src/web_race.c) whenever it would go to a menu; resolves when a race starts.
+// The engine is frozen while the lobby shows, so its own "stop audio" never reaches the output:
+// suspend SDL's AudioContext instead (race music and engine sounds would loop), resume it at the next race.
+const audio = (on) => { const ctx = Module.SDL3?.audioContext; if (ctx) on ? ctx.resume() : ctx.suspend(); };
 Module.ctrLobby = () => new Promise((resolve) => {
   engineWaiting = resolve;
+  audio(false);
   $('lobby').hidden = false;
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
 });
@@ -65,20 +73,21 @@ function startRace(track, character, laps) {
   $('loading').hidden = false;
   hideLoadingWhenReady();
   $('canvas').focus();
+  audio(true);
   engineWaiting(track | (character << 8) | (laps << 16));
   engineWaiting = null;
 }
 
-// characters: 4×4 buttons; online, characters outside the pack or taken by someone else are locked
+// characters: 4×4 buttons; Oxide is always locked; online, characters outside the pack or taken by someone else too
 function renderCharacters(mine, takenBy = new Map()) {
   $('characters').replaceChildren(...CHARACTERS.map((name, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = name;
-    const locked = online && (i >= BASE_CHARACTERS || takenBy.has(i));
+    const locked = i === OXIDE || (online && (i >= BASE_CHARACTERS || takenBy.has(i)));
     b.className = i === mine ? 'mine' : locked ? 'taken' : '';
     b.disabled = locked;
-    b.title = !online || !locked ? '' : takenBy.has(i) ? `Taken by ${takenBy.get(i)}` : 'Not available online';
+    b.title = !locked ? '' : i === OXIDE ? 'Not playable (not enough memory on some tracks)' : takenBy.has(i) ? `Taken by ${takenBy.get(i)}` : 'Not available online';
     b.onclick = () => {
       if (online) net.send({ t: 'pick', character: i });
       else { soloCharacter = i; renderCharacters(i); }

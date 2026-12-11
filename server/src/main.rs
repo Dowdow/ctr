@@ -18,7 +18,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
 use tokio::{
@@ -35,13 +35,23 @@ const MAX_PLAYERS: u8 = 4;
 const INPUT_LEN: usize = 12;
 /// Online races use driver 0's arcade model pack, which only holds the 8 base characters.
 const BASE_CHARACTERS: u8 = 8;
-/// Limits for a public server: rooms, message size, messages queued for a slow client (~10 s of race inputs).
-const MAX_ROOMS: usize = 64;
+/// Limits for a public server: rooms (env MAX_ROOMS), message size, messages queued for a slow client (~10 s of race inputs).
+static MAX_ROOMS: LazyLock<usize> = LazyLock::new(|| env_number("MAX_ROOMS", 64, 1, 10_000));
+/// Lockstep input delay in frames (env INPUT_DELAY): more hides more latency but makes steering feel later (1 frame ≈ 33 ms).
+static INPUT_DELAY: LazyLock<usize> = LazyLock::new(|| env_number("INPUT_DELAY", 3, 1, 15));
 const MAX_MESSAGE: usize = 1024;
 const QUEUE: usize = 1024;
 /// Pings keep idle lobbies alive through reverse proxies; a client silent this long (no pong either) is dropped.
 const PING_EVERY: Duration = Duration::from_secs(15);
 const SILENCE: Duration = Duration::from_secs(40);
+/// A client sending more than this per window is dropped: a race needs ~31 messages/s (30 inputs + a hash), and a
+/// flood would fill the other players' queues and get them kicked instead. The 5 s window absorbs the burst a client
+/// sends after a network stall (~15 s of buffered inputs) without dropping it.
+const RATE_WINDOW: Duration = Duration::from_secs(5);
+const MAX_MESSAGES_PER_WINDOW: u32 = 600;
+/// The page loads only its own files and talks only to this server; wasm needs 'wasm-unsafe-eval'.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+                   img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 struct Player {
     name: String,
@@ -112,7 +122,7 @@ impl Room {
             p.in_lobby = false;
             p.last_frame = 0;
         }
-        self.send_all(text(json!({"t": "start", "track": self.track, "laps": self.laps, "roster": roster})), None);
+        self.send_all(text(json!({"t": "start", "track": self.track, "laps": self.laps, "delay": *INPUT_DELAY, "roster": roster})), None);
         Ok(())
     }
 }
@@ -124,6 +134,11 @@ struct AppState {
     rooms: Rooms,
     /// Build id written by the Docker build (file `version`); pages from another build are refused.
     build: Option<Arc<str>>,
+}
+
+/// Reads a number from the environment, clamped to [min, max]; unset or invalid gives the default.
+fn env_number(name: &str, default: usize, min: usize, max: usize) -> usize {
+    std::env::var(name).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default).clamp(min, max)
 }
 
 fn text(v: Value) -> Message {
@@ -141,11 +156,23 @@ async fn main() {
         .with_state(AppState { rooms: Rooms::default(), build: build.clone() })
         .fallback_service(ServeDir::new(&root).precompressed_gzip())
         // browsers revalidate on every load: never a stale wasm after a rebuild
-        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")));
+        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")))
+        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP)))
+        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
+        .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("cross-origin-opener-policy"),
+            HeaderValue::from_static("same-origin"),
+        ));
 
     let addr = format!("0.0.0.0:{port}");
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("port already in use?");
-    println!("CTR Web: http://localhost:{port} (root {root}, build {})", build.as_deref().unwrap_or("unchecked"));
+    println!(
+        "CTR Web: http://localhost:{port} (root {root}, build {}, max rooms {}, input delay {} frames)",
+        build.as_deref().unwrap_or("unchecked"),
+        *MAX_ROOMS,
+        *INPUT_DELAY
+    );
     axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.unwrap();
 }
 
@@ -159,7 +186,7 @@ async fn shutdown() {
 async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String>>, State(app): State<AppState>) -> Response {
     let room = q.get("room").cloned().unwrap_or_else(|| "main".into());
     let room: String = room.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(8).collect();
-    let name: String = q.get("name").map(|n| n.trim().chars().take(16).collect()).unwrap_or_default();
+    let name: String = q.get("name").map(|n| n.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(16).collect()).unwrap_or_default();
     let create = q.contains_key("create");
     let outdated = app.build.as_deref().is_some_and(|b| q.get("v").map(String::as_str) != Some(b));
     ws.max_message_size(MAX_MESSAGE)
@@ -198,7 +225,7 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         if create == rooms.contains_key(&room_name) {
             return refuse(if create { "This room code is already used, try again." } else { "No room with this code." });
         }
-        if create && rooms.len() >= MAX_ROOMS {
+        if create && rooms.len() >= *MAX_ROOMS {
             return refuse("The server is full, try again later.");
         }
         let room = rooms.entry(room_name.clone()).or_default();
@@ -214,6 +241,7 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         slot
     };
 
+    let (mut window, mut count) = (tokio::time::Instant::now(), 0u32);
     let reason = loop {
         let msg = tokio::select! {
             m = timeout(SILENCE, stream.next()) => match m {
@@ -224,6 +252,13 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
             },
             _ = kick.notified() => break "too slow",
         };
+        if window.elapsed() >= RATE_WINDOW {
+            (window, count) = (tokio::time::Instant::now(), 0);
+        }
+        count += 1;
+        if count > MAX_MESSAGES_PER_WINDOW {
+            break "flooding";
+        }
         let mut rooms = rooms.lock().unwrap();
         let Some(room) = rooms.get_mut(&room_name) else { break "room gone" };
         match msg {

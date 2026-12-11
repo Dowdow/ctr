@@ -1,7 +1,7 @@
 // Online races: room connection (lobby) and lockstep input exchange with the Rust relay (server/src/main.rs).
 // The engine calls frame()/waitFrame() once per race frame (src/web_race.c); each client sends its pad
-// for frame + DELAY and plays frame N only once it has every human's pad for N.
-const DELAY = 3;               // frames of input delay (100 ms at 30 fps)
+// for frame + delay and plays frame N only once it has every human's pad for N.
+// The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
 const NEUTRAL = [0, 0x8080];   // no button, sticks centred
 const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
 
@@ -28,26 +28,27 @@ const net = {
     if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
     else if (m.t === 'room') this.onRoom?.(m);
     else if (m.t === 'error') this.onError?.(m.message);
-    else if (m.t === 'start') { this.begin(m.roster); this.onStart?.(m); }
+    else if (m.t === 'start') { this.begin(m.roster, m.delay); this.onStart?.(m); }
     else if (m.t === 'left') { const d = this.driverOf.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
     else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
   },
 
   // --- lockstep -----------------------------------------------------------------
-  begin(roster) {
+  begin(roster, delay = 3) {
+    this.delay = delay;
     this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character) };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
     this.inputs = new Map();     // frame -> [[buttons, sticks] per driver]
     this.left = new Map();       // driver -> last frame it sent before leaving
     this.lastFrom = new Map();   // driver -> last frame received from it
-    this.lastSent = DELAY - 1;
+    this.lastSent = delay - 1;
     this.myHashes = new Map(); this.theirHashes = [];
-    for (let f = 0; f < DELAY; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
+    for (let f = 0; f < delay; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
   },
   // connection lost: the other humans are treated as gone after their last input, so a race in progress goes on
   alone() {
     if (!this.driverOf) return;
-    for (const d of this.driverOf.values()) if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? DELAY - 1);
+    for (const d of this.driverOf.values()) if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? this.delay - 1);
     this.waiter?.();
   },
   solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; },
@@ -64,7 +65,7 @@ const net = {
 
   // Returns the flat [buttons, sticks, ...] of every human for this frame, or null if one is missing.
   frame(f, buttons, sticks) {
-    const target = f + DELAY;
+    const target = f + this.delay;
     if (target > this.lastSent) {
       this.lastSent = target;
       if (!this.inputs.has(target)) this.inputs.set(target, []);

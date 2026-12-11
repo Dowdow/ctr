@@ -62,7 +62,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Decisions
 
 - Server: **Rust** (user's choice), axum + tower-http.
-- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), 64 rooms max, SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images. Logs: one line per join/leave (with reason)/refusal in `docker logs`.
+- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), env `MAX_ROOMS` (64), SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images. Logs: one line per join/leave (with reason)/refusal in `docker logs`. Clients over 600 messages per 5 s are dropped (a flood would fill the others' queues; the window absorbs the burst after a network stall). Names stripped of control characters. Headers: strict CSP (`script-src 'self' 'wasm-unsafe-eval'`, so no inline scripts: `pad-test.js` is separate), `nosniff`, `no-referrer`, COOP. Works with `read_only`, `cap_drop: ALL`, `no-new-privileges` (README compose).
 - Build id: the Docker build hashes the page + wasm, writes it into `web/net.js` (`__BUILD__`) and `/app/version`; the server refuses a page from another build ("reload the page"). wasm/js are served pre-gzipped (2.4 MB → 0.8 MB).
 - Networking: **deterministic lockstep** (exchange pad inputs per frame), WebSocket relay in the Rust server for v1, 2–4 frames of input delay. Rollback (`native_savestate.c`) / WebRTC only if needed.
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
@@ -82,7 +82,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - Every level load goes through `MainRaceTrack_StartLoad`, except the boot level set in `MainMain.c` (patch 006).
 - Any level > `TURBO_TRACK` (17) → `WebRace_OnLevelLoad` awaits the HTML lobby (`Module.ctrLobby()`, via `EM_ASYNC_JS`) → arcade 1P, character, laps (3/5/7), track. The loader fills the 7 bots itself (`LOAD_Robots1P`). "Retry" reloads the track (≤ 17) unchanged.
-- Returning to the lobby clears `ptrActiveMenu` (the skipped main menu used to close the "Quit?" box).
+- Returning to the lobby clears `ptrActiveMenu` (the skipped main menu used to close the "Quit?" box) and stops all audio with `howl_StopAudio(1, 1, 1)` (the skipped menu used to replace the race music). The engine is frozen in the lobby so that stop never reaches the output: the page also suspends SDL's `AudioContext` (`Module.SDL3.audioContext`) while the lobby shows.
 - The page shows its own loading screen (with a short attribution notice we wrote) and hides it when `WebRace_IsLoading()` (wasm export, polled every 250 ms) goes back to 0 after being 1.
 - Tested by the user: lobby, race, quit from pause and from the end of a race.
 
@@ -97,17 +97,18 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Online races (phase 3, lockstep)
 
 - Server: `/ws?room=name` in `server/src/main.rs`. JSON lobby (`welcome`, `room`, `pick`, `settings`, `lobby`, `start`, `left`, `hash`, `error`); 12-byte binary inputs `[frame][buttons][sticks]`, relayed with the sender's slot prepended. The server never simulates.
-- Page: `web/net.js` (room + lockstep buffers, `DELAY` = 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–7) and that everyone is in the lobby.
+- Page: `web/net.js` (room + lockstep buffers, input delay from the server: env `INPUT_DELAY`, default 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–7) and that everyone is in the lobby.
 - SDL only listens to the keyboard on the canvas (`SDL_EMSCRIPTEN_KEYBOARD_ELEMENT=canvas` set in `Module.preRun`), otherwise it swallows typing in the lobby.
 - Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Only camera (`cameraDC[0].driverToFollow`), HUD and `pushBuffer[me]` follow the local driver.
 - Characters online: the 1P arcade model pack of driver 0 only holds the 8 base characters → lobby restricts to IDs 0–7, distinct; `WebNet_BeforeDriverBirth` swaps them into the right slots.
 - Desync check: every 30 frames each client hashes kart positions + RNG; mismatches log `[net] DESYNC` in the console.
+- Solo test with a given character / track: `CHARACTER=13 TRACK=12 scripts/smoke-web.sh 30`.
 - Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room, then B drops its connection mid-race) → `out/net.log` (`[test] disconnect OK`), `out/net-{a,b}-NN.png`.
 - Limit 4 humans (`MAX_PLAYERS`): the engine indexes 4-entry per-view arrays (`pushBuffer`, `cameraDC`) by driverID (VehStuckProc, VehFire, RB_*), out of bounds for drivers 4–7.
 
 ## Known issues
 
-- **Chrome on the user's PC** (Intel Gen12 iGPU 0x7D41, Chrome 158, ANGLE D3D11): 4/8-bit palette textures missing (Crash's skin, backgrounds). Patches 003/004 did not fix it. Firefox on the same PC is fine. Deferred by the user. Clue: in SwiftShader, reading VRAM with `texelFetch` + the old GL_RG readback reproduced the exact symptom.
+- Nitros Oxide (character 15) crashes some tracks (Polar Pass…): out of MEMPACK arena in `MainInit_JitPoolsNew` (he was not playable in the original game). Locked in the lobby (`OXIDE` in `web/boot.js`). Characters 12–14 tested fine on Polar Pass. (The old Chrome palette-texture bug is gone on the user's PC.)
 - Canvas is fixed at 800×600 (scaling via CSS broke the viewport; do it on the SDL side).
 - Perf: "GPU stall due to ReadPixels" — the synchronous VRAM readback will be a hotspot.
 - Debug keys from upstream (`CTR_INTERNAL`: F1 wireframe, F2 textureless…) are still active.
@@ -125,7 +126,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 Phase 3 — multiplayer:
 1. Up to 8 humans: guard the 4-entry per-view arrays (`pushBuffer`, `cameraDC`) for drivers 4–7, then raise `MAX_PLAYERS`.
 2. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
-3. End of race online: untested — who triggers the end (numPlyrCurrGame = 1 → driver 0?), results, everyone back to the lobby together.
+3. (target 0.2) End of race online: untested — who triggers the end (numPlyrCurrGame = 1 → driver 0?), results, everyone back to the lobby together.
 4. Pause/menus online: pause currently pauses everyone; replace (e.g. quit without pause).
 5. Robustness: background tab slows everyone. Done: a peer leaving mid-race → its kart goes neutral; losing our own connection → the race goes on alone + notice; desyncs shown in the page (`#toast`).
    - Bots online (analysed): every client simulates all 8 drivers in lockstep, bots included; their AI only reads the shared state + RNG, so they are identical everywhere (the 30-frame hash covers all drivers). No host-side bot authority needed.
@@ -133,12 +134,12 @@ Phase 3 — multiplayer:
 6. Guest visuals: "1TH" rank suffix, local kart in low LOD when not driver 0, camera shake / respawn camera use `cameraDC[driverID]`.
 7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
 
-Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (private while the repo is; the server pulls it with a `read:packages` token; first CI run not checked yet). Channels: push to main → `:edge` + `:sha-<commit>`; tag `vX.Y.Z` → `:X.Y.Z`, `:X.Y`, `:latest`. To do: HTTPS/WSS behind the user's SWAG reverse proxy (nginx), prod compose, document the image and its env vars (`PORT`, `ROOT`) in the README, optional password (undecided).
+Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (first `:edge` build OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). To do: test behind the user's SWAG, optional password (undecided).
 
 Before going public / releases (user's plan):
 - Security pass and performance pass (server and page).
 - Maybe bundle the page (Vite or similar), to decide.
-- Legal pass before making the repo public: licenses (GPLv3 from upstream, Kenney CC0 icons, our code), attribution notices, no game data anywhere, wording of the page/README.
-- First release `v0.1.0` once stable. Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
+- Legal pass before making the repo public: done in the working tree (notices at `/licenses/`, trademark wording, source link, history has no game data); open: commit author email, CLAUDE.md being public.
+- First release `0.1.0` (git tag without "v") once stable, then the user tests it on their server in real conditions. Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
 
-Deferred: Chrome/ANGLE texture bug, canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.
+Deferred: canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.

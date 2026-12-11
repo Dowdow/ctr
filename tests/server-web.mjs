@@ -47,6 +47,18 @@ if (guest.readyState !== WebSocket.CLOSED) fail('oversized message did not close
 await until('guest removed after oversized message', () => host.msgs.some((m) => m.t === 'left' && m.slot === 1), 3000);
 ok('oversized message closes the socket');
 
+const spammer = await join(room, 'Spam');
+for (let i = 0; i < 1000; i++) spammer.send(JSON.stringify({ t: 'pick', character: 0 }));
+await Promise.race([spammer.closed, new Promise((r) => setTimeout(r, 3000))]);
+if (spammer.readyState !== WebSocket.CLOSED) fail('flooding client not dropped');
+if (host.readyState !== WebSocket.OPEN) fail('host dropped by the flood');
+ok('flooding client dropped, host kept');
+
+const page = await fetch(`${http}/`);
+for (const h of ['content-security-policy', 'x-content-type-options', 'referrer-policy'])
+  if (!page.headers.get(h)) fail(`missing header ${h}`);
+ok('security headers present');
+
 // a client that completes the handshake then goes silent (dead network, no pong) must be dropped
 const raw = net.connect(new URL(base).port || 80, new URL(base).hostname);
 raw.write(`GET /ws?room=${room}&name=Ghost&v=${build} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +

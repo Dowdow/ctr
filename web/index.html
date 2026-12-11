@@ -58,6 +58,7 @@
   #characters button.taken { opacity: .55; cursor: not-allowed; }
   #characters button.taken::before { content: "🔒 "; }
   aside { min-height: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; }
+  aside a { color: var(--yellow); }
   #logo { display: block; width: 200px; margin: 0 0 .8rem; }
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
   td { padding: .25rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -101,7 +102,7 @@
     <div id="toast" hidden role="status"></div>
     <div id="loading" hidden>
       <p class="loading-title">Loading…</p>
-      <p class="note">Crash Team Racing © 1999 Sony Computer Entertainment America, developed by Naughty Dog.<br>Unofficial fan project, not affiliated with the rights holders. Requires your own copy of the game.</p>
+      <p class="note">Crash Team Racing is a trademark of its respective owners.<br>Unofficial fan project, not affiliated with or endorsed by them. Requires your own copy of the game.</p>
     </div>
     <div id="lobby" hidden>
       <section id="home">
@@ -148,6 +149,8 @@
 
     <p class="note">Keys go by position: on AZERTY, Z is W.</p>
     <p class="note">Click the game screen if the keyboard stops responding.</p>
+    <p class="note">Unofficial fan project, not affiliated with the owners of Crash Team Racing. No game data is included: you play with your own disc.
+      <a href="https://github.com/Dowdow/ctr">Source code</a> (GPL-3.0) · <a href="licenses/">Licenses</a></p>
   </aside>
 </main>
 

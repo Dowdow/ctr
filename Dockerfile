@@ -45,9 +45,11 @@ RUN emcmake cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DCTR_UPSTREAM=/wor
 # --- Rust server (static binary) --------------------------------------------------
 FROM rust:1.100-alpine3.24 AS server-build
 RUN apk add --no-cache musl-dev
+# license notices of the crates compiled into the server (server/about.toml, server/about.hbs)
+RUN cargo install cargo-about --version 0.9.3 --locked --features cli
 WORKDIR /server
 COPY server/ ./
-RUN cargo build --release --locked
+RUN cargo build --release --locked && cargo about generate --locked about.hbs -o rust-crates.txt
 
 # --- Final image (dev and prod): server + page + wasm, no game data --------------
 FROM alpine:3.25 AS prod
@@ -55,6 +57,10 @@ WORKDIR /app
 COPY --from=server-build /server/target/release/ctr-server /usr/local/bin/
 COPY web/ ./public/
 COPY --from=web-build /work/build/ctr_web.js /work/build/ctr_web.wasm ./public/
+# license notices served at /licenses/ (web/licenses/index.html lists them)
+COPY LICENSE ./public/licenses/LICENSE-GPL-3.0.txt
+COPY --from=sources /src/THIRD_PARTY_NOTICES.md ./public/licenses/ctr-native-THIRD_PARTY_NOTICES.md
+COPY --from=server-build /server/rust-crates.txt ./public/licenses/
 # build id = hash of what the browser loads (page + engine): clients from another build are refused by the server
 RUN v=$(cat public/*.js public/*.html public/ctr_web.wasm | sha256sum | cut -c1-12) \
  && sed -i "s/__BUILD__/$v/" public/net.js && echo "$v" > version \

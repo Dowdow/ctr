@@ -1,12 +1,12 @@
 # Build the prod image, run the server test, then push it to the GitHub registry (ghcr.io/<owner>/<repo>).
-# Two channels: push to main -> :edge + :sha-<commit> (testing); tag vX.Y.Z -> :X.Y.Z, :X.Y, :latest (releases).
+# Two channels: push to main -> :edge + :sha-<commit> (testing); tag X.Y.Z (no "v") -> :X.Y.Z, :X.Y, :latest (releases).
 # No game data is involved (the image never contains any).
 name: Image
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
   workflow_dispatch:
 
 permissions:
@@ -21,21 +21,21 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # tags per channel; :latest only on a release tag (vX.Y.Z, not a pre-release like v0.1.0-rc.1)
+      # tags per channel; :latest only on a release tag (X.Y.Z, not a pre-release like 0.1.0-rc.1)
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -45,7 +45,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
 
       - name: Build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: prod
@@ -67,7 +67,7 @@ jobs:
         run: docker logs ctr-web
 
       - name: Push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: prod

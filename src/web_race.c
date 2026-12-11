@@ -155,6 +155,8 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	if (levelID >= 0 && levelID <= TURBO_TRACK)
 		return levelID;
 
+	// the skipped main menu would have replaced the race music: silence everything while the lobby is shown
+	howl_StopAudio(1, 1, 1);
 	const int cfg = WebRace_WaitLobby();
 	int track = cfg & 0xff, character = (cfg >> 8) & 0xff, laps = (cfg >> 16) & 0xff;
 	if (track > TURBO_TRACK) track = CRASH_COVE;
