@@ -20,7 +20,7 @@ src/        our C code (web platform, race-only mode, later networking) + web CM
 web/        HTML/JS page
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
 scripts/    apply-patches.sh, edit-patches.sh, smoke-native.sh, smoke-web.sh
-tests/      smoke-web.mjs, net-web.mjs (Playwright)
+tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs (Node, no browser/disc)
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
@@ -61,7 +61,8 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Decisions
 
 - Server: **Rust** (user's choice), axum + tower-http.
-- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), 64 rooms max, SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images.
+- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), 64 rooms max, SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images. Logs: one line per join/leave (with reason)/refusal in `docker logs`.
+- Build id: the Docker build hashes the page + wasm, writes it into `web/net.js` (`__BUILD__`) and `/app/version`; the server refuses a page from another build ("reload the page"). wasm/js are served pre-gzipped (2.4 MB → 0.8 MB).
 - Networking: **deterministic lockstep** (exchange pad inputs per frame), WebSocket relay in the Rust server for v1, 2–4 frames of input delay. Rollback (`native_savestate.c`) / WebRTC only if needed.
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
 - Adventure code is not deleted, only bypassed.
@@ -99,7 +100,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Only camera (`cameraDC[0].driverToFollow`), HUD and `pushBuffer[me]` follow the local driver.
 - Characters online: the 1P arcade model pack of driver 0 only holds the 8 base characters → lobby restricts to IDs 0–7, distinct; `WebNet_BeforeDriverBirth` swaps them into the right slots.
 - Desync check: every 30 frames each client hashes kart positions + RNG; mismatches log `[net] DESYNC` in the console.
-- Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room) → `out/net.log`, `out/net-{a,b}-NN.png`.
+- Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room, then B drops its connection mid-race) → `out/net.log` (`[test] disconnect OK`), `out/net-{a,b}-NN.png`.
 - Limit 4 humans (`MAX_PLAYERS`): the engine indexes 4-entry per-view arrays (`pushBuffer`, `cameraDC`) by driverID (VehStuckProc, VehFire, RB_*), out of bounds for drivers 4–7.
 
 ## Known issues
@@ -124,7 +125,9 @@ Phase 3 — multiplayer:
 2. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
 3. End of race online: untested — who triggers the end (numPlyrCurrGame = 1 → driver 0?), results, everyone back to the lobby together.
 4. Pause/menus online: pause currently pauses everyone; replace (e.g. quit without pause).
-5. Robustness: disconnect mid-race (kart goes neutral), background tab slows everyone, show desyncs in the page (console only today).
+5. Robustness: background tab slows everyone. Done: a peer leaving mid-race → its kart goes neutral; losing our own connection → the race goes on alone + notice; desyncs shown in the page (`#toast`).
+   - Bots online (analysed): every client simulates all 8 drivers in lockstep, bots included; their AI only reads the shared state + RNG, so they are identical everywhere (the 30-frame hash covers all drivers). No host-side bot authority needed.
+   - Disconnected player: today their kart gets neutral inputs from the frame after their last one (stands still). Idea: hand it to the AI with `BOTS_Driver_Convert` (already used when a human finishes, `MainGameEnd.c`) at that same frame on every client → deterministic. Same for the local player losing the connection: the other karts become bots.
 6. Guest visuals: "1TH" rank suffix, local kart in low LOD when not driver 0, camera shake / respawn camera use `cameraDC[driverID]`.
 7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
 

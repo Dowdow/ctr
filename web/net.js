@@ -3,22 +3,23 @@
 // for frame + DELAY and plays frame N only once it has every human's pad for N.
 const DELAY = 3;               // frames of input delay (100 ms at 30 fps)
 const NEUTRAL = [0, 0x8080];   // no button, sticks centred
+const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
 
 const net = {
   race: { humans: 1, me: 0, characters: [0] }, // read by the engine when the lobby resolves
   slot: -1,                    // our slot in the room, -1 = offline
   ws: null,
   code: '',
-  onWelcome: null, onRoom: null, onStart: null, onError: null, onClose: null, // set by boot.js
+  onWelcome: null, onRoom: null, onStart: null, onError: null, onClose: null, onDesync: null, // set by boot.js
 
   // create = host a new room with this code, otherwise join an existing one
   connect(name, code, create) {
-    const q = new URLSearchParams({ room: code, name, ...(create ? { create: '1' } : {}) });
+    const q = new URLSearchParams({ room: code, name, v: BUILD, ...(create ? { create: '1' } : {}) });
     this.code = code;
     this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
     this.ws.binaryType = 'arraybuffer';
     this.ws.onmessage = (e) => (typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)));
-    this.ws.onclose = () => { this.slot = -1; this.ws = null; this.onClose?.(); };
+    this.ws.onclose = () => { this.slot = -1; this.ws = null; this.alone(); this.onClose?.(); };
   },
   leave() { this.ws?.close(); },
   send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
@@ -38,9 +39,16 @@ const net = {
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
     this.inputs = new Map();     // frame -> [[buttons, sticks] per driver]
     this.left = new Map();       // driver -> last frame it sent before leaving
+    this.lastFrom = new Map();   // driver -> last frame received from it
     this.lastSent = DELAY - 1;
     this.myHashes = new Map(); this.theirHashes = [];
     for (let f = 0; f < DELAY; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
+  },
+  // connection lost: the other humans are treated as gone after their last input, so a race in progress goes on
+  alone() {
+    if (!this.driverOf) return;
+    for (const d of this.driverOf.values()) if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? DELAY - 1);
+    this.waiter?.();
   },
   solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; },
 
@@ -50,6 +58,7 @@ const net = {
     const frame = dv.getUint32(1, true);
     if (!this.inputs.has(frame)) this.inputs.set(frame, []);
     this.inputs.get(frame)[d] = [dv.getUint32(5, true), dv.getUint32(9, true)];
+    this.lastFrom.set(d, Math.max(frame, this.lastFrom.get(d) ?? 0));
     this.waiter?.();
   },
 
@@ -97,7 +106,7 @@ const net = {
   },
   compare({ slot, frame, hash }) {
     if (!this.myHashes.has(frame)) return false;
-    if (this.myHashes.get(frame) !== hash) console.error(`[net] DESYNC at frame ${frame} with slot ${slot}`);
+    if (this.myHashes.get(frame) !== hash) { console.error(`[net] DESYNC at frame ${frame} with slot ${slot}`); this.onDesync?.(slot); }
     else if (frame % 300 === 0) console.log(`[net] in sync at frame ${frame} with slot ${slot}`);
     return true;
   },

@@ -26,6 +26,8 @@
   #screen { position: relative; }
   #loading { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
   #loading[hidden] { display: none; }
+  #toast { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); background: #000c; color: #fff; border: 2px solid var(--orange); border-radius: 8px; padding: .5rem 1rem; z-index: 10; }
+  #toast[hidden] { display: none; }
   #loading .loading-title { font-size: 1.6rem; font-weight: 900; font-style: italic; color: var(--yellow); animation: blink 1s ease-in-out infinite alternate; }
   @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
   /* lobby: home (name + solo / host / join) then the room (players, characters, race settings) */
@@ -96,6 +98,7 @@
       <p id="status">Loading the engine…</p>
     </div>
     <canvas id="canvas" tabindex="-1" hidden></canvas>
+    <div id="toast" hidden role="status"></div>
     <div id="loading" hidden>
       <p class="loading-title">Loading…</p>
       <p class="note">Crash Team Racing © 1999 Sony Computer Entertainment America, developed by Naughty Dog.<br>Unofficial fan project, not affiliated with the rights holders. Requires your own copy of the game.</p>

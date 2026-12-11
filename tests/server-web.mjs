@@ -4,10 +4,12 @@ import net from 'net';
 const base = process.argv[2] || 'ws://localhost:8080';
 const fail = (m) => { console.error(`FAIL ${m}`); process.exit(1); };
 const ok = (m) => console.log(`ok   ${m}`);
+const http = base.replace(/^ws/, 'http');
+const build = (await (await fetch(`${http}/net.js`)).text()).match(/const BUILD = '(\w+)'/)[1];
 
 // opens a room socket and collects its JSON messages
-function join(room, name, create) {
-  const ws = new WebSocket(`${base}/ws?room=${room}&name=${name}${create ? '&create=1' : ''}`);
+function join(room, name, create, v = build) {
+  const ws = new WebSocket(`${base}/ws?room=${room}&name=${name}&v=${v}${create ? '&create=1' : ''}`);
   ws.msgs = [];
   ws.onmessage = (e) => typeof e.data === 'string' && ws.msgs.push(JSON.parse(e.data));
   ws.closed = new Promise((r) => (ws.onclose = r));
@@ -18,6 +20,15 @@ const until = async (what, cond, ms) => {
   fail(what);
 };
 const room = 'T' + Math.random().toString(36).slice(2, 5).toUpperCase();
+
+const wasm = await fetch(`${http}/ctr_web.wasm`, { headers: { 'accept-encoding': 'gzip' } });
+if (wasm.headers.get('content-encoding') !== 'gzip') fail('wasm not served gzipped');
+ok(`wasm served gzipped (build ${build})`);
+
+const old = await join(room, 'Old', true, 'oldbuild');
+await until('old build refused', () => old.msgs.some((m) => m.t === 'error' && /new version/.test(m.message)), 3000);
+await old.closed;
+ok('page from another build refused');
 
 const host = await join(room, 'Host', true);
 await until('host welcome', () => host.msgs.some((m) => m.t === 'welcome' && m.slot === 0), 3000);
@@ -38,7 +49,7 @@ ok('oversized message closes the socket');
 
 // a client that completes the handshake then goes silent (dead network, no pong) must be dropped
 const raw = net.connect(new URL(base).port || 80, new URL(base).hostname);
-raw.write(`GET /ws?room=${room}&name=Ghost HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+raw.write(`GET /ws?room=${room}&name=Ghost&v=${build} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
   'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
 await until('ghost joins', () => host.msgs.some((m) => m.t === 'room' && m.players.some((p) => p.name === 'Ghost')), 3000);
 const t0 = Date.now(), seen = host.msgs.length;

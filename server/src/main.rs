@@ -119,6 +119,13 @@ impl Room {
 
 type Rooms = Arc<Mutex<HashMap<String, Room>>>;
 
+#[derive(Clone)]
+struct AppState {
+    rooms: Rooms,
+    /// Build id written by the Docker build (file `version`); pages from another build are refused.
+    build: Option<Arc<str>>,
+}
+
 fn text(v: Value) -> Message {
     Message::Text(v.to_string().into())
 }
@@ -128,16 +135,17 @@ async fn main() {
     let root = std::env::var("ROOT").unwrap_or_else(|_| "public".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());
 
+    let build = std::fs::read_to_string("version").ok().map(|v| Arc::from(v.trim()));
     let app = Router::new()
         .route("/ws", get(ws_handler))
-        .with_state(Rooms::default())
-        .fallback_service(ServeDir::new(&root))
+        .with_state(AppState { rooms: Rooms::default(), build: build.clone() })
+        .fallback_service(ServeDir::new(&root).precompressed_gzip())
         // browsers revalidate on every load: never a stale wasm after a rebuild
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")));
 
     let addr = format!("0.0.0.0:{port}");
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("port already in use?");
-    println!("CTR Web: http://localhost:{port} (root {root})");
+    println!("CTR Web: http://localhost:{port} (root {root}, build {})", build.as_deref().unwrap_or("unchecked"));
     axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.unwrap();
 }
 
@@ -148,15 +156,18 @@ async fn shutdown() {
     println!("shutting down");
 }
 
-async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String>>, State(rooms): State<Rooms>) -> Response {
+async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String>>, State(app): State<AppState>) -> Response {
     let room = q.get("room").cloned().unwrap_or_else(|| "main".into());
-    let room: String = room.trim().to_uppercase().chars().take(8).collect();
+    let room: String = room.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(8).collect();
     let name: String = q.get("name").map(|n| n.trim().chars().take(16).collect()).unwrap_or_default();
     let create = q.contains_key("create");
-    ws.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(move |socket| client(socket, rooms, room, name, create))
+    let outdated = app.build.as_deref().is_some_and(|b| q.get("v").map(String::as_str) != Some(b));
+    ws.max_message_size(MAX_MESSAGE)
+        .max_frame_size(MAX_MESSAGE)
+        .on_upgrade(move |socket| client(socket, app.rooms, room, name, create, outdated))
 }
 
-async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String, create: bool) {
+async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String, create: bool, outdated: bool) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = channel::<Message>(QUEUE);
     let kick = Arc::new(Notify::new());
@@ -177,9 +188,13 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
     let slot = {
         let mut rooms = rooms.lock().unwrap();
         let refuse = |message: &str| {
+            println!("room {room_name}: refused ({message})");
             let _ = tx.try_send(text(json!({"t": "error", "message": message})));
             let _ = tx.try_send(Message::Close(None));
         };
+        if outdated {
+            return refuse("A new version of the game is available: reload the page.");
+        }
         if create == rooms.contains_key(&room_name) {
             return refuse(if create { "This room code is already used, try again." } else { "No room with this code." });
         }
@@ -195,16 +210,22 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, tx: tx.clone(), kick: kick.clone() });
         let _ = tx.try_send(text(json!({"t": "welcome", "slot": slot})));
         room.broadcast_state();
+        println!("room {room_name}: slot {slot} joined ({} players, {} rooms)", room.players.len(), rooms.len());
         slot
     };
 
-    loop {
+    let reason = loop {
         let msg = tokio::select! {
-            m = timeout(SILENCE, stream.next()) => match m { Ok(Some(Ok(m))) => m, _ => break },
-            _ = kick.notified() => break,
+            m = timeout(SILENCE, stream.next()) => match m {
+                Ok(Some(Ok(m))) => m,
+                Ok(Some(Err(_))) => break "protocol error or message too big",
+                Ok(None) => break "closed",
+                Err(_) => break "silent",
+            },
+            _ = kick.notified() => break "too slow",
         };
         let mut rooms = rooms.lock().unwrap();
-        let Some(room) = rooms.get_mut(&room_name) else { break };
+        let Some(room) = rooms.get_mut(&room_name) else { break "room gone" };
         match msg {
             Message::Binary(data) if data.len() == INPUT_LEN => {
                 if let Some(p) = room.players.get_mut(&slot) {
@@ -250,10 +271,10 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
                     _ => {}
                 }
             }
-            Message::Close(_) => break,
+            Message::Close(_) => break "closed",
             _ => {}
         }
-    }
+    };
 
     // leave: the others use neutral inputs for this slot after the last frame it sent
     let mut rooms = rooms.lock().unwrap();
@@ -262,6 +283,7 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
             room.send_all(text(json!({"t": "left", "slot": slot, "after": p.last_frame})), None);
         }
         room.broadcast_state();
+        println!("room {room_name}: slot {slot} left, {reason} ({} players)", room.players.len());
         if room.players.is_empty() {
             rooms.remove(&room_name);
         }

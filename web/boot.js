@@ -162,9 +162,14 @@ net.onRoom = (room) => {
     : 'Waiting for the host to start the race.');
 };
 net.onError = (message) => note(online ? 'room-note' : 'home-note', message, true);
+// shown over the game for a few seconds (connection lost, desync)
+let toastTimer;
+const toast = (text) => { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').hidden = true), 6000); };
+net.onDesync = () => toast('Out of sync with another player: positions may differ between screens.');
 net.onClose = () => {
   refreshHome();
   if (!online) return;
+  if ($('lobby').hidden) toast('Connection lost: the race goes on without the other players.');
   online = false;
   history.replaceState(null, '', location.pathname);
   show('home');

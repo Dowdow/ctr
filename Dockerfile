@@ -55,6 +55,10 @@ WORKDIR /app
 COPY --from=server-build /server/target/release/ctr-server /usr/local/bin/
 COPY web/ ./public/
 COPY --from=web-build /work/build/ctr_web.js /work/build/ctr_web.wasm ./public/
+# build id = hash of what the browser loads (page + engine): clients from another build are refused by the server
+RUN v=$(cat public/*.js public/*.html public/ctr_web.wasm | sha256sum | cut -c1-12) \
+ && sed -i "s/__BUILD__/$v/" public/net.js && echo "$v" > version \
+ && gzip -k -9 public/ctr_web.wasm public/ctr_web.js
 EXPOSE 8080
 USER nobody
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -q --spider "http://127.0.0.1:${PORT:-8080}/" || exit 1
