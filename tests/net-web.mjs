@@ -52,16 +52,12 @@ await a.waitForTimeout(8000); // loading + flyover
 await Promise.all([a, b].map((p) => p.keyboard.down('c')));
 // the guest uses its items (key V) twice a second: desyncs were reported when a guest fires items
 const fire = setInterval(() => b.keyboard.press('v').catch(() => {}), 500);
-// FINISH: watch the guest's wasm memory and frame each 250 ms (the end of race crash killed the tab)
-const watch = process.env.FINISH && setInterval(() => b.evaluate(() => `JS heap ${performance.memory.usedJSHeapSize >> 20} MB, frame ${net.traces.size}`)
-  .then((m) => log.push(`[test] guest: ${m}`)).catch(() => {}), 250);
 for (let t = 5; t <= Number(secs); t += 5) {
   await a.waitForTimeout(5000);
   await a.screenshot({ path: `${out}/net-a-${String(t).padStart(2, '0')}.png` });
   await b.screenshot({ path: `${out}/net-b-${String(t).padStart(2, '0')}.png` });
 }
 clearInterval(fire);
-clearInterval(watch);
 // compare the snapshots of both players: first frame and fields that differ
 const bTraces = await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]]));
 const diff = await a.evaluate((t) => net.traceDiff(new Map(t.map(([f, v]) => [f, Uint32Array.from(v)]))), bTraces);

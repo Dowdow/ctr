@@ -61,6 +61,46 @@ internal int WebNet_NumHumans(int localViews)
 	return g_netHumans > localViews ? g_netHumans : localViews;
 }
 
+// --- Driver -> view mapping (src/web_view.h, patch 010) ---------------------------------------
+// Online (more than one human) this client has one view, 0, for its own driver; the others get a scratch view.
+global_variable struct PushBuffer g_viewScratch[8];
+global_variable struct CameraDC g_cameraScratch[8];
+global_variable u32 g_viewScratchOT[1024]; // drawing aimed at a scratch view lands here and is never rendered
+
+static int WebView_Index(int driverID)
+{
+	if (g_netHumans <= 1)
+		return driverID;
+	return driverID == g_netMe ? 0 : -1;
+}
+
+static int WebView_DriverID(int viewID)
+{
+	return g_netHumans <= 1 ? viewID : g_netMe;
+}
+
+static struct PushBuffer *WebView_PushBuffer(struct GameTracker *gt, int driverID)
+{
+	int view = WebView_Index(driverID);
+	return view >= 0 ? &gt->pushBuffer[view] : &g_viewScratch[driverID & 7];
+}
+
+static struct CameraDC *WebView_Camera(struct GameTracker *gt, int driverID)
+{
+	int view = WebView_Index(driverID);
+	return view >= 0 ? &gt->cameraDC[view] : &g_cameraScratch[driverID & 7];
+}
+
+// Scratch views copy view 0 (sane matrices and rectangles for whoever reads them) but draw nowhere.
+internal void WebView_RefreshScratch(void)
+{
+	for (int i = 0; i < 8; i++)
+	{
+		g_viewScratch[i] = GAME_TRACKER->pushBuffer[0];
+		g_viewScratch[i].ptrOT = g_viewScratchOT;
+	}
+}
+
 // Start of MainInit_Drivers (patch 008): models are loaded, drivers not born yet.
 internal void WebNet_BeforeDriverBirth(void)
 {
@@ -76,6 +116,9 @@ internal void WebNet_BeforeDriverBirth(void)
 				g_characterIDs[i] = g_netChars[i];
 				break;
 			}
+	// views of the other humans: set up before their birth, which starts their (scratch) camera
+	memset(g_cameraScratch, 0, sizeof(g_cameraScratch));
+	WebView_RefreshScratch();
 	// same random state on every client, whatever each one did before
 	randomNumber = 100;
 	advRng.state0 = 0x30215400;
@@ -87,12 +130,6 @@ internal void WebNet_BeforeDriverBirth(void)
 internal int WebNet_Online(void)
 {
 	return g_netFrame >= 0;
-}
-
-// Driver ID of this client's human.
-internal int WebNet_Me(void)
-{
-	return g_netMe;
 }
 
 // MainFrame (patch 008): a fixed 30 fps step instead of the measured one.
@@ -229,8 +266,6 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 		g_netFrame = 0;
 		for (int i = 0; i < 8; i++)
 			g_netPrevHeld[i] = 0;
-		if (gt->drivers[g_netMe])
-			gt->cameraDC[0].driverToFollow = gt->drivers[g_netMe];
 	}
 
 	struct GamepadBuffer *local = &gs->gamepad[0];
@@ -258,9 +293,7 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 		gs->anyoneReleased |= pad->buttonsReleased;
 		gs->anyoneHeldPrev |= pad->buttonsHeldPrevFrame;
 	}
-	// pickup effects and the HUD read the local driver's view: mirror view 0 there
-	if (g_netMe > 0 && g_netMe < 4)
-		gt->pushBuffer[g_netMe] = gt->pushBuffer[0];
+	WebView_RefreshScratch();
 
 	if ((g_netFrame % 30) == 0)
 		WebNet_JsHash(g_netFrame, WebNet_Hash());

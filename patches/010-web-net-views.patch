@@ -1,0 +1,585 @@
+diff --git a/game/231/RB_Burst.c b/game/231/RB_Burst.c
+index a27e55e..39073d6 100644
+--- a/game/231/RB_Burst.c
++++ b/game/231/RB_Burst.c
+@@ -114,9 +114,9 @@ static inline void RB_Burst_CollThread(struct ScratchpadStruct *sps, struct Thre
+ 		{
+ 			struct GameTracker *gGT = GAME_TRACKER;
+ 
+-			gGT->pushBuffer[((struct Driver *)t->object)->driverID].fadeFromBlack_currentValue = 0x1fff;
+-			gGT->pushBuffer[((struct Driver *)t->object)->driverID].fadeFromBlack_desiredResult = 0x1000;
+-			gGT->pushBuffer[((struct Driver *)t->object)->driverID].fade_step = -0x88;
++			CTR_DRIVER_VIEW(gGT, ((struct Driver *)t->object)->driverID)->fadeFromBlack_currentValue = 0x1fff;
++			CTR_DRIVER_VIEW(gGT, ((struct Driver *)t->object)->driverID)->fadeFromBlack_desiredResult = 0x1000;
++			CTR_DRIVER_VIEW(gGT, ((struct Driver *)t->object)->driverID)->fade_step = -0x88;
+ 		}
+ 
+ 		// icon damage timer, draw icon as red
+diff --git a/game/231/RB_Crate.c b/game/231/RB_Crate.c
+index 80071c4..e8889f8 100644
+--- a/game/231/RB_Crate.c
++++ b/game/231/RB_Crate.c
+@@ -219,8 +219,8 @@ int RB_CrateWeapon_ThCollide(struct Thread *crateThread, struct Thread *collidin
+ 				gte_rtps();
+ 				CTR_GteStorePositionXY(posScreen.coords);
+ 
+-				driver->PickupTimeboxHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-				driver->PickupTimeboxHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y;
++				driver->PickupTimeboxHUD.startX = posScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++				driver->PickupTimeboxHUD.startY = posScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y;
+ 			}
+ 
+ 			return 1;
+@@ -332,8 +332,8 @@ int RB_CrateFruit_ThCollide(struct Thread *crateThread, struct Thread *colliding
+ 				gte_rtps();
+ 				CTR_GteStorePositionXY(playerScreen.coords);
+ 
+-				driver->PickupWumpaHUD.startX = playerScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-				driver->PickupWumpaHUD.startY = playerScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
++				driver->PickupWumpaHUD.startX = playerScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++				driver->PickupWumpaHUD.startY = playerScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y - 0x14;
+ 			}
+ 			else if ((hitModelID == DYNAMIC_BOMB) || (hitModelID == DYNAMIC_ROCKET) || (hitModelID == DYNAMIC_SHIELD) || (hitModelID == DYNAMIC_SHIELD_GREEN))
+ 			{
+@@ -350,8 +350,8 @@ int RB_CrateFruit_ThCollide(struct Thread *crateThread, struct Thread *colliding
+ 				gte_rtps();
+ 				CTR_GteStorePositionXY(weaponScreen.coords);
+ 
+-				driver->PickupWumpaHUD.startX = weaponScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-				driver->PickupWumpaHUD.startY = weaponScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
++				driver->PickupWumpaHUD.startX = weaponScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++				driver->PickupWumpaHUD.startY = weaponScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y - 0x14;
+ 			}
+ 			return 1;
+ 		}
+@@ -497,8 +497,8 @@ int RB_CrateTime_ThCollide(struct Thread *crateThread, struct Thread *driverTh,
+ 			gte_rtps();
+ 			CTR_GteStorePositionXY(posScreen.coords);
+ 
+-			driver->PickupTimeboxHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-			driver->PickupTimeboxHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y;
++			driver->PickupTimeboxHUD.startX = posScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++			driver->PickupTimeboxHUD.startY = posScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y;
+ 
+ 		pauseCooldown:
+ 			crateObj->boolPauseCooldown = 1;
+diff --git a/game/231/RB_Crystal.c b/game/231/RB_Crystal.c
+index 4cf0ae1..531811d 100644
+--- a/game/231/RB_Crystal.c
++++ b/game/231/RB_Crystal.c
+@@ -45,8 +45,8 @@ int RB_Crystal_ThCollide(struct Thread *crystalTh, struct Thread *driverTh, void
+ 			CTR_GteStorePositionXY(posScreen.coords);
+ 
+ 			// lasts 5 frames, give start position, count numCollected
+-			driver->PickupWumpaHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-			driver->PickupWumpaHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
++			driver->PickupWumpaHUD.startX = posScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++			driver->PickupWumpaHUD.startY = posScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y - 0x14;
+ 			driver->PickupWumpaHUD.cooldown = 5;
+ 			driver->PickupWumpaHUD.numCollected++;
+ 		}
+diff --git a/game/231/RB_CtrLetter.c b/game/231/RB_CtrLetter.c
+index 5de6524..d330fd9 100644
+--- a/game/231/RB_CtrLetter.c
++++ b/game/231/RB_CtrLetter.c
+@@ -23,8 +23,8 @@ int RB_CtrLetter_ThCollide(struct Thread *letterTh, struct Thread *driverTh, voi
+ 		gte_rtps();
+ 		CTR_GteStorePositionXY(posScreen.coords);
+ 
+-		driver->PickupLetterHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-		driver->PickupLetterHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
++		driver->PickupLetterHUD.startX = posScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++		driver->PickupLetterHUD.startY = posScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y - 0x14;
+ 		driver->PickupLetterHUD.cooldown = 10;
+ 		driver->PickupLetterHUD.modelID = letterInst->model->id;
+ 		driver->PickupLetterHUD.numCollected++;
+diff --git a/game/231/RB_Follower.c b/game/231/RB_Follower.c
+index 7ee288f..89c6a18 100644
+--- a/game/231/RB_Follower.c
++++ b/game/231/RB_Follower.c
+@@ -93,7 +93,7 @@ void RB_Follower_Init(struct Driver *d, struct Thread *mineTh)
+ 	}
+ 
+ 	// disable for reverse camera
+-	if (((GAME_TRACKER->cameraDC[d->driverID].flags) & CAMERA_FLAG_REVERSE) != 0)
++	if (((CTR_DRIVER_CAMERA(GAME_TRACKER, d->driverID)->flags) & CAMERA_FLAG_REVERSE) != 0)
+ 	{
+ 		return;
+ 	}
+diff --git a/game/231/RB_Fruit.c b/game/231/RB_Fruit.c
+index f420ab8..d7a4985 100644
+--- a/game/231/RB_Fruit.c
++++ b/game/231/RB_Fruit.c
+@@ -44,8 +44,8 @@ int RB_Fruit_ThCollide(struct Thread *fruitTh, struct Thread *driverTh, void *fu
+ 			gte_rtps();
+ 			CTR_GteStorePositionXY(posScreen.coords);
+ 
+-			driver->PickupWumpaHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+-			driver->PickupWumpaHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
++			driver->PickupWumpaHUD.startX = posScreen.coords[0] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.x;
++			driver->PickupWumpaHUD.startY = posScreen.coords[1] + CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rect.y - 0x14;
+ 			driver->PickupWumpaHUD.cooldown = 5;
+ 			driver->PickupWumpaHUD.numCollected++;
+ 		}
+diff --git a/game/231/RB_GenericMine.c b/game/231/RB_GenericMine.c
+index 337e551..fbb55ca 100644
+--- a/game/231/RB_GenericMine.c
++++ b/game/231/RB_GenericMine.c
+@@ -191,13 +191,13 @@ void RB_GenericMine_ThTick(struct Thread *t)
+ 		{
+ 			gGT = GAME_TRACKER;
+ 			// current fade value (bright white)
+-			gGT->pushBuffer[d->driverID].fadeFromBlack_currentValue = 0x1fff;
++			CTR_DRIVER_VIEW(gGT, d->driverID)->fadeFromBlack_currentValue = 0x1fff;
+ 
+ 			// desired fade value (neutral)
+-			gGT->pushBuffer[d->driverID].fadeFromBlack_desiredResult = 0x1000;
++			CTR_DRIVER_VIEW(gGT, d->driverID)->fadeFromBlack_desiredResult = 0x1000;
+ 
+ 			// fade step
+-			gGT->pushBuffer[d->driverID].fade_step = 0xff78;
++			CTR_DRIVER_VIEW(gGT, d->driverID)->fade_step = 0xff78;
+ 		}
+ 
+ 		// Negative time colors the icon green; positive time colors it red.
+diff --git a/game/231/RB_MaskShieldCloud.c b/game/231/RB_MaskShieldCloud.c
+index fa2aec8..b2ae907 100644
+--- a/game/231/RB_MaskShieldCloud.c
++++ b/game/231/RB_MaskShieldCloud.c
+@@ -394,9 +394,9 @@ void RB_ShieldDark_ThTick_Grow(struct Thread *th)
+ 		struct Driver *owner = th->parentThread->object;
+ 		if (shield->flags & SHIELD_FLAG_CRASH_ATTACK)
+ 		{
+-			GAME_TRACKER->pushBuffer[((struct Driver *)th->parentThread->object)->driverID].fadeFromBlack_currentValue = 0x1fff;
+-			GAME_TRACKER->pushBuffer[((struct Driver *)th->parentThread->object)->driverID].fadeFromBlack_desiredResult = 0x1000;
+-			GAME_TRACKER->pushBuffer[((struct Driver *)th->parentThread->object)->driverID].fade_step = -0x88;
++			CTR_DRIVER_VIEW(GAME_TRACKER, ((struct Driver *)th->parentThread->object)->driverID)->fadeFromBlack_currentValue = 0x1fff;
++			CTR_DRIVER_VIEW(GAME_TRACKER, ((struct Driver *)th->parentThread->object)->driverID)->fadeFromBlack_desiredResult = 0x1000;
++			CTR_DRIVER_VIEW(GAME_TRACKER, ((struct Driver *)th->parentThread->object)->driverID)->fade_step = -0x88;
+ 		}
+ 		shield->animFrame = 0;
+ 		owner->instBubbleHold = NULL;
+diff --git a/game/231/RB_Pickup.h b/game/231/RB_Pickup.h
+index 4c130ea..3664ce8 100644
+--- a/game/231/RB_Pickup.h
++++ b/game/231/RB_Pickup.h
+@@ -17,7 +17,7 @@ static inline void RB_Pickup_SetCamera(struct Driver *driver)
+ {
+ 	MATRIX *m;
+ 
+-	m = &GAME_TRACKER->pushBuffer[driver->driverID].matrix_ViewProj;
++	m = &CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->matrix_ViewProj;
+ 	CTR_GteSetRotMatrix(m);
+ 	CTR_GteSetTransMatrix(m);
+ }
+diff --git a/game/BOTS.c b/game/BOTS.c
+index b2a0470..7e9dea6 100644
+--- a/game/BOTS.c
++++ b/game/BOTS.c
+@@ -2685,7 +2685,7 @@ DriveActiveAfterStartGate:
+ 	if ((GAME_TRACKER->boolDemoMode != 0) && ((botDriver->botData.botFlags & BOT_FLAG_DEMO_CAMERA_STARTED) == 0) && (botThread->modelIndex == DYNAMIC_PLAYER))
+ 	{
+ 		botDriver->botData.botFlags |= BOT_FLAG_DEMO_CAMERA_STARTED;
+-		CAM_EndOfRace(&GAME_TRACKER->cameraDC[botDriver->driverID], botDriver);
++		CAM_EndOfRace(CTR_DRIVER_CAMERA(GAME_TRACKER, botDriver->driverID), botDriver);
+ 	}
+ 
+ 	if ((botDriver->botData.botFlags & BOT_FLAG_STARTLINE_INIT_DONE) == 0)
+@@ -4116,24 +4116,24 @@ DriveAdvanceNavAfterStartGate:;
+ 
+ 				RotTrans(&v, &v2, &l3);
+ 
+-				GAME_TRACKER->pushBuffer[botDriver->driverID].pos.x = v2.vx;
+-				GAME_TRACKER->pushBuffer[botDriver->driverID].pos.y = (u16)plantInst->matrix.t[1] + 0xc0;
+-				GAME_TRACKER->pushBuffer[botDriver->driverID].pos.z = v2.vz;
++				CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->pos.x = v2.vx;
++				CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->pos.y = (u16)plantInst->matrix.t[1] + 0xc0;
++				CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->pos.z = v2.vz;
+ 
+ 				camDriverXDelta = CTR_MipsSubLo(v2.vx, plantInst->matrix.t[0]);
+-				camY = GAME_TRACKER->pushBuffer[botDriver->driverID].pos.y;
++				camY = CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->pos.y;
+ 				driverY = plantInst->matrix.t[1];
+ 				camDriverYDelta = CTR_MipsSubLo(camY, driverY);
+ 				camDriverZDelta = CTR_MipsSubLo(v2.vz, plantInst->matrix.t[2]);
+ 
+ 				rotY = ratan2(camDriverXDelta, camDriverZDelta);
+-				GAME_TRACKER->pushBuffer[botDriver->driverID].rot.y = rotY;
++				CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->rot.y = rotY;
+ 
+ 				rotX = SquareRoot0_stub(CTR_MipsAddLo(CTR_MipsMulLo(camDriverXDelta, camDriverXDelta), CTR_MipsMulLo(camDriverZDelta, camDriverZDelta)));
+ 				rotX = ratan2(camDriverYDelta, rotX);
+ 
+-				GAME_TRACKER->pushBuffer[botDriver->driverID].rot.x = 0x800 - rotX;
+-				GAME_TRACKER->pushBuffer[botDriver->driverID].rot.z = 0;
++				CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->rot.x = 0x800 - rotX;
++				CTR_DRIVER_VIEW(GAME_TRACKER, botDriver->driverID)->rot.z = 0;
+ 			}
+ 
+ 			botDriver->botData.aiPhysics.speedLinear = 0;
+@@ -5154,7 +5154,7 @@ void BOTS_Driver_Convert(struct Driver *driver)
+ 
+ 	if ((oldActionFlagsSet & ACTION_RACE_FINISHED) != 0)
+ 	{
+-		CAM_EndOfRace(&GAME_TRACKER->cameraDC[original->driverID], original);
++		CAM_EndOfRace(CTR_DRIVER_CAMERA(GAME_TRACKER, original->driverID), original);
+ 	}
+ 
+ 
+diff --git a/game/CAM.c b/game/CAM.c
+index b5a9432..27586af 100644
+--- a/game/CAM.c
++++ b/game/CAM.c
+@@ -1389,7 +1389,7 @@ void CAM_ThTick(struct Thread *t)
+ 	if (((gGT->gameMode1 & (PAUSE_ALL | START_OF_RACE | MAIN_MENU | GAME_CUTSCENE)) == 0) && (d->instSelf->thread->funcThTick == 0) &&
+ 	    ((d->actionsFlagSet & ACTION_BOT) == 0) && (d->kartState != KS_WARP_PAD))
+ 	{
+-		if ((d->kartState != KS_FREEZE) && ((gGT->gameMode2 & 4) == 0) && ((g_gamepadsPtr->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0))
++		if ((d->kartState != KS_FREEZE) && ((gGT->gameMode2 & 4) == 0) && ((g_gamepadsPtr->gamepad[CTR_VIEW_DRIVER_ID(gGT, cDC->cameraID)].buttonsTapped & BTN_L2_one) != 0))
+ 		{
+ 			u16 uVar4 = (u16)(cDC->zoomToggleState + 1);
+ 
+diff --git a/game/MAIN/MainFrame_RenderFrame.c b/game/MAIN/MainFrame_RenderFrame.c
+index d400453..60ee9fd 100644
+--- a/game/MAIN/MainFrame_RenderFrame.c
++++ b/game/MAIN/MainFrame_RenderFrame.c
+@@ -112,7 +112,7 @@ static __inline__ void RenderAllConfetti(struct GameTracker *gGT)
+ 
+ 	for (i = 0; i < (s32)GAME_TRACKER->numWinners; i++)
+ 	{
+-		DrawConfetti(&GAME_TRACKER->pushBuffer[GAME_TRACKER->winnerIndex[i]], &GAME_TRACKER->backBuffer->primMem, &GAME_TRACKER->confetti,
++		DrawConfetti(CTR_DRIVER_VIEW(GAME_TRACKER, GAME_TRACKER->winnerIndex[i]), &GAME_TRACKER->backBuffer->primMem, &GAME_TRACKER->confetti,
+ 		             GAME_TRACKER->frameTimer_Confetti, GAME_TRACKER->gameMode1 & PAUSE_ALL);
+ 	}
+ }
+diff --git a/game/MAIN/MainGameEnd.c b/game/MAIN/MainGameEnd.c
+index c558092..0428618 100644
+--- a/game/MAIN/MainGameEnd.c
++++ b/game/MAIN/MainGameEnd.c
+@@ -424,9 +424,9 @@ void MainGameEnd_Initialize(void)
+ 					if ((driver != NULL) && (GAME_TRACKER->battleSetup.finishedRankOfEachTeam[driver->BattleHUD.teamID] == 0))
+ 					{
+ 						GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners] = driver->driverID;
+-						GAME_TRACKER->pushBuffer[GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners]].fadeFromBlack_currentValue = 0x1fff;
+-						GAME_TRACKER->pushBuffer[GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners]].fadeFromBlack_desiredResult = 0x1000;
+-						GAME_TRACKER->pushBuffer[GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners]].fade_step = 0xff78;
++						CTR_DRIVER_VIEW(GAME_TRACKER, GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners])->fadeFromBlack_currentValue = 0x1fff;
++						CTR_DRIVER_VIEW(GAME_TRACKER, GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners])->fadeFromBlack_desiredResult = 0x1000;
++						CTR_DRIVER_VIEW(GAME_TRACKER, GAME_TRACKER->winnerIndex[GAME_TRACKER->numWinners])->fade_step = 0xff78;
+ 						BOTS_Driver_Convert(GAME_TRACKER->drivers[i]);
+ 						GAME_TRACKER->numWinners++;
+ 					}
+@@ -591,9 +591,9 @@ void MainGameEnd_Initialize(void)
+ 								if (driver != NULL)
+ 								{
+ 									outputTracker->winnerIndex[outputTracker->numWinners] = driver->driverID;
+-									outputTracker->pushBuffer[outputTracker->winnerIndex[outputTracker->numWinners]].fadeFromBlack_currentValue = 0x1fff;
+-									outputTracker->pushBuffer[outputTracker->winnerIndex[outputTracker->numWinners]].fadeFromBlack_desiredResult = 0x1000;
+-									outputTracker->pushBuffer[outputTracker->winnerIndex[outputTracker->numWinners]].fade_step = 0xff78;
++									CTR_DRIVER_VIEW(outputTracker, outputTracker->winnerIndex[outputTracker->numWinners])->fadeFromBlack_currentValue = 0x1fff;
++									CTR_DRIVER_VIEW(outputTracker, outputTracker->winnerIndex[outputTracker->numWinners])->fadeFromBlack_desiredResult = 0x1000;
++									CTR_DRIVER_VIEW(outputTracker, outputTracker->winnerIndex[outputTracker->numWinners])->fade_step = 0xff78;
+ 									BOTS_Driver_Convert(outputTracker->drivers[*tieCursor]);
+ 									GAME_TRACKER->numWinners++;
+ 								}
+diff --git a/game/MAIN/MainInit.c b/game/MAIN/MainInit.c
+index e36566f..45df000 100644
+--- a/game/MAIN/MainInit.c
++++ b/game/MAIN/MainInit.c
+@@ -285,18 +285,18 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
+ 			}
+ 
+ 			inst = d->instSelf;
+-			if (i < driverTracker->numPlyrCurrGame)
++			if (CTR_DRIVER_HAS_VIEW(driverTracker, i))
+ 			{
+-				CAM_Init(&gGT->cameraDC[i], i, d, &gGT->pushBuffer[i]);
++				CAM_Init(CTR_DRIVER_CAMERA(gGT, i), CTR_DRIVER_VIEW_INDEX(gGT, i), d, CTR_DRIVER_VIEW(gGT, i));
+ 
+ 				// NOTE(aalhendi): Freeze secondary cameras in the main menu.
+ 				if ((GAME_TRACKER->gameMode1 & MAIN_MENU) != 0 && i > 0)
+ 				{
+-					gGT->cameraDC[i].flags |= CAMERA_FLAG_FROZEN;
++					CTR_DRIVER_CAMERA(gGT, i)->flags |= CAMERA_FLAG_FROZEN;
+ 				}
+ 				else
+ 				{
+-					gGT->cameraDC[i].flags &= ~CAMERA_FLAG_FROZEN;
++					CTR_DRIVER_CAMERA(gGT, i)->flags &= ~CAMERA_FLAG_FROZEN;
+ 				}
+ 			}
+ 			if (inst != NULL)
+diff --git a/game/PlayLevel.c b/game/PlayLevel.c
+index 755a1b8..f271e13 100644
+--- a/game/PlayLevel.c
++++ b/game/PlayLevel.c
+@@ -200,9 +200,9 @@ void PlayLevel_UpdateLapStats(void)
+ 						gGT->numWinners = PLAYLEVEL_SINGLE_WINNER_COUNT;
+ 
+ 						// edit window variables for confetti
+-						gGT->pushBuffer[gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX]].fadeFromBlack_currentValue = PLAYLEVEL_WINNER_FADE_CURRENT;
+-						gGT->pushBuffer[gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX]].fadeFromBlack_desiredResult = PLAYLEVEL_WINNER_FADE_DESIRED;
+-						gGT->pushBuffer[gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX]].fade_step = PLAYLEVEL_WINNER_FADE_STEP;
++						CTR_DRIVER_VIEW(gGT, gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX])->fadeFromBlack_currentValue = PLAYLEVEL_WINNER_FADE_CURRENT;
++						CTR_DRIVER_VIEW(gGT, gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX])->fadeFromBlack_desiredResult = PLAYLEVEL_WINNER_FADE_DESIRED;
++						CTR_DRIVER_VIEW(gGT, gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX])->fade_step = PLAYLEVEL_WINNER_FADE_STEP;
+ 					}
+ 					if (currDriver->noItemTimer != 0)
+ 					{
+diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
+index 87517da..03b713e 100644
+--- a/game/UI/UI_RenderFrame.c
++++ b/game/UI/UI_RenderFrame.c
+@@ -298,7 +298,7 @@ void UI_RenderFrame_Racing()
+ 			{
+ 				if ((GAME_TRACKER->gameMode1 & PAUSE_ALL) == 0)
+ 				{
+-					pb = &GAME_TRACKER->pushBuffer[playerStruct->driverID];
++					pb = CTR_DRIVER_VIEW(GAME_TRACKER, playerStruct->driverID);
+ 
+ 					// if "Time on clock" last 0xXX u8 is greater than 0x80 and less than 0xFF
+ 					if ((GAME_TRACKER->elapsedEventTime & 0x80) != 0)
+@@ -926,7 +926,7 @@ void UI_RenderFrame_Racing()
+ 	for (i = 0; i < (int)GAME_TRACKER->numPlyrCurrGame; i++)
+ 	{
+ 		struct Driver *d = GAME_TRACKER->drivers[i];
+-		pb = &GAME_TRACKER->pushBuffer[d->driverID];
++		pb = CTR_DRIVER_VIEW(GAME_TRACKER, d->driverID);
+ 
+ 		if ((((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((GAME_TRACKER->gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
+ 		    ((
+diff --git a/game/UI/UI_TrackerSelf.c b/game/UI/UI_TrackerSelf.c
+index 4f66299..659b7c6 100644
+--- a/game/UI/UI_TrackerSelf.c
++++ b/game/UI/UI_TrackerSelf.c
+@@ -181,7 +181,7 @@ void UI_TrackerSelf(struct Driver *driver)
+ 		projection.position.z = (s16)d->instSelf->matrix.t[2];
+ 		// Publish the viewport snapshot separately from the persistent driver ID.
+ 		projectionID = driverID;
+-		viewProj = &GAME_TRACKER->pushBuffer[projectionID].matrix_ViewProj;
++		viewProj = &CTR_DRIVER_VIEW(GAME_TRACKER, projectionID)->matrix_ViewProj;
+ 		CTR_GteLoadRotMatrix(viewProj);
+ 		CTR_GteLoadTransMatrix(viewProj);
+ 		CTR_GteLoadPositionV0(&projection.position);
+@@ -280,7 +280,7 @@ void UI_TrackerSelf(struct Driver *driver)
+ 				poly->x0 = projection.screen[0] + orientedX;
+ 				poly->y0 = screen[1] - sideTopTip;
+ 				// Border and fill retain independent link/OT lifetimes.
+-				borderOT = GAME_TRACKER->pushBuffer[packetViewport].ptrOT;
++				borderOT = CTR_DRIVER_VIEW(GAME_TRACKER, packetViewport)->ptrOT;
+ 				borderLink = CtrGpu_PrimToOTLink24(poly);
+ 				// NOTE(aalhendi): Native translates host pointers and clears OT upper bytes;
+ 				// retail OT words already contain only 24-bit links.
+@@ -320,7 +320,7 @@ void UI_TrackerSelf(struct Driver *driver)
+ 				orientedX = orientation * sideOuterX;
+ 				poly->x0 = projection.screen[0] + orientedX;
+ 				poly->y0 = screen[1] - UI_TRACKER_SIDE_TIP_OFFSET;
+-				fillOT = GAME_TRACKER->pushBuffer[packetViewport].ptrOT;
++				fillOT = CTR_DRIVER_VIEW(GAME_TRACKER, packetViewport)->ptrOT;
+ 				// NOTE(aalhendi): Separate mask preparation from publication so the side
+ 				// increment retains retail's position among the packet writes.
+ 				linkMask = 0xff0000;
+@@ -343,7 +343,7 @@ void UI_TrackerSelf(struct Driver *driver)
+ 			CTR_PSX_SHIFT_RIGHT_ARITHMETIC(bgOffsetX, (s32)x, UI_TRACKER_BG_X_SHIFT);
+ 			UI_TrackerBG(GAME_TRACKER->ptrIcons[UI_TRACKER_LOCK_ICON], projection.screen[0] - bgOffsetX,
+ 			             projection.screen[1] - ((y * UI_TRACKER_BG_Y_SCALE) >> UI_TRACKER_BG_Y_SHIFT), &GAME_TRACKER->backBuffer->primMem,
+-			             GAME_TRACKER->pushBuffer[driverID].ptrOT, UI_TRACKER_BG_TRANSPARENCY, x, y, bgColor);
++			             CTR_DRIVER_VIEW(GAME_TRACKER, driverID)->ptrOT, UI_TRACKER_BG_TRANSPARENCY, x, y, bgColor);
+ 		}
+ 	}
+ 	else
+diff --git a/game/UI/UI_Weapon_DrawBG.c b/game/UI/UI_Weapon_DrawBG.c
+index a1c22c6..9df0496 100644
+--- a/game/UI/UI_Weapon_DrawBG.c
++++ b/game/UI/UI_Weapon_DrawBG.c
+@@ -25,11 +25,11 @@ void UI_Weapon_DrawBG(s16 posX, s16 posY, s16 scale, struct Driver *d)
+ 	*(CtrPackedU16 *)&wumpaShineTheta = nextPhase;
+ 
+ 	UI_WeaponBG_DrawShine(GAME_TRACKER->ptrIcons[UI_WEAPON_BG_SHINE_ICON_INDEX], firstPosX, position.y, &GAME_TRACKER->backBuffer->primMem,
+-	                      GAME_TRACKER->pushBuffer[d->driverID].ptrOT, UI_WEAPON_BG_SHINE_TRANSPARENCY_BASE, scale, (s16)shineScale,
++	                      CTR_DRIVER_VIEW(GAME_TRACKER, d->driverID)->ptrOT, UI_WEAPON_BG_SHINE_TRANSPARENCY_BASE, scale, (s16)shineScale,
+ 	                      MakeColorPacked(0, 0, 0xff));
+ 
+ 	// NOTE(aalhendi): Reload the tracker and driver ID after the first shine call.
+ 	UI_WeaponBG_DrawShine(GAME_TRACKER->ptrIcons[UI_WEAPON_BG_SHINE_ICON_INDEX], position.x, position.y, &GAME_TRACKER->backBuffer->primMem,
+-	                      GAME_TRACKER->pushBuffer[d->driverID].ptrOT, UI_WEAPON_BG_SHINE_TRANSPARENCY_BASE + 1, scale, (s16)shineScale,
++	                      CTR_DRIVER_VIEW(GAME_TRACKER, d->driverID)->ptrOT, UI_WEAPON_BG_SHINE_TRANSPARENCY_BASE + 1, scale, (s16)shineScale,
+ 	                      MakeColorPacked(0, 0, 0xff));
+ }
+diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
+index ee5dc27..7cfc0b2 100644
+--- a/game/Vehicle/VehBirth.c
++++ b/game/Vehicle/VehBirth.c
+@@ -692,7 +692,7 @@ VehBirth_RotationReady:
+ 			funcCursor -= sizeof(DriverFunc);
+ 		} while (funcIndex >= 0);
+ 
+-		CAM_StartOfRace(&GAME_TRACKER->cameraDC[driver->driverID]);
++		CAM_StartOfRace(CTR_DRIVER_CAMERA(GAME_TRACKER, driver->driverID));
+ 
+ 		driver->instSelf->thread->funcThTick = ((GAME_TRACKER->gameMode1 & (GAME_CUTSCENE | MAIN_MENU)) == 0) ? NULL : VehBirth_NullThread;
+ 
+diff --git a/game/Vehicle/VehFire.c b/game/Vehicle/VehFire.c
+index 3d86d3d..2e45aa5 100644
+--- a/game/Vehicle/VehFire.c
++++ b/game/Vehicle/VehFire.c
+@@ -377,7 +377,7 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
+ 	if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
+ 	{
+ 		// CameraDC flag
+-		GAME_TRACKER->cameraDC[driver->driverID].flags |= VEH_FIRE_CAMERA_SHAKE_FLAG;
++		CTR_DRIVER_CAMERA(GAME_TRACKER, driver->driverID)->flags |= VEH_FIRE_CAMERA_SHAKE_FLAG;
+ 
+ 		// gamepad vibration
+ 		GAMEPAD_ShockForce1(driver, VEH_FIRE_RUMBLE_CHANNEL, VEH_FIRE_RUMBLE_FORCE);
+diff --git a/game/Vehicle/VehPickState.c b/game/Vehicle/VehPickState.c
+index 62b06c8..ecd0d12 100644
+--- a/game/Vehicle/VehPickState.c
++++ b/game/Vehicle/VehPickState.c
+@@ -310,15 +310,15 @@ DamageApplied:
+ 		worldPosition.x = (s16)attackDriver->instSelf->matrix.t[0];
+ 		worldPosition.y = (s16)attackDriver->instSelf->matrix.t[1];
+ 		worldPosition.z = (s16)attackDriver->instSelf->matrix.t[2];
+-		VehGteSetRotTransMatrix(&GAME_TRACKER->pushBuffer[attackDriver->driverID].matrix_ViewProj);
++		VehGteSetRotTransMatrix(&CTR_DRIVER_VIEW(GAME_TRACKER, attackDriver->driverID)->matrix_ViewProj);
+ 		CTR_GteLoadPositionV0(&worldPosition);
+ 		gte_rtps();
+ 		screenPosition = CTR_VECTOR_DATA(&posScreen);
+ 		CTR_GteStorePositionXY(screenPosition);
+ 
+ 		// screenPosXY
+-		attackDriver->BattleHUD.startX = screenPosition[0] + GAME_TRACKER->pushBuffer[attackDriver->driverID].rect.x;
+-		attackDriver->BattleHUD.startY = screenPosition[1] + GAME_TRACKER->pushBuffer[attackDriver->driverID].rect.y - VEH_PICK_BATTLE_HUD_OFFSET_Y;
++		attackDriver->BattleHUD.startX = screenPosition[0] + CTR_DRIVER_VIEW(GAME_TRACKER, attackDriver->driverID)->rect.x;
++		attackDriver->BattleHUD.startY = screenPosition[1] + CTR_DRIVER_VIEW(GAME_TRACKER, attackDriver->driverID)->rect.y - VEH_PICK_BATTLE_HUD_OFFSET_Y;
+ 
+ 		battleResultPass = 0;
+ 		if ((GAME_TRACKER->gameMode1 & LIFE_LIMIT) != 0)
+diff --git a/game/Vehicle/VehPickupItem.c b/game/Vehicle/VehPickupItem.c
+index 15eeb58..3032bea 100644
+--- a/game/Vehicle/VehPickupItem.c
++++ b/game/Vehicle/VehPickupItem.c
+@@ -386,7 +386,12 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+ 	target = NULL;
+ 	closestDistance = MISSILE_TARGET_DISTANCE_SENTINEL;
+ 
++#ifdef CTR_WEB
++	// web: online, humans aim from their kart like bots; the camera only exists on its own client (lockstep desync)
++	if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER && !WebNet_Online())
++#else
+ 	if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
++#endif
+ 	{
+ 		struct PushBuffer *pushBuffer = &GAME_TRACKER->pushBuffer[driver->driverID];
+ 
+diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
+index e8bf0b7..a9e47a7 100644
+--- a/game/Vehicle/VehStuckProc.c
++++ b/game/Vehicle/VehStuckProc.c
+@@ -374,7 +374,7 @@ fallback:
+ }
+ 
+ finish:
+-	GAME_TRACKER->cameraDC[driver->driverID].flags |= 1;
++	CTR_DRIVER_CAMERA(GAME_TRACKER, driver->driverID)->flags |= 1;
+ }
+ 
+ 
+@@ -433,7 +433,7 @@ void VehStuckProc_MaskGrab_Update(struct Thread *t, struct Driver *d)
+ 
+ 
+ 	// CameraDC flag
+-	GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED;
++	CTR_DRIVER_CAMERA(GAME_TRACKER, d->driverID)->flags |= CAMERA_FLAG_DIRECTION_CHANGED;
+ 
+ 
+ 	VehStuckProc_MaskGrab_FindDestPos(d, d->lastValid);
+@@ -831,7 +831,7 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+ 
+ 		RotTrans(&plantVector, &camVec, gteFlags);
+ 
+-		GAME_TRACKER->pushBuffer[driver->driverID].pos.x = camVec.vx;
++		CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->pos.x = camVec.vx;
+ 		{
+ 			register u32 driverID CTR_PSX_REGISTER("$3") = driver->driverID;
+ 			u8 *driverGameTracker;
+@@ -843,14 +843,14 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+ 			*(s16 *)(driverGameTracker + offsetof(struct GameTracker, pushBuffer) + offsetof(struct PushBuffer, pos.y)) =
+ 			    CTR_MipsAddLo((u16)inst->matrix.t[1], VEH_STUCK_PLANT_CAMERA_Y_OFFSET);
+ 		}
+-		GAME_TRACKER->pushBuffer[driver->driverID].pos.z = camVec.vz;
++		CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->pos.z = camVec.vz;
+ 
+ 		camX = camVec.vx - inst->matrix.t[0];
+-		camY = GAME_TRACKER->pushBuffer[driver->driverID].pos.y;
++		camY = CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->pos.y;
+ 		camZ = camVec.vz - inst->matrix.t[2];
+ 		camY = camY - inst->matrix.t[1];
+ 
+-		GAME_TRACKER->pushBuffer[driver->driverID].rot.y = (s16)ratan2(camX, camZ);
++		CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->rot.y = (s16)ratan2(camX, camZ);
+ 
+ 		// get distance between car and camera
+ 		dist = SquareRoot0_stub(CTR_MipsAddLo(CTR_MipsMulLo(camX, camX), CTR_MipsMulLo(camZ, camZ)));
+@@ -860,9 +860,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+ 		cameraYOffset = camY;
+ 		cameraPitch = ratan2(cameraYOffset, dist);
+ 		gameTracker = GAME_TRACKER;
+-		gameTracker->pushBuffer[driver->driverID].rot.x = VEH_STUCK_PLANT_CAMERA_PITCH_BASE - cameraPitch;
++		CTR_DRIVER_VIEW(gameTracker, driver->driverID)->rot.x = VEH_STUCK_PLANT_CAMERA_PITCH_BASE - cameraPitch;
+ 
+-		gameTracker->pushBuffer[driver->driverID].rot.z = 0;
++		CTR_DRIVER_VIEW(gameTracker, driver->driverID)->rot.z = 0;
+ 	}
+ }
+ 
+@@ -1020,8 +1020,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
+ 		return;
+ 	}
+ 
+-	GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_MASK_GRAB;
+-	GAME_TRACKER->cameraDC[d->driverID].maskGrabHeightOffset = VEH_STUCK_REV_CAMERA_HEIGHT_OFFSET;
++	CTR_DRIVER_CAMERA(GAME_TRACKER, d->driverID)->flags |= CAMERA_FLAG_MASK_GRAB;
++	CTR_DRIVER_CAMERA(GAME_TRACKER, d->driverID)->maskGrabHeightOffset = VEH_STUCK_REV_CAMERA_HEIGHT_OFFSET;
+ 
+ 	d->posCurr.y = CTR_MipsSubLo(d->posCurr.y, VEH_STUCK_REV_MASK_DESCENT_STEP);
+ 
+@@ -1317,7 +1317,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
+ 		d->actionsFlagSet &= ~ACTION_TOUCH_GROUND;
+ 
+ 		// CameraDC flag
+-		GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED;
++		CTR_DRIVER_CAMERA(GAME_TRACKER, d->driverID)->flags |= CAMERA_FLAG_DIRECTION_CHANGED;
+ 	}
+ 
+ 	d->boolFirstFrameSinceRevEngine = true;
+@@ -2274,7 +2274,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+ 	inst->vertSplit = (s16)CTR_MipsSra(d->quadBlockHeight, VEH_WARP_POSITION_SHIFT);
+ 
+ 	// CameraDC, freecam mode
+-	GAME_TRACKER->cameraDC[d->driverID].cameraMode = CAMERA_MODE_FREECAM;
++	CTR_DRIVER_CAMERA(GAME_TRACKER, d->driverID)->cameraMode = CAMERA_MODE_FREECAM;
+ 
+ 	d->funcPtrs[DRIVER_FUNC_AUDIO] = VehPhysProc_Driving_Audio;
+ 	d->funcPtrs[DRIVER_FUNC_PHYS_ANGULAR] = VehStuckProc_Warp_PhysAngular;
+diff --git a/include/common.h b/include/common.h
+index fc630e8..b50f1b8 100644
+--- a/include/common.h
++++ b/include/common.h
+@@ -591,4 +591,16 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+ #define memmove(dest, src, count) CTR_PsyqMemmove((dest), (src), (s32)(count))
+ #endif
+ 
++// Driver -> view mapping: the engine indexes per-view arrays with a driverID (human i = view i).
++#ifdef CTR_WEB
++#include "web_view.h" // src/: online, the local driver gets view 0
++#endif
++#ifndef CTR_DRIVER_VIEW
++#define CTR_DRIVER_VIEW_INDEX(gt, driverID) (driverID)
++#define CTR_DRIVER_HAS_VIEW(gt, driverID) ((driverID) < (gt)->numPlyrCurrGame)
++#define CTR_DRIVER_VIEW(gt, driverID) (&(gt)->pushBuffer[driverID])
++#define CTR_DRIVER_CAMERA(gt, driverID) (&(gt)->cameraDC[driverID])
++#define CTR_VIEW_DRIVER_ID(gt, viewID) (viewID)
++#endif
++
+ #endif
