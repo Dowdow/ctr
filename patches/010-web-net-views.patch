@@ -473,7 +473,7 @@ index 15eeb58..3032bea 100644
  		struct PushBuffer *pushBuffer = &GAME_TRACKER->pushBuffer[driver->driverID];
  
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index e8bf0b7..a9e47a7 100644
+index e8bf0b7..9c2c640 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
 @@ -374,7 +374,7 @@ fallback:
@@ -503,9 +503,18 @@ index e8bf0b7..a9e47a7 100644
  		{
  			register u32 driverID CTR_PSX_REGISTER("$3") = driver->driverID;
  			u8 *driverGameTracker;
-@@ -843,14 +843,14 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+@@ -839,18 +839,23 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+ 			// NOTE(aalhendi): Keep the driver stride separate from the field
+ 			// offset so GCC preserves retail's base-first pointer addition.
+ 			CTR_PSX_KEEP_VALUE(driverID);
++#ifdef CTR_WEB
++			(void)driverGameTracker;
++			CTR_DRIVER_VIEW(GAME_TRACKER, driverID)->pos.y = CTR_MipsAddLo((u16)inst->matrix.t[1], VEH_STUCK_PLANT_CAMERA_Y_OFFSET);
++#else
+ 			driverGameTracker = (u8 *)GAME_TRACKER + (driverID * sizeof(struct PushBuffer));
  			*(s16 *)(driverGameTracker + offsetof(struct GameTracker, pushBuffer) + offsetof(struct PushBuffer, pos.y)) =
  			    CTR_MipsAddLo((u16)inst->matrix.t[1], VEH_STUCK_PLANT_CAMERA_Y_OFFSET);
++#endif
  		}
 -		GAME_TRACKER->pushBuffer[driver->driverID].pos.z = camVec.vz;
 +		CTR_DRIVER_VIEW(GAME_TRACKER, driver->driverID)->pos.z = camVec.vz;
@@ -521,7 +530,7 @@ index e8bf0b7..a9e47a7 100644
  
  		// get distance between car and camera
  		dist = SquareRoot0_stub(CTR_MipsAddLo(CTR_MipsMulLo(camX, camX), CTR_MipsMulLo(camZ, camZ)));
-@@ -860,9 +860,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+@@ -860,9 +865,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
  		cameraYOffset = camY;
  		cameraPitch = ratan2(cameraYOffset, dist);
  		gameTracker = GAME_TRACKER;
@@ -533,7 +542,7 @@ index e8bf0b7..a9e47a7 100644
  	}
  }
  
-@@ -1020,8 +1020,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
+@@ -1020,8 +1025,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
  		return;
  	}
  
@@ -544,7 +553,7 @@ index e8bf0b7..a9e47a7 100644
  
  	d->posCurr.y = CTR_MipsSubLo(d->posCurr.y, VEH_STUCK_REV_MASK_DESCENT_STEP);
  
-@@ -1317,7 +1317,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
+@@ -1317,7 +1322,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
  		d->actionsFlagSet &= ~ACTION_TOUCH_GROUND;
  
  		// CameraDC flag
@@ -553,7 +562,7 @@ index e8bf0b7..a9e47a7 100644
  	}
  
  	d->boolFirstFrameSinceRevEngine = true;
-@@ -2274,7 +2274,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2274,7 +2279,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  	inst->vertSplit = (s16)CTR_MipsSra(d->quadBlockHeight, VEH_WARP_POSITION_SHIFT);
  
  	// CameraDC, freecam mode

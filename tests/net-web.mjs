@@ -50,6 +50,7 @@ await a.screenshot({ path: `${out}/net-lobby.png` });
 await a.click('#go');
 await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
 log.push('[test] race started on both pages');
+log.push(`[test] test switches: ${await b.evaluate(() => `items ${net.testItems}, finish ${net.testFinish}`)}`);
 await a.waitForTimeout(8000); // loading + flyover
 // FINISH=1: the guest finishes first, the host 5 s later (the race must wait for it);
 // FINISH=gone: the host never drives and leaves once the guest has finished (it no longer counts);

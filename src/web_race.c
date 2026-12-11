@@ -25,7 +25,9 @@ global_variable int g_netEndFrames;   // lockstep frames since the race ended (E
 #define WEBNET_GONE 0x80000000u       // set by web/net.js on the buttons of a human who left
 #define WEBNET_FINISH_TIMEOUT (60 * 30) // the others get this long once a human has finished
 #define WEBNET_END_FRAMES (8 * 30)    // results shown this long, then everyone goes back to the room together
-// rand() also drives the HUD item roulette, which shows a different kart on each client: the HUD gets its own seed
+// rand() also drives the HUD item roulette, which shows a different kart on each client: the HUD gets its own seed,
+// swapped in at the HUD (WebNet_HudThread) and back before the next simulation step (WebNet_InstallRemotePads).
+// Assumes no simulation rand() runs between the two (today: only RB_Crate thread ticks, before the HUD).
 global_variable u32 g_netHudSeed = 1, g_netSimSeed;
 global_variable int g_netHudSeedActive;
 
@@ -45,9 +47,9 @@ EM_ASYNC_JS(void, WebNet_JsWaitFrame, (int frame, u32 *out), {
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
 // Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.
 EM_JS(int, WebNet_JsTracing, (void), { return Module.ctrNet.tracing ? 1 : 0; });
-// Tests only (?testitems on every page): every human gets an item every 150 frames, the same on every client.
+// Tests only (?testitems on every page, server with CTR_TEST_MODE=1): every human gets an item every 150 frames.
 EM_JS(int, WebNet_JsTestItems, (void), { return Module.ctrNet.testItems ? 1 : 0; });
-// Tests only (?testfinish=N on every page): the first N humans (0 = none) from the last one start on the last lap,
+// Tests only (?testfinish=N on every page, server with CTR_TEST_MODE=1): the last N humans start on the last lap,
 // already past the start line, so their first crossing of the line just ahead of the grid finishes their race.
 // It also shortens the end of race timeout to 10 s.
 EM_JS(int, WebNet_JsTestFinish, (void), { return Module.ctrNet.testFinish; });
@@ -129,7 +131,9 @@ static int WebHumans_LooksBack(struct GameTracker *gt, int driverID)
 	if (g_netHumans <= 1)
 		return (WebView_Camera(gt, driverID)->flags & CAMERA_FLAG_REVERSE) != 0;
 	// what CAM sets CAMERA_FLAG_REVERSE from, read from the lockstep pad instead of a local camera
-	return (gt->gameMode1 & START_OF_RACE) == 0 && (g_gamepadsPtr->gamepad[driverID].buttonsHeldCurrFrame & 0x200) != 0;
+	struct Driver *d = gt->drivers[driverID];
+	return d && (d->actionsFlagSet & ACTION_BOT) == 0 && (gt->gameMode1 & START_OF_RACE) == 0 &&
+	       (g_gamepadsPtr->gamepad[driverID].buttonsHeldCurrFrame & 0x200) != 0;
 }
 
 // Positional engine sound: bots (ROBOT bucket), then online the humans without a view here (PLAYER bucket).
@@ -196,6 +200,11 @@ static int WebHumans_ToFinish(struct GameTracker *gt)
 		if (!g_netGone[i] || (gt->drivers[i] && (gt->drivers[i]->actionsFlagSet & ACTION_RACE_FINISHED)))
 			n++;
 	return n;
+}
+
+static int WebHumans_FlyInSkip(int tapped)
+{
+	return g_netHumans > 1 ? 0 : tapped;
 }
 
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng)
@@ -281,11 +290,8 @@ internal struct Thread *WebNet_HudThread(struct Thread *first)
 		PSX_BIOS_SetRandSeed(g_netHudSeed);
 		g_netHudSeedActive = 1;
 	}
+	// a human who finished stays in the PLAYER bucket (BOTS_Driver_Convert only changes its tick and ACTION_BOT)
 	for (struct Thread *t = first; t; t = t->siblingThread)
-		if (((struct Driver *)t->object)->driverID == g_netMe)
-			return t;
-	// a human who finished became a bot (BOTS_Driver_Convert): keep showing their kart
-	for (struct Thread *t = GAME_TRACKER->threadBuckets[ROBOT].thread; t && g_netFrame >= 0; t = t->siblingThread)
 		if (((struct Driver *)t->object)->driverID == g_netMe)
 			return t;
 	return first;
@@ -325,7 +331,7 @@ internal void WebNet_Trace(void)
 	v[n++] = (u32)gt->JitPools.particle.taken.count;
 	v[n++] = (u32)gt->JitPools.oscillator.taken.count;
 	v[n++] = (u32)gt->JitPools.rain.taken.count;
-	v[n++] = gt->gameMode1;
+	v[n++] = gt->gameMode1 & ~(ROLLING_ITEM | AKU_SONG | UKA_SONG); // audio flags, per client (local HUD / local driver)
 	for (int i = 0; i < 8; i++)
 	{
 		struct Driver *d = gt->drivers[i];

@@ -39,6 +39,9 @@ const BASE_CHARACTERS: u8 = 8;
 static MAX_ROOMS: LazyLock<usize> = LazyLock::new(|| env_number("MAX_ROOMS", 64, 1, 10_000));
 /// Lockstep input delay in frames (env INPUT_DELAY): more hides more latency but makes steering feel later (1 frame ≈ 33 ms).
 static INPUT_DELAY: LazyLock<usize> = LazyLock::new(|| env_number("INPUT_DELAY", 3, 1, 15));
+/// Tests only (env CTR_TEST_MODE=1): lets pages use their simulation test switches (?testitems, ?testfinish).
+/// Off in production: a switch set on one page only would desync that player.
+static TEST_MODE: LazyLock<bool> = LazyLock::new(|| std::env::var("CTR_TEST_MODE").is_ok_and(|v| v == "1"));
 const MAX_MESSAGE: usize = 1024;
 const QUEUE: usize = 1024;
 /// Pings keep idle lobbies alive through reverse proxies; a client silent this long (no pong either) is dropped.
@@ -122,7 +125,7 @@ impl Room {
             p.in_lobby = false;
             p.last_frame = 0;
         }
-        self.send_all(text(json!({"t": "start", "track": self.track, "laps": self.laps, "delay": *INPUT_DELAY, "roster": roster})), None);
+        self.send_all(text(json!({"t": "start", "track": self.track, "laps": self.laps, "delay": *INPUT_DELAY, "testMode": *TEST_MODE, "roster": roster})), None);
         Ok(())
     }
 }

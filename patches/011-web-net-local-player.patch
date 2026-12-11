@@ -122,6 +122,19 @@ index 7e9dea6..c1c6c93 100644
  		{
  			OtherFX_Play(0x5a, 1);
  		}
+diff --git a/game/CAM.c b/game/CAM.c
+index 27586af..f89ff4e 100644
+--- a/game/CAM.c
++++ b/game/CAM.c
+@@ -1191,7 +1191,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
+ 				}
+ 
+ 				// Press Triangle
+-				if ((g_gamepadsPtr->gamepad[d->driverID].buttonsTapped & BTN_TRIANGLE) != 0)
++				if (CTR_FLYIN_SKIP(GAME_TRACKER, (g_gamepadsPtr->gamepad[d->driverID].buttonsTapped & BTN_TRIANGLE) != 0))
+ 				{
+ 					cDC->flags |= CAMERA_FLAG_RESET_RAIN_POS | CAMERA_FLAG_DIRECTION_CHANGED;
+ 					flyInDone = 1;
 diff --git a/game/HOWL/HOWL_AudioState.c b/game/HOWL/HOWL_AudioState.c
 index c0b2040..a9b90ce 100644
 --- a/game/HOWL/HOWL_AudioState.c
@@ -450,10 +463,10 @@ index c37d4ff..86c9b4f 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index b50f1b8..ac04bf5 100644
+index b50f1b8..566dd31 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -603,4 +603,22 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+@@ -603,4 +603,23 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
  #define CTR_VIEW_DRIVER_ID(gt, viewID) (viewID)
  #endif
  
@@ -471,6 +484,7 @@ index b50f1b8..ac04bf5 100644
 +#define CTR_MENU_RNG(rng) (rng)
 +#define CTR_PAD_AUTO_PAUSE(connectedPads) (connectedPads)
 +#define CTR_HUMANS_TO_FINISH(gt) ((gt)->numPlyrCurrGame)
++#define CTR_FLYIN_SKIP(gt, tapped) (tapped)
 +#define CTR_VIEWED_HUMAN_FIRST(gt) ((gt)->threadBuckets[PLAYER].thread)
 +#define CTR_VIEWED_HUMAN_NEXT(gt, thread) ((thread)->siblingThread)
 +#endif

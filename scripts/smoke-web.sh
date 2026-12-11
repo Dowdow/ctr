@@ -12,7 +12,7 @@ docker build -q --target prod -t ctr:web . >/dev/null
 docker network create ctrnet >/dev/null 2>&1 || true
 docker compose down >/dev/null 2>&1 || true  # frees port 8080
 docker rm -f ctr-web >/dev/null 2>&1 || true
-docker run -d --name ctr-web --network ctrnet -p 8080:8080 ctr:web >/dev/null
+docker run -d --name ctr-web --network ctrnet -p 8080:8080 -e CTR_TEST_MODE=1 ctr:web >/dev/null  # test switches allowed
 docker run --rm --network ctrnet --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e FINISH="${FINISH:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
   mcr.microsoft.com/playwright:v1.57.0-noble \
   sh -c "{ [ -z \"\$CHROME_GL\" ] || { apt-get update -qq && apt-get install -y -qq libgl1-mesa-dri libegl1 libgles2; } >/dev/null 2>&1; } && npm i -s playwright@1.57.0 >/dev/null 2>&1 && cp /t/$TEST.mjs . && node $TEST.mjs http://ctr-web:8080/ /assets/ctr-u.bin $SECS /out"

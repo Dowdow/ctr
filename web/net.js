@@ -2,6 +2,7 @@
 // The engine calls frame()/waitFrame() once per race frame (src/web_race.c); each client sends its pad
 // for frame + delay and plays frame N only once it has every human's pad for N.
 // The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
+const URL_PARAMS = new URLSearchParams(location.search); // read at load: the page then rewrites its URL (invite link)
 const NEUTRAL = [0, 0x8080];   // no button, sticks centred
 const GONE = [0x80000000, 0x8080]; // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
 const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
@@ -14,9 +15,11 @@ const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng
     'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped'].map((f) => `driver${d}.${f}`)).flat()];
 
 const net = {
-  tracing: new URLSearchParams(location.search).has('trace'),
-  testItems: new URLSearchParams(location.search).has('testitems'), // tests only: humans get items (src/web_race.c)
-  testFinish: Number(new URLSearchParams(location.search).get('testfinish')) || 0, // tests only: the last N humans finish at their first line crossing
+  tracing: URL_PARAMS.has('trace'),
+  // tests only, and only when the server runs with CTR_TEST_MODE=1 (src/web_race.c): humans get items every 5 s /
+  // the last N humans finish at their first line crossing (end of race timeout 10 s)
+  testItems: false,
+  testFinish: 0,
   traces: new Map(),           // frame -> snapshot (Uint32Array), only with ?trace
   trace(frame, values) { this.traces.set(frame, values); },
   // For each field, the first frame where it differs from the other player's traces, earliest first:
@@ -51,14 +54,16 @@ const net = {
     if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
     else if (m.t === 'room') this.onRoom?.(m);
     else if (m.t === 'error') this.onError?.(m.message);
-    else if (m.t === 'start') { this.begin(m.roster, m.delay); this.onStart?.(m); }
+    else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode); this.onStart?.(m); }
     else if (m.t === 'left') { const d = this.driverOf.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
     else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
   },
 
   // --- lockstep -----------------------------------------------------------------
-  begin(roster, delay = 3) {
+  begin(roster, delay = 3, testMode = false) {
     this.delay = delay;
+    this.testItems = testMode && URL_PARAMS.has('testitems');
+    this.testFinish = testMode ? Number(URL_PARAMS.get('testfinish')) || 0 : 0;
     this.traces.clear();
     this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character) };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
