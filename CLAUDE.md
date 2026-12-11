@@ -21,6 +21,7 @@ web/        HTML/JS page
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
 scripts/    apply-patches.sh, edit-patches.sh, smoke-native.sh, smoke-web.sh
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs (Node, no browser/disc)
+.github/    workflows/image.yml: on push to main, build the prod image, run tests/server-web.mjs, push to ghcr.io
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
@@ -132,6 +133,12 @@ Phase 3 — multiplayer:
 6. Guest visuals: "1TH" rank suffix, local kart in low LOD when not driver 0, camera shake / respawn camera use `cameraDC[driverID]`.
 7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
 
-Phase 4 — hosting: HTTPS/WSS behind a reverse proxy on the home server, prod compose, optional password.
+Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (private while the repo is; the server pulls it with a `read:packages` token; first CI run not checked yet). Channels: push to main → `:edge` + `:sha-<commit>`; tag `vX.Y.Z` → `:X.Y.Z`, `:X.Y`, `:latest`. To do: HTTPS/WSS behind the user's SWAG reverse proxy (nginx), prod compose, document the image and its env vars (`PORT`, `ROOT`) in the README, optional password (undecided).
+
+Before going public / releases (user's plan):
+- Security pass and performance pass (server and page).
+- Maybe bundle the page (Vite or similar), to decide.
+- Legal pass before making the repo public: licenses (GPLv3 from upstream, Kenney CC0 icons, our code), attribution notices, no game data anywhere, wording of the page/README.
+- First release `v0.1.0` once stable. Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
 
 Deferred: Chrome/ANGLE texture bug, canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.
