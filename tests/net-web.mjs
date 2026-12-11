@@ -15,8 +15,10 @@ async function player(name, code) {
   page.on('pageerror', (e) => log.push(`[${name}] [pageerror] ${e.message}\n${e.stack}`));
   page.on('crash', () => log.push(`[${name}] [crash] page crashed`));
   // per-frame simulation snapshots compared at the end; humans get an item every 5 s (same on both pages)
-  // FINISH=1: the guest finishes at its first line crossing (end of race test)
-  await page.goto(`${url}?trace&testitems${process.env.FINISH ? '&testfinish' : ''}`);
+  // FINISH=1|gone: humans finish at their first line crossing (end of race test)
+  // both humans on their last lap for FINISH=1, only the guest otherwise (the idle host must not be pushed over the line)
+  const fin = process.env.FINISH;
+  await page.goto(`${url}?trace&testitems${fin ? `&testfinish=${fin === '1' ? 2 : 1}` : ''}`);
   await page.setInputFiles('#disc', bin);
   await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 60000 });
   await page.click('#start');
@@ -49,7 +51,22 @@ await a.click('#go');
 await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
 log.push('[test] race started on both pages');
 await a.waitForTimeout(8000); // loading + flyover
-await Promise.all([a, b].map((p) => p.keyboard.down('c')));
+// FINISH=1: the guest finishes first, the host 5 s later (the race must wait for it);
+// FINISH=gone: the host never drives and leaves once the guest has finished (it no longer counts);
+// FINISH=timeout: the host never drives, the race ends when the time is up (10 s in tests instead of 60)
+const finish = process.env.FINISH;
+await b.keyboard.down('c');
+let hostLeftAt; // last frame the host sent before leaving: after it the host races alone, its traces diverge
+if (finish === 'gone') {
+  // the host leaves 1 s after the guest finished (before the 10 s timeout)
+  b.waitForFunction(() => [...net.traces.values()].some((v) => v[TRACE_FIELDS.indexOf('driver1.actions')] & 0x2000000), null, { timeout: 60000, polling: 250 })
+    .then(() => a.waitForTimeout(1000))
+    .then(() => a.evaluate(() => { const f = net.lastSent; net.ws.close(); return f; }))
+    .then((f) => { hostLeftAt = f; log.push(`[test] host left at frame ${f}`); }).catch(() => {});
+}
+else if (finish === 'timeout') { /* host stays still */ }
+else if (finish) setTimeout(() => a.keyboard.down('c').catch(() => {}), 5000);
+else await a.keyboard.down('c');
 // the guest uses its items (key V) twice a second: desyncs were reported when a guest fires items
 const fire = setInterval(() => b.keyboard.press('v').catch(() => {}), 500);
 for (let t = 5; t <= Number(secs); t += 5) {
@@ -59,17 +76,40 @@ for (let t = 5; t <= Number(secs); t += 5) {
 }
 clearInterval(fire);
 // compare the snapshots of both players: first frame and fields that differ
-const bTraces = await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]]));
+const bTraces = (await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]])))
+  .filter(([f]) => hostLeftAt === undefined || f <= hostLeftAt - 15); // 15 = max input delay
 const diff = await a.evaluate((t) => net.traceDiff(new Map(t.map(([f, v]) => [f, Uint32Array.from(v)]))), bTraces);
 const heldItems = await b.evaluate(() => [...net.traces.values()].filter((v) => v[TRACE_FIELDS.indexOf(`driver${net.race.me}.numItems`)] > 0).length);
 log.push(`[test] traces: ${bTraces.length} frames, guest held an item during ${heldItems} frames`);
-// frame at which each human finished the race (ACTION_RACE_FINISHED = 0x2000000), from the guest's traces
-log.push(`[test] finished: ${await b.evaluate(() => [0, 1].map((d) => {
-  const i = TRACE_FIELDS.indexOf(`driver${d}.actions`);
-  const hit = [...net.traces].find(([, v]) => v[i] & 0x2000000);
-  return `driver${d} ${hit ? `at frame ${hit[0]}` : 'no'}`;
-}).join(', '))}`);
+// frame at which each human finished (ACTION_RACE_FINISHED = 0x2000000) and the race ended (END_OF_RACE = 0x200000),
+// from the guest's traces
+log.push(`[test] finished: ${await b.evaluate(() => {
+  const first = (field, bit) => [...net.traces].find(([, v]) => v[TRACE_FIELDS.indexOf(field)] & bit)?.[0] ?? 'no';
+  return `driver0 ${first('driver0.actions', 0x2000000)}, driver1 ${first('driver1.actions', 0x2000000)}, race end ${first('gameMode1', 0x200000)}`;
+})}`);
 log.push(diff.length ? `[test] TRACE DIFF (first frame per field): ${diff.slice(0, 15).map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`).join(', ')}` : '[test] traces identical');
+if (finish === 'gone') {
+  // the host left: the guest's race ends without it and the guest goes back to the room
+  await b.waitForSelector('#room:not([hidden])', { timeout: 60000 });
+  log.push('[test] guest back in the room alone');
+  await b.screenshot({ path: `${out}/net-b-room.png` });
+  await browser.close();
+  process.exit(0); // the log is written on exit
+}
+if (finish) {
+  // end of race: both pages go back to the room together, then the host starts another race
+  await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
+  await Promise.all([a, b].map((p) => p.keyboard.up('c')));
+  log.push('[test] both back in the room');
+  await a.screenshot({ path: `${out}/net-a-room.png` });
+  await a.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 10000 });
+  await a.click('#go');
+  await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
+  log.push('[test] second race started on both pages');
+  await a.waitForTimeout(12000);
+  await a.screenshot({ path: `${out}/net-a-race2.png` });
+  await b.screenshot({ path: `${out}/net-b-race2.png` });
+}
 // B loses its connection mid-race: both races must go on (B alone, A without B), B shows a notice
 await b.evaluate(() => net.ws.close());
 const frames = () => Promise.all([a, b].map((p) => p.evaluate(() => net.lastSent)));

@@ -3,19 +3,20 @@
 // for frame + delay and plays frame N only once it has every human's pad for N.
 // The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
 const NEUTRAL = [0, 0x8080];   // no button, sticks centred
+const GONE = [0x80000000, 0x8080]; // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
 const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
 
 // ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
 // tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
 const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng0', 'particleRng1', 'threads', 'instances',
-  'smallStacks', 'mediumStacks', 'largeStacks', 'particles', 'oscillators', 'rain',
+  'smallStacks', 'mediumStacks', 'largeStacks', 'particles', 'oscillators', 'rain', 'gameMode1',
   ...Array.from({ length: 8 }, (_, d) => ['x', 'y', 'z', 'speed', 'item', 'numItems', 'wumpa', 'reserves', 'kartState', 'noItemTimer', 'itemRollTimer',
     'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped'].map((f) => `driver${d}.${f}`)).flat()];
 
 const net = {
   tracing: new URLSearchParams(location.search).has('trace'),
   testItems: new URLSearchParams(location.search).has('testitems'), // tests only: humans get items (src/web_race.c)
-  testFinish: new URLSearchParams(location.search).has('testfinish'), // tests only: the second human finishes at the first line crossing
+  testFinish: Number(new URLSearchParams(location.search).get('testfinish')) || 0, // tests only: the last N humans finish at their first line crossing
   traces: new Map(),           // frame -> snapshot (Uint32Array), only with ?trace
   trace(frame, values) { this.traces.set(frame, values); },
   // For each field, the first frame where it differs from the other player's traces, earliest first:
@@ -103,7 +104,7 @@ const net = {
     const row = this.inputs.get(f) || [];
     const flat = new Uint32Array(this.race.humans * 2);
     for (let d = 0; d < this.race.humans; d++) {
-      const v = row[d] || (this.left.has(d) && f > this.left.get(d) ? NEUTRAL : null);
+      const v = row[d] || (this.left.has(d) && f > this.left.get(d) ? GONE : null);
       if (!v) return null;
       flat[d * 2] = v[0]; flat[d * 2 + 1] = v[1];
     }

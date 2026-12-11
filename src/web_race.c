@@ -19,6 +19,12 @@ global_variable s16 g_netChars[8];   // character of each human driver
 global_variable int g_netFrame = -1; // lockstep frame since the race finished loading, -1 = not racing
 global_variable u32 g_netPads[16];   // buttons, sticks for each human driver
 global_variable int g_netPrevHeld[8]; // buttons each human held last lockstep frame
+global_variable int g_netGone[8];     // human left the race (from the frame after its last input, same on every client)
+global_variable int g_netFinishFrames; // lockstep frames since the first human finished, -1 = none yet
+global_variable int g_netEndFrames;   // lockstep frames since the race ended (END_OF_RACE)
+#define WEBNET_GONE 0x80000000u       // set by web/net.js on the buttons of a human who left
+#define WEBNET_FINISH_TIMEOUT (60 * 30) // the others get this long once a human has finished
+#define WEBNET_END_FRAMES (8 * 30)    // results shown this long, then everyone goes back to the room together
 // rand() also drives the HUD item roulette, which shows a different kart on each client: the HUD gets its own seed
 global_variable u32 g_netHudSeed = 1, g_netSimSeed;
 global_variable int g_netHudSeedActive;
@@ -41,9 +47,10 @@ EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, ha
 EM_JS(int, WebNet_JsTracing, (void), { return Module.ctrNet.tracing ? 1 : 0; });
 // Tests only (?testitems on every page): every human gets an item every 150 frames, the same on every client.
 EM_JS(int, WebNet_JsTestItems, (void), { return Module.ctrNet.testItems ? 1 : 0; });
-// Tests only (?testfinish on every page): the second human starts on the last lap, already past the start line,
-// so the first crossing of the line just ahead of the grid finishes the race.
-EM_JS(int, WebNet_JsTestFinish, (void), { return Module.ctrNet.testFinish ? 1 : 0; });
+// Tests only (?testfinish=N on every page): the first N humans (0 = none) from the last one start on the last lap,
+// already past the start line, so their first crossing of the line just ahead of the grid finishes their race.
+// It also shortens the end of race timeout to 10 s.
+EM_JS(int, WebNet_JsTestFinish, (void), { return Module.ctrNet.testFinish; });
 EM_JS(void, WebNet_JsTrace, (int frame, const u32 *v, int n), { Module.ctrNet.trace(frame, HEAPU32.slice(v >> 2, (v >> 2) + n)); });
 
 internal void WebNet_ReadRace(int localCharacter)
@@ -178,6 +185,19 @@ static int WebHumans_BotRank(struct GameTracker *gt, int rank)
 	return rank;
 }
 
+static int WebHumans_ToFinish(struct GameTracker *gt)
+{
+	if (g_netHumans <= 1)
+		return gt->numPlyrCurrGame;
+	if (g_netFinishFrames >= (WebNet_JsTestFinish() ? 10 * 30 : WEBNET_FINISH_TIMEOUT)) // tests: 10 s
+		return 0;
+	int n = 0;
+	for (int i = 0; i < g_netHumans; i++)
+		if (!g_netGone[i] || (gt->drivers[i] && (gt->drivers[i]->actionsFlagSet & ACTION_RACE_FINISHED)))
+			n++;
+	return n;
+}
+
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng)
 {
 	return g_netHumans > 1 ? &g_menuRng : rng;
@@ -289,7 +309,7 @@ internal u32 WebNet_Hash(void)
 internal void WebNet_Trace(void)
 {
 	struct GameTracker *gt = GAME_TRACKER;
-	u32 v[14 + 8 * 15];
+	u32 v[15 + 8 * 15];
 	int n = 0;
 	v[n++] = (u32)randomNumber;
 	v[n++] = PSX_BIOS_GetRandSeed();
@@ -305,6 +325,7 @@ internal void WebNet_Trace(void)
 	v[n++] = (u32)gt->JitPools.particle.taken.count;
 	v[n++] = (u32)gt->JitPools.oscillator.taken.count;
 	v[n++] = (u32)gt->JitPools.rain.taken.count;
+	v[n++] = gt->gameMode1;
 	for (int i = 0; i < 8; i++)
 	{
 		struct Driver *d = gt->drivers[i];
@@ -347,7 +368,9 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	{
 		g_netFrame = 0;
 		for (int i = 0; i < 8; i++)
-			g_netPrevHeld[i] = 0;
+			g_netPrevHeld[i] = g_netGone[i] = 0;
+		g_netFinishFrames = -1;
+		g_netEndFrames = 0;
 	}
 
 	struct GamepadBuffer *local = &gs->gamepad[0];
@@ -359,7 +382,9 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	for (int i = 0; i < g_netHumans; i++)
 	{
 		struct GamepadBuffer *pad = &gs->gamepad[i];
-		const int held = (int)g_netPads[i * 2];
+		if (g_netPads[i * 2] & WEBNET_GONE)
+			g_netGone[i] = 1;
+		const int held = (int)(g_netPads[i * 2] & ~WEBNET_GONE);
 		// "previous" must come from the lockstep inputs, not from the pad the engine just decoded on this machine
 		// (that one is the local player's own pad: taps would differ between clients and desync item use)
 		pad->buttonsHeldPrevFrame = g_netPrevHeld[i];
@@ -379,11 +404,31 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 
 	if ((g_netFrame % 30) == 0)
 		WebNet_JsHash(g_netFrame, WebNet_Hash());
-	if (WebNet_JsTestFinish() && g_netFrame == 0 && gt->drivers[1])
+	// end of race (patch 011, WebHumans_ToFinish): every human still connected finishes, or the time runs out
+	if (g_netFinishFrames >= 0)
+		g_netFinishFrames++;
+	else
+		for (int i = 0; i < g_netHumans; i++)
+			if (gt->drivers[i] && (gt->drivers[i]->actionsFlagSet & ACTION_RACE_FINISHED))
+				g_netFinishFrames = 0;
+	if ((gt->gameMode1 & END_OF_RACE) != 0)
 	{
-		gt->drivers[1]->lapIndex = (u8)(gt->numLaps - 1);
-		gt->drivers[1]->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+		// the solo end menu (Retry, Quit...) would read driver 0's pad for everyone: keep it closed
+		ptrActiveMenu = NULL;
+		// same frame on every client: back to the lobby (like "Quit"), the page then shows the room
+		if (++g_netEndFrames == WEBNET_END_FRAMES)
+		{
+			mainMenuState = MAIN_MENU_TITLE;
+			MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
+		}
 	}
+	if (WebNet_JsTestFinish() && g_netFrame == 0)
+		for (int i = g_netHumans - WebNet_JsTestFinish(); i >= 0 && i < g_netHumans; i++)
+			if (gt->drivers[i])
+			{
+				gt->drivers[i]->lapIndex = (u8)(gt->numLaps - 1);
+				gt->drivers[i]->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+			}
 	if (WebNet_JsTestItems() && g_netFrame > 0 && g_netFrame % 150 == 0)
 	{
 		static const u8 items[] = {HELD_ITEM_SHIELD, HELD_ITEM_BOMB_1X, HELD_ITEM_MISSILE_1X, HELD_ITEM_TNT, HELD_ITEM_POTION,

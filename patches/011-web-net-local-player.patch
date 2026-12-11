@@ -201,7 +201,7 @@ index 2709096..60e5235 100644
  
  static inline void PickupBots_SetBossCooldown(struct MetaDataBOSS *bossMeta)
 diff --git a/game/PlayLevel.c b/game/PlayLevel.c
-index f271e13..ea6a832 100644
+index f271e13..fa0aa4b 100644
 --- a/game/PlayLevel.c
 +++ b/game/PlayLevel.c
 @@ -132,7 +132,8 @@ void PlayLevel_UpdateLapStats(void)
@@ -223,6 +223,24 @@ index f271e13..ea6a832 100644
  
  		if (currDriver == NULL)
  		{
+@@ -404,7 +405,7 @@ void PlayLevel_UpdateLapStats(void)
+ 	// Check if race should end
+ 	if ((
+ 	        // 1P game, with 1 human finished
+-	        (gGT->numPlyrCurrGame == 1) && (finishedHumanCount > 0)
++	        (CTR_NUM_HUMANS(gGT) == 1) && (finishedHumanCount > 0)
+ 
+ 	            ) ||
+ 
+@@ -414,7 +415,7 @@ void PlayLevel_UpdateLapStats(void)
+ 
+ 	    (
+ 	        // Arcade mode, all humans finished
+-	        ((gGT->gameMode1 & ARCADE_MODE) != 0) && (gGT->numPlyrCurrGame <= finishedHumanCount)))
++	        ((gGT->gameMode1 & ARCADE_MODE) != 0) && (CTR_HUMANS_TO_FINISH(gGT) <= finishedHumanCount)))
+ 	{
+ 		// End race for all drivers
+ 		for (driverIndex = 0; driverIndex < PLAYLEVEL_DRIVER_COUNT; driverIndex++)
 diff --git a/game/RECTMENU.c b/game/RECTMENU.c
 index dc47711..9a41a9f 100644
 --- a/game/RECTMENU.c
@@ -432,10 +450,10 @@ index c37d4ff..86c9b4f 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index b50f1b8..44ae2a7 100644
+index b50f1b8..ac04bf5 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -603,4 +603,21 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+@@ -603,4 +603,22 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
  #define CTR_VIEW_DRIVER_ID(gt, viewID) (viewID)
  #endif
  
@@ -452,6 +470,7 @@ index b50f1b8..44ae2a7 100644
 +#define CTR_BOT_RANK(gt, rank) (rank)
 +#define CTR_MENU_RNG(rng) (rng)
 +#define CTR_PAD_AUTO_PAUSE(connectedPads) (connectedPads)
++#define CTR_HUMANS_TO_FINISH(gt) ((gt)->numPlyrCurrGame)
 +#define CTR_VIEWED_HUMAN_FIRST(gt) ((gt)->threadBuckets[PLAYER].thread)
 +#define CTR_VIEWED_HUMAN_NEXT(gt, thread) ((thread)->siblingThread)
 +#endif

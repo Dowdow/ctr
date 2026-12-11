@@ -19,6 +19,7 @@ static struct Thread *WebHumans_ViewedNext(struct Thread *t);
 static struct Thread *WebHumans_SoundFirst(struct GameTracker *gt);
 static struct Thread *WebHumans_SoundNext(struct GameTracker *gt, struct Thread *t);
 static int WebHumans_BotRank(struct GameTracker *gt, int rank);
+static int WebHumans_ToFinish(struct GameTracker *gt);
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng);
 
 // number of human drivers (rules: item odds, bot targets, starting grid, results icons)
@@ -30,6 +31,8 @@ static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng);
 // karts heard through the 2 positional engine channels (bots, plus humans without a view here)
 #define CTR_ENGINE_SOUND_FIRST(gt) WebHumans_SoundFirst(gt)
 #define CTR_ENGINE_SOUND_NEXT(gt, thread) WebHumans_SoundNext((gt), (thread))
+// humans who must finish before the race ends (arcade rule): online, those still connected, 0 once the time is up
+#define CTR_HUMANS_TO_FINISH(gt) WebHumans_ToFinish(gt)
 // a bot's rank among bots only (difficulty): retail discounts humans 0 (and 1 in 2P) just before, this discounts the others
 #define CTR_BOT_RANK(gt, rank) WebHumans_BotRank((gt), (rank))
 // menus advance an RNG on every frame they show: online they use their own (menus are per client)
