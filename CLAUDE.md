@@ -75,7 +75,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`.
 - `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`.
-- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL · 010 driver → view mapping: every `pushBuffer[driverID]` / `cameraDC[driverID]` goes through `CTR_DRIVER_VIEW` / `CTR_DRIVER_CAMERA` (`src/web_view.h`, offline defaults in `include/common.h`); online the local driver gets view 0, the others a scratch view that draws nowhere; camera init and the camera's look-back pad use the mapping too; missile target from the kart online.
+- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL · 010 driver → view mapping: every `pushBuffer[driverID]` / `cameraDC[driverID]` goes through `CTR_DRIVER_VIEW` / `CTR_DRIVER_CAMERA` (`src/web_view.h`, offline defaults in `include/common.h`); online the local driver gets view 0, the others a scratch view that draws nowhere; camera init and the camera's look-back pad use the mapping too; missile target from the kart online · 011 humans vs views (`src/web_humans.h`, defaults in `include/common.h`): number of humans for rules (item odds, bot targets, starting grid, rank icons), local human for sounds / results / HUD instances / visibility, look-back read from the pad, menu RNG and no pad auto-pause online.
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
 
 ## Race-only mode
@@ -133,7 +133,7 @@ Phase 3 — multiplayer:
 5. Robustness: background tab slows everyone. Done: a peer leaving mid-race → its kart goes neutral; losing our own connection → the race goes on alone + notice; desyncs shown in the page (`#toast`).
    - Bots online (analysed): every client simulates all 8 drivers in lockstep, bots included; their AI only reads the shared state + RNG, so they are identical everywhere (the 30-frame hash covers all drivers). No host-side bot authority needed.
    - Disconnected player: today their kart gets neutral inputs from the frame after their last one (stands still). Idea: hand it to the AI with `BOTS_Driver_Convert` (already used when a human finishes, `MainGameEnd.c`) at that same frame on every client → deterministic. Same for the local player losing the connection: the other karts become bots.
-6. Guest visuals: "1TH" rank suffix, local kart in low LOD when not driver 0 (camera shake / respawn camera fixed by patch 010). Part of the "drivers[0] = the player" audit (step 2 of the engine work).
+6. Guest visuals: fixed by patches 010/011 (rank suffix, cameras, HUD). Left from the audit: skid/wall/jump/crash sounds still treat every human as local (VehEmitter, VehPhysCrash, BOTS jump), Roo's Tubes bubbles follow driver 0, VS cup points, invisibility cheat. Pause and the end menu read driver 0's pad (items 3 and 4).
 7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
 
 Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
@@ -143,5 +143,11 @@ Releases (user's plan):
 - Next: `0.2` = end of race online (item 3) + the UI fixes already on main; tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
+
+Later (user's ideas, not planned yet):
+- Real character and track icons in the page, read at runtime from the player's own disc (the engine already loads them into VRAM); never extracted to files, never served.
+- Dynamic resolution / responsive page, maybe playable on mobile (touch controls).
+- Finer rendering where cheap (internal resolution, texture filtering…), without big renderer changes.
+- Keep the .bin in the browser (OPFS, see below).
 
 Deferred: canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.
