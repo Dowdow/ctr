@@ -41,6 +41,7 @@ git submodule update --init                       # after a clone
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
 scripts/smoke-web.sh 60                           # headless Chromium test (lobby → race) → out/web-NN.png + out/web.log
 CHROME_GL=gl scripts/smoke-web.sh 60              # same, rendered through Mesa instead of SwiftShader
+docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080   # server limits/timeouts (container ctr-web running, ~45 s)
 docker build --target native -t ctr:native .      # native 32-bit Linux build + upstream ctest (5 tests)
 docker build --target native-run -t ctr:native-run .
 docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-run 25   # native game under Xvfb
@@ -60,6 +61,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Decisions
 
 - Server: **Rust** (user's choice), axum + tower-http.
+- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), 64 rooms max, SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images.
 - Networking: **deterministic lockstep** (exchange pad inputs per frame), WebSocket relay in the Rust server for v1, 2–4 frames of input delay. Rollback (`native_savestate.c`) / WebRTC only if needed.
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
 - Adventure code is not deleted, only bypassed.

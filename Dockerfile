@@ -43,17 +43,19 @@ RUN emcmake cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DCTR_UPSTREAM=/wor
  && cmake --build build -j"$(nproc)"
 
 # --- Rust server (static binary) --------------------------------------------------
-FROM rust:1-alpine AS server-build
+FROM rust:1.100-alpine3.24 AS server-build
 RUN apk add --no-cache musl-dev
 WORKDIR /server
 COPY server/ ./
-RUN cargo build --release
+RUN cargo build --release --locked
 
 # --- Final image (dev and prod): server + page + wasm, no game data --------------
-FROM alpine:3 AS prod
+FROM alpine:3.25 AS prod
 WORKDIR /app
 COPY --from=server-build /server/target/release/ctr-server /usr/local/bin/
 COPY web/ ./public/
 COPY --from=web-build /work/build/ctr_web.js /work/build/ctr_web.wasm ./public/
 EXPOSE 8080
+USER nobody
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -q --spider "http://127.0.0.1:${PORT:-8080}/" || exit 1
 CMD ["ctr-server"]

@@ -19,8 +19,15 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
+    time::Duration,
 };
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::{
+    sync::{
+        mpsc::{channel, error::TrySendError, Sender},
+        Notify,
+    },
+    time::{interval, timeout},
+};
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
 // shortcut: the engine keeps per-view data in 4-entry arrays, so 4 humans for now; raise to 8 once fixed
@@ -28,13 +35,21 @@ const MAX_PLAYERS: u8 = 4;
 const INPUT_LEN: usize = 12;
 /// Online races use driver 0's arcade model pack, which only holds the 8 base characters.
 const BASE_CHARACTERS: u8 = 8;
+/// Limits for a public server: rooms, message size, messages queued for a slow client (~10 s of race inputs).
+const MAX_ROOMS: usize = 64;
+const MAX_MESSAGE: usize = 1024;
+const QUEUE: usize = 1024;
+/// Pings keep idle lobbies alive through reverse proxies; a client silent this long (no pong either) is dropped.
+const PING_EVERY: Duration = Duration::from_secs(15);
+const SILENCE: Duration = Duration::from_secs(40);
 
 struct Player {
     name: String,
     character: u8,
     in_lobby: bool,
     last_frame: u32,
-    tx: UnboundedSender<Message>,
+    tx: Sender<Message>,
+    kick: Arc<Notify>,
 }
 
 struct Room {
@@ -57,7 +72,10 @@ impl Room {
     fn send_all(&self, msg: Message, except: Option<u8>) {
         for (slot, p) in &self.players {
             if Some(*slot) != except {
-                let _ = p.tx.send(msg.clone());
+                // a client too slow to drain its queue would miss inputs and stall the race: drop it instead
+                if let Err(TrySendError::Full(_)) = p.tx.try_send(msg.clone()) {
+                    p.kick.notify_one();
+                }
             }
         }
     }
@@ -120,7 +138,14 @@ async fn main() {
     let addr = format!("0.0.0.0:{port}");
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("port already in use?");
     println!("CTR Web: http://localhost:{port} (root {root})");
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.unwrap();
+}
+
+/// docker stop sends SIGTERM (ignored by default as PID 1), Ctrl+C sends SIGINT. Open WebSockets are cut on exit.
+async fn shutdown() {
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
+    tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
+    println!("shutting down");
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String>>, State(rooms): State<Rooms>) -> Response {
@@ -128,14 +153,20 @@ async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String
     let room: String = room.trim().to_uppercase().chars().take(8).collect();
     let name: String = q.get("name").map(|n| n.trim().chars().take(16).collect()).unwrap_or_default();
     let create = q.contains_key("create");
-    ws.on_upgrade(move |socket| client(socket, rooms, room, name, create))
+    ws.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(move |socket| client(socket, rooms, room, name, create))
 }
 
 async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String, create: bool) {
     let (mut sink, mut stream) = socket.split();
-    let (tx, mut rx) = unbounded_channel::<Message>();
+    let (tx, mut rx) = channel::<Message>(QUEUE);
+    let kick = Arc::new(Notify::new());
     tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
+        let mut ping = interval(PING_EVERY);
+        loop {
+            let msg = tokio::select! {
+                m = rx.recv() => match m { Some(m) => m, None => break },
+                _ = ping.tick() => Message::Ping(Default::default()),
+            };
             if sink.send(msg).await.is_err() {
                 break;
             }
@@ -146,11 +177,14 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
     let slot = {
         let mut rooms = rooms.lock().unwrap();
         let refuse = |message: &str| {
-            let _ = tx.send(text(json!({"t": "error", "message": message})));
-            let _ = tx.send(Message::Close(None));
+            let _ = tx.try_send(text(json!({"t": "error", "message": message})));
+            let _ = tx.try_send(Message::Close(None));
         };
         if create == rooms.contains_key(&room_name) {
             return refuse(if create { "This room code is already used, try again." } else { "No room with this code." });
+        }
+        if create && rooms.len() >= MAX_ROOMS {
+            return refuse("The server is full, try again later.");
         }
         let room = rooms.entry(room_name.clone()).or_default();
         let Some(slot) = (0..MAX_PLAYERS).find(|s| !room.players.contains_key(s)) else {
@@ -158,13 +192,17 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         };
         let Some(character) = (0..BASE_CHARACTERS).find(|c| room.character_free(*c, slot)) else { return refuse("This room is full.") };
         let name = if name.is_empty() { format!("Player {}", slot + 1) } else { name };
-        room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, tx: tx.clone() });
-        let _ = tx.send(text(json!({"t": "welcome", "slot": slot})));
+        room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, tx: tx.clone(), kick: kick.clone() });
+        let _ = tx.try_send(text(json!({"t": "welcome", "slot": slot})));
         room.broadcast_state();
         slot
     };
 
-    while let Some(Ok(msg)) = stream.next().await {
+    loop {
+        let msg = tokio::select! {
+            m = timeout(SILENCE, stream.next()) => match m { Ok(Some(Ok(m))) => m, _ => break },
+            _ = kick.notified() => break,
+        };
         let mut rooms = rooms.lock().unwrap();
         let Some(room) = rooms.get_mut(&room_name) else { break };
         match msg {
@@ -187,7 +225,7 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
                                 p.character = c;
                             }
                         } else {
-                            let _ = tx.send(text(json!({"t": "error", "message": "This character is taken."})));
+                            let _ = tx.try_send(text(json!({"t": "error", "message": "This character is taken."})));
                         }
                         room.broadcast_state();
                     }
@@ -204,7 +242,7 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
                     }
                     Some("start") => {
                         if let Err(e) = room.try_start(slot) {
-                            let _ = tx.send(text(json!({"t": "error", "message": e})));
+                            let _ = tx.try_send(text(json!({"t": "error", "message": e})));
                         }
                         room.broadcast_state();
                     }
