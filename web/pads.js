@@ -42,7 +42,10 @@ const pads = (() => {
     return false;
   }
   const DEADZONE = 0.15; // cheap sticks drift a little at rest
-  const stickByte = (v = 0) => Math.abs(v) < DEADZONE ? 0x80 : Math.max(0, Math.min(255, Math.round((v + 1) * 127.5)));
+  // Worn or round-gated sticks stop short of ±1 (DualShock 4: -0.90 / +0.94), but the engine only steers fully
+  // at 127 from the centre (VehPhysJoystick.c): count anything past 0.85 as fully pushed.
+  const OUTER = 0.85;
+  const stickByte = (v = 0) => Math.abs(v) < DEADZONE ? 0x80 : Math.max(0, Math.min(255, Math.round((v / OUTER + 1) * 127.5)));
 
   const connected = () => [...navigator.getGamepads()].filter((p) => p && p.connected);
   let remapping = false; // while remapping, the game gets no gamepad input

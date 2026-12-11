@@ -89,6 +89,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - SDL on Emscripten only maps pads the browser reports as `mapping: "standard"`; many pads are not (e.g. PowerA Switch pad in Chrome/Windows: raw buttons, d-pad as a hat on one axis). So the page reads them: `web/pads.js` (Gamepad API → PSX bits, once per engine frame via `src/web_input.c`, patch 009). Keyboard still goes through SDL.
 - Layout order: player's own remap (localStorage) → browser "standard" → `web/pad-profiles.js` (data only, keyed by `vendor:product`, format `b1` / `a6+` / `h9`) → standard guess. "Copy as profile" in the panel gives a line for that file. Buttons by position: bottom face button = ✕.
+- Sticks: inner dead zone 0.15, outer 0.85 (past it = fully pushed: the engine only steers fully at 127 from the centre, and real sticks stop short, e.g. DualShock 4 at -0.90 / +0.94).
 - `/pad-test.html`: raw Gamepad API viewer + report, to add new pads.
 - Icons: Kenney Input Prompts (CC0) in `web/icons/`, only the files used.
 
