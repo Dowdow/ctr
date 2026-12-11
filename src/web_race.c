@@ -18,6 +18,10 @@ global_variable int g_netMe;         // local player's driver index
 global_variable s16 g_netChars[8];   // character of each human driver
 global_variable int g_netFrame = -1; // lockstep frame since the race finished loading, -1 = not racing
 global_variable u32 g_netPads[16];   // buttons, sticks for each human driver
+global_variable int g_netPrevHeld[8]; // buttons each human held last lockstep frame
+// rand() also drives the HUD item roulette, which shows a different kart on each client: the HUD gets its own seed
+global_variable u32 g_netHudSeed = 1, g_netSimSeed;
+global_variable int g_netHudSeedActive;
 
 EM_JS(int, WebNet_JsHumans, (void), { return Module.ctrNet.race.humans; });
 EM_JS(int, WebNet_JsMe, (void), { return Module.ctrNet.race.me; });
@@ -33,6 +37,14 @@ EM_ASYNC_JS(void, WebNet_JsWaitFrame, (int frame, u32 *out), {
 	HEAPU32.set(await Module.ctrNet.waitFrame(frame), out >> 2);
 });
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
+// Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.
+EM_JS(int, WebNet_JsTracing, (void), { return Module.ctrNet.tracing ? 1 : 0; });
+// Tests only (?testitems on every page): every human gets an item every 150 frames, the same on every client.
+EM_JS(int, WebNet_JsTestItems, (void), { return Module.ctrNet.testItems ? 1 : 0; });
+// Tests only (?testfinish on every page): the second human starts on the last lap, already past the start line,
+// so the first crossing of the line just ahead of the grid finishes the race.
+EM_JS(int, WebNet_JsTestFinish, (void), { return Module.ctrNet.testFinish ? 1 : 0; });
+EM_JS(void, WebNet_JsTrace, (int frame, const u32 *v, int n), { Module.ctrNet.trace(frame, HEAPU32.slice(v >> 2, (v >> 2) + n)); });
 
 internal void WebNet_ReadRace(int localCharacter)
 {
@@ -71,6 +83,18 @@ internal void WebNet_BeforeDriverBirth(void)
 	PSX_BIOS_SetRandSeed(1);
 }
 
+// 1 during an online race (lockstep running), for engine code that must not depend on this client's view.
+internal int WebNet_Online(void)
+{
+	return g_netFrame >= 0;
+}
+
+// Driver ID of this client's human.
+internal int WebNet_Me(void)
+{
+	return g_netMe;
+}
+
 // MainFrame (patch 008): a fixed 30 fps step instead of the measured one.
 internal void WebNet_FixFrameTime(int *elapsedTimeMS)
 {
@@ -78,10 +102,51 @@ internal void WebNet_FixFrameTime(int *elapsedTimeMS)
 		*elapsedTimeMS = 32;
 }
 
+// The HUD loop (UI_RenderFrame_Racing) also runs simulation for the kart it shows: the landing boost after a jump
+// and adding picked-up Wumpa fruit once its HUD animation ends. Each client only shows its own kart, so do the same
+// for the other humans here, same conditions, without the sounds (kept in sync with UI_RenderFrame.c, upstream).
+internal void WebNet_HudSimulationForOthers(void)
+{
+	struct GameTracker *gt = GAME_TRACKER;
+	if ((gt->gameMode1 & PAUSE_ALL) != 0)
+		return;
+	for (int i = 0; i < g_netHumans; i++)
+	{
+		struct Driver *d = gt->drivers[i];
+		if (i == g_netMe || !d)
+			continue;
+		UI_JumpMeter_Update(d);
+		if (d->PickupWumpaHUD.numCollected == 0)
+			continue;
+		if (d->PickupWumpaHUD.cooldown != 0)
+		{
+			d->PickupWumpaHUD.cooldown--;
+			continue;
+		}
+		d->PickupWumpaHUD.numCollected--;
+		if (LOAD_IsOpen_RacingOrBattle() && (gt->gameMode1 & ADVENTURE_ARENA) == 0)
+			RB_Player_ModifyWumpa(d, 1);
+		if (d->PickupWumpaHUD.numCollected != 0)
+			d->PickupWumpaHUD.cooldown = 5;
+	}
+}
+
 // HUD (patch 008): start the HUD loop at the local driver's thread.
 internal struct Thread *WebNet_HudThread(struct Thread *first)
 {
+	if (g_netFrame >= 0)
+		WebNet_HudSimulationForOthers();
+	if (g_netFrame >= 0 && !g_netHudSeedActive) // swapped back before the next simulation step (WebNet_InstallRemotePads)
+	{
+		g_netSimSeed = PSX_BIOS_GetRandSeed();
+		PSX_BIOS_SetRandSeed(g_netHudSeed);
+		g_netHudSeedActive = 1;
+	}
 	for (struct Thread *t = first; t; t = t->siblingThread)
+		if (((struct Driver *)t->object)->driverID == g_netMe)
+			return t;
+	// a human who finished became a bot (BOTS_Driver_Convert): keep showing their kart
+	for (struct Thread *t = GAME_TRACKER->threadBuckets[ROBOT].thread; t && g_netFrame >= 0; t = t->siblingThread)
 		if (((struct Driver *)t->object)->driverID == g_netMe)
 			return t;
 	return first;
@@ -101,11 +166,59 @@ internal u32 WebNet_Hash(void)
 	return h;
 }
 
+// Field order must match TRACE_FIELDS in web/net.js.
+internal void WebNet_Trace(void)
+{
+	struct GameTracker *gt = GAME_TRACKER;
+	u32 v[14 + 8 * 15];
+	int n = 0;
+	v[n++] = (u32)randomNumber;
+	v[n++] = PSX_BIOS_GetRandSeed();
+	v[n++] = advRng.state0;
+	v[n++] = advRng.state1;
+	v[n++] = gt->deadcoed_struct.state0;
+	v[n++] = gt->deadcoed_struct.state1;
+	v[n++] = (u32)gt->JitPools.thread.taken.count;
+	v[n++] = (u32)gt->JitPools.instance.taken.count;
+	v[n++] = (u32)gt->JitPools.smallStack.taken.count;
+	v[n++] = (u32)gt->JitPools.mediumStack.taken.count;
+	v[n++] = (u32)gt->JitPools.largeStack.taken.count;
+	v[n++] = (u32)gt->JitPools.particle.taken.count;
+	v[n++] = (u32)gt->JitPools.oscillator.taken.count;
+	v[n++] = (u32)gt->JitPools.rain.taken.count;
+	for (int i = 0; i < 8; i++)
+	{
+		struct Driver *d = gt->drivers[i];
+		v[n++] = d ? (u32)d->posCurr.x : 0;
+		v[n++] = d ? (u32)d->posCurr.y : 0;
+		v[n++] = d ? (u32)d->posCurr.z : 0;
+		v[n++] = d ? (u32)d->speed : 0;
+		v[n++] = d ? (u32)d->heldItemID : 0;
+		v[n++] = d ? (u32)d->numHeldItems : 0;
+		v[n++] = d ? (u32)d->numWumpas : 0;
+		v[n++] = d ? (u32)d->reserves : 0;
+		v[n++] = d ? (u32)d->kartState : 0;
+		v[n++] = d ? (u32)d->noItemTimer : 0;
+		v[n++] = d ? (u32)d->itemRollTimer : 0;
+		v[n++] = d ? (u32)d->jump_CoyoteTimerMS : 0;
+		v[n++] = d ? (u32)d->jump_CooldownMS : 0;
+		v[n++] = d ? (u32)(d->actionsFlagSet & ~ACTION_TRACKER_TARGETED) : 0; // that flag is set by the local HUD only
+		v[n++] = (u32)g_gamepadsPtr->gamepad[i].buttonsTapped;
+	}
+	WebNet_JsTrace(g_netFrame, v, n);
+}
+
 // Right after the engine decoded the local pads (patch 008, MainMain.c): replace every human's pad
 // with the lockstep inputs for this frame.
 internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
+	if (g_netHudSeedActive)
+	{
+		g_netHudSeed = PSX_BIOS_GetRandSeed();
+		PSX_BIOS_SetRandSeed(g_netSimSeed);
+		g_netHudSeedActive = 0;
+	}
 	if (g_netHumans <= 1 || gt->levelID > TURBO_TRACK || (gt->gameMode1 & LOADING))
 	{
 		g_netFrame = -1;
@@ -114,6 +227,8 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	if (g_netFrame < 0)
 	{
 		g_netFrame = 0;
+		for (int i = 0; i < 8; i++)
+			g_netPrevHeld[i] = 0;
 		if (gt->drivers[g_netMe])
 			gt->cameraDC[0].driverToFollow = gt->drivers[g_netMe];
 	}
@@ -128,7 +243,10 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	{
 		struct GamepadBuffer *pad = &gs->gamepad[i];
 		const int held = (int)g_netPads[i * 2];
-		pad->buttonsHeldPrevFrame = pad->buttonsHeldCurrFrame;
+		// "previous" must come from the lockstep inputs, not from the pad the engine just decoded on this machine
+		// (that one is the local player's own pad: taps would differ between clients and desync item use)
+		pad->buttonsHeldPrevFrame = g_netPrevHeld[i];
+		g_netPrevHeld[i] = held;
 		pad->buttonsHeldCurrFrame = held;
 		pad->buttonsTapped = held & ~pad->buttonsHeldPrevFrame;
 		pad->buttonsReleased = pad->buttonsHeldPrevFrame & ~held;
@@ -146,6 +264,24 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 
 	if ((g_netFrame % 30) == 0)
 		WebNet_JsHash(g_netFrame, WebNet_Hash());
+	if (WebNet_JsTestFinish() && g_netFrame == 0 && gt->drivers[1])
+	{
+		gt->drivers[1]->lapIndex = (u8)(gt->numLaps - 1);
+		gt->drivers[1]->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+	}
+	if (WebNet_JsTestItems() && g_netFrame > 0 && g_netFrame % 150 == 0)
+	{
+		static const u8 items[] = {HELD_ITEM_SHIELD, HELD_ITEM_BOMB_1X, HELD_ITEM_MISSILE_1X, HELD_ITEM_TNT, HELD_ITEM_POTION,
+		                           HELD_ITEM_WARPBALL, HELD_ITEM_MASK, HELD_ITEM_CLOCK, HELD_ITEM_TURBO, HELD_ITEM_SPRING};
+		for (int i = 0; i < g_netHumans; i++)
+			if (gt->drivers[i])
+			{
+				gt->drivers[i]->heldItemID = items[(g_netFrame / 150 + i) % (sizeof(items) / sizeof(items[0]))];
+				gt->drivers[i]->numHeldItems = 1;
+			}
+	}
+	if (WebNet_JsTracing())
+		WebNet_Trace();
 	g_netFrame++;
 }
 

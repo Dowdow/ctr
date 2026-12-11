@@ -75,7 +75,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`.
 - `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`.
-- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL.
+- Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL · 010 online: simulation/drawing that depended on this client's view (missile target from the kart, confetti only in the local winner's view 0).
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
 
 ## Race-only mode
@@ -102,8 +102,10 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Only camera (`cameraDC[0].driverToFollow`), HUD and `pushBuffer[me]` follow the local driver.
 - Characters online: the 1P arcade model pack of driver 0 only holds the 8 base characters → lobby restricts to IDs 0–7, distinct; `WebNet_BeforeDriverBirth` swaps them into the right slots.
 - Desync check: every 30 frames each client hashes kart positions + RNG; mismatches log `[net] DESYNC` in the console.
+- Lockstep rule: nothing that differs per client (`g_netMe`, view 0 / `pushBuffer[0]`, camera, HUD) may change the simulation. Found and fixed so far: pad "previous frame" buttons came from the local pad (taps differed → items fired on one client only), missile targeting used the human's camera (patch 010), the HUD loop runs the landing boost and Wumpa pickup for the kart it shows (`WebNet_HudSimulationForOthers` does it for the other humans), the HUD item roulette uses `rand()` (own seed online).
+- Desync diagnosis: open pages with `?trace` (snapshot of RNGs, pools and per-driver fields every frame, `WebNet_Trace` / `TRACE_FIELDS` in `web/net.js`); `tests/net-web.mjs` compares both players and logs the first differing frame per field (`[test] TRACE DIFF` or `[test] traces identical`). `?testitems` gives humans an item every 150 frames (the test's guest fires them).
 - Solo test with a given character / track: `CHARACTER=13 TRACK=12 scripts/smoke-web.sh 30`.
-- Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room, then B drops its connection mid-race) → `out/net.log` (`[test] disconnect OK`), `out/net-{a,b}-NN.png`.
+- Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room, then B drops its connection mid-race) → `out/net.log` (`[test] disconnect OK`), `out/net-{a,b}-NN.png`. `FINISH=1` (`?testfinish`): the guest finishes at its first line crossing (~frame 300), end of race test; `TRACK=n` picks the track. The log is written even if a page crashes (`[crash]`).
 - Limit 4 humans (`MAX_PLAYERS`): the engine indexes 4-entry per-view arrays (`pushBuffer`, `cameraDC`) by driverID (VehStuckProc, VehFire, RB_*), out of bounds for drivers 4–7.
 
 ## Known issues
@@ -126,7 +128,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 Phase 3 — multiplayer:
 1. Up to 8 humans: guard the 4-entry per-view arrays (`pushBuffer`, `cameraDC`) for drivers 4–7, then raise `MAX_PLAYERS`.
 2. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
-3. (target 0.2) End of race online: untested — who triggers the end (numPlyrCurrGame = 1 → driver 0?), results, everyone back to the lobby together.
+3. (target 0.2) End of race online: the first human to finish ends the race for everyone (1P arcade rule, same frame on every client); fixed the tab crash (confetti drawn in a view that does not exist on guests). Still to do: results, everyone back to the lobby together (the solo end menu shows on each client).
 4. Pause/menus online: pause currently pauses everyone; replace (e.g. quit without pause).
 5. Robustness: background tab slows everyone. Done: a peer leaving mid-race → its kart goes neutral; losing our own connection → the race goes on alone + notice; desyncs shown in the page (`#toast`).
    - Bots online (analysed): every client simulates all 8 drivers in lockstep, bots included; their AI only reads the shared state + RNG, so they are identical everywhere (the 30-frame hash covers all drivers). No host-side bot authority needed.

@@ -5,7 +5,29 @@
 const NEUTRAL = [0, 0x8080];   // no button, sticks centred
 const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
 
+// ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
+// tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
+const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng0', 'particleRng1', 'threads', 'instances',
+  'smallStacks', 'mediumStacks', 'largeStacks', 'particles', 'oscillators', 'rain',
+  ...Array.from({ length: 8 }, (_, d) => ['x', 'y', 'z', 'speed', 'item', 'numItems', 'wumpa', 'reserves', 'kartState', 'noItemTimer', 'itemRollTimer',
+    'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped'].map((f) => `driver${d}.${f}`)).flat()];
+
 const net = {
+  tracing: new URLSearchParams(location.search).has('trace'),
+  testItems: new URLSearchParams(location.search).has('testitems'), // tests only: humans get items (src/web_race.c)
+  testFinish: new URLSearchParams(location.search).has('testfinish'), // tests only: the second human finishes at the first line crossing
+  traces: new Map(),           // frame -> snapshot (Uint32Array), only with ?trace
+  trace(frame, values) { this.traces.set(frame, values); },
+  // For each field, the first frame where it differs from the other player's traces, earliest first:
+  // [{ field, frame, mine, theirs }]
+  traceDiff(other) {
+    const first = new Map();
+    for (const [f, mine] of [...this.traces].sort((p, q) => p[0] - q[0])) {
+      const theirs = other.get(f);
+      if (theirs) TRACE_FIELDS.forEach((field, i) => { if (mine[i] !== theirs[i] && !first.has(field)) first.set(field, { field, frame: f, mine: mine[i], theirs: theirs[i] }); });
+    }
+    return [...first.values()].sort((p, q) => p.frame - q.frame);
+  },
   race: { humans: 1, me: 0, characters: [0] }, // read by the engine when the lobby resolves
   slot: -1,                    // our slot in the room, -1 = offline
   ws: null,
@@ -36,6 +58,7 @@ const net = {
   // --- lockstep -----------------------------------------------------------------
   begin(roster, delay = 3) {
     this.delay = delay;
+    this.traces.clear();
     this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character) };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
     this.inputs = new Map();     // frame -> [[buttons, sticks] per driver]
