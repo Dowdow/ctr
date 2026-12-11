@@ -30,6 +30,13 @@ await until('old build refused', () => old.msgs.some((m) => m.t === 'error' && /
 await old.closed;
 ok('page from another build refused');
 
+for (const [r, n, what] of [['AB', 'Host', 'short code'], [room, 'H', 'one-letter name'], [room, 'x'.repeat(17), '17-letter name']]) {
+  const bad = await join(r, n, true);
+  await until(`${what} refused`, () => bad.msgs.some((m) => m.t === 'error'), 3000);
+  await bad.closed;
+}
+ok('short code and bad name lengths refused');
+
 const host = await join(room, 'Host', true);
 await until('host welcome', () => host.msgs.some((m) => m.t === 'welcome' && m.slot === 0), 3000);
 const guest = await join(room, 'Guest');

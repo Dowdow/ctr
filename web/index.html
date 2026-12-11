@@ -6,7 +6,7 @@
 <title>CTR Web</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏎️</text></svg>">
 <style>
-  /* palette inspired by the game: night blue, orange, yellow, red; racing checker pattern */
+  /* palette inspired by the game: night blue, orange, yellow, red */
   :root { --bg: #0a1640; --panel: #12245e; --line: #2c4596; --text: #fff6e0; --muted: #b9c4ec; --orange: #ff7a00; --yellow: #ffd21f; --red: #e0201b; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -23,11 +23,10 @@
   button { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border: 2px solid var(--red); border-radius: 8px; padding: .6rem 1.8rem; font-weight: 900; font-style: italic; font-size: 1.05rem; cursor: pointer; }
   button:disabled { opacity: .35; cursor: default; }
   #status { min-height: 1.5em; font-size: .9rem; }
+  [hidden] { display: none !important; } /* classes like .row must not show hidden elements */
   #screen { position: relative; }
   #loading { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
-  #loading[hidden] { display: none; }
   #toast { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); background: #000c; color: #fff; border: 2px solid var(--orange); border-radius: 8px; padding: .5rem 1rem; z-index: 10; }
-  #toast[hidden] { display: none; }
   #loading .loading-title { font-size: 1.6rem; font-weight: 900; font-style: italic; color: var(--yellow); animation: blink 1s ease-in-out infinite alternate; }
   @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
   /* lobby: home (name + solo / host / join) then the room (players, characters, race settings) */
@@ -37,6 +36,7 @@
   #lobby h2 { margin: 0; color: var(--yellow); font-style: italic; text-align: center; }
   #lobby h3 { margin: .3rem 0 0; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
   #lobby label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; }
+  #room label { display: grid; grid-template-columns: 4rem 1fr; } /* same width for every select */
   #lobby input, #lobby select { flex: 1; min-width: 0; padding: .4rem .6rem; background: var(--bg); color: var(--text); border: 1px solid var(--orange); border-radius: 6px; font: inherit; }
   #lobby select:disabled { opacity: .7; }
   #lobby .note { text-align: center; margin: 0; }
@@ -59,7 +59,7 @@
   #characters button.taken::before { content: "🔒 "; }
   aside { min-height: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; }
   aside a { color: var(--yellow); }
-  #logo { display: block; width: 200px; margin: 0 0 .8rem; }
+  #title { margin: 0 0 .4rem; line-height: 1; color: var(--yellow); font-size: 1.5rem; font-style: italic; }
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
   td { padding: .25rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   td:last-child { text-align: right; white-space: nowrap; }
@@ -107,13 +107,13 @@
     <div id="lobby" hidden>
       <section id="home">
         <h2>Race online</h2>
-        <label>Your name <input id="name" maxlength="16" placeholder="Required to play online" autocomplete="nickname"></label>
-        <button id="host">Host a room</button>
+        <div class="row"><input id="name" minlength="2" maxlength="16" required placeholder="Your name" aria-label="Your name (2 to 16 characters)" autocomplete="nickname"><button id="host">Host a room</button></div>
         <p class="or">or join a friend's room</p>
-        <div class="row"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off"><button id="join">Join room</button></div>
+        <div class="row"><input id="code" minlength="4" maxlength="4" placeholder="CODE" autocomplete="off"><button id="join">Join room</button></div>
         <p class="note" id="home-note"></p>
         <hr>
-        <button id="solo" class="secondary">Solo race against 7 bots</button>
+        <h2>Race offline</h2>
+        <button id="solo">Solo race against 7 bots</button>
       </section>
       <section id="room" hidden>
         <h2 id="room-title">Solo race</h2>
@@ -134,12 +134,7 @@
   </section>
 
   <aside>
-    <svg id="logo" viewBox="0 0 200 40" role="img" aria-label="CTR Web">
-      <defs><pattern id="checker" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff"/><rect width="4" height="4" fill="#111"/><rect x="4" y="4" width="4" height="4" fill="#111"/></pattern>
-        <linearGradient id="flame" x1="0" x2="1"><stop offset="0" stop-color="#ff4a1c"/><stop offset=".55" stop-color="#ff7a00"/><stop offset="1" stop-color="#ffd21f"/></linearGradient></defs>
-      <path d="M4 6 L30 6 L26 34 L0 34 Z" fill="url(#checker)" stroke="#ffd21f" stroke-width="2"/>
-      <text x="38" y="30" font-family="system-ui, sans-serif" font-size="28" font-weight="900" font-style="italic" fill="url(#flame)">CTR<tspan fill="#fff6e0" stroke="none" dx="6" font-size="20">Web</tspan></text>
-    </svg>
+    <h1 id="title">CTR Web</h1>
     <div id="pad-info"></div>
     <div id="remap" hidden>
       <p>Press the button for <b id="remap-action"></b> <span class="note" id="remap-step"></span></p>

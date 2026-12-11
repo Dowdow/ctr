@@ -27,6 +27,11 @@ const a = await player('Ann');
 const code = await a.textContent('#room-code');
 log.push(`[test] room ${code}, typed name: ${await a.inputValue('#name')}`);
 const b = await player('Bob', code);
+// the name is remembered (localStorage): a new tab of the same browser has it prefilled
+const again = await a.context().newPage();
+await again.goto(url);
+log.push(`[test] name remembered: ${(await again.inputValue('#name')) === 'Ann' ? 'yes' : 'NO'}`);
+await again.close();
 await a.waitForFunction(() => document.querySelectorAll('#players li').length === 2, null, { timeout: 20000 });
 await a.selectOption('#track', '14'); // host changes the track: guests must follow (Coco Park)
 await b.waitForFunction(() => document.getElementById('track').value === '14', null, { timeout: 5000 });

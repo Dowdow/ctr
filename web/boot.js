@@ -114,19 +114,17 @@ $('solo').onclick = () => {
   renderCharacters(soloCharacter);
   show('room');
 };
-// online needs a name; solo does not
+// online needs a name of 2-16 characters (checked by the server too) and a 4-character code to join; solo needs neither
+const NAME_MIN = 2;
 const refreshHome = () => {
-  const named = $('name').value.trim() !== '';
+  const named = [...$('name').value.trim()].length >= NAME_MIN;
   $('host').disabled = !named;
   $('join').disabled = !named || !/^[A-Z0-9]{4}$/.test($('code').value.trim().toUpperCase());
-  if (!$('home-note').classList.contains('error')) note('home-note', named ? '' : 'Enter your name to play online.');
 };
 $('name').addEventListener('input', () => { note('home-note', ''); refreshHome(); });
 $('code').addEventListener('input', refreshHome);
 refreshHome();
 function connect(code, create) {
-  if (!playerName()) return note('home-note', 'Enter your name to play online.', true);
-  if (!/^[A-Z0-9]{4}$/.test(code)) return note('home-note', 'A room code has 4 letters.', true);
   note('home-note', 'Connecting…');
   $('host').disabled = $('join').disabled = true;
   net.connect(playerName(), code, create);

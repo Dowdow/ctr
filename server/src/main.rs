@@ -184,9 +184,9 @@ async fn shutdown() {
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String>>, State(app): State<AppState>) -> Response {
-    let room = q.get("room").cloned().unwrap_or_else(|| "main".into());
-    let room: String = room.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(8).collect();
-    let name: String = q.get("name").map(|n| n.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(16).collect()).unwrap_or_default();
+    // only letters/digits reach the logs; a 5th one is kept so a longer code is refused, not cut
+    let room: String = q.get("room").map(|r| r.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(5).collect()).unwrap_or_default();
+    let name: String = q.get("name").map(|n| n.chars().filter(|c| !c.is_control()).take(64).collect::<String>().trim().to_string()).unwrap_or_default();
     let create = q.contains_key("create");
     let outdated = app.build.as_deref().is_some_and(|b| q.get("v").map(String::as_str) != Some(b));
     ws.max_message_size(MAX_MESSAGE)
@@ -222,6 +222,13 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         if outdated {
             return refuse("A new version of the game is available: reload the page.");
         }
+        // same rules as the page (web/boot.js): codes of 4 letters or digits, names of 2 to 16 characters
+        if room_name.len() != 4 {
+            return refuse("A room code has 4 letters or digits.");
+        }
+        if !(2..=16).contains(&name.chars().count()) {
+            return refuse("Your name needs 2 to 16 characters.");
+        }
         if create == rooms.contains_key(&room_name) {
             return refuse(if create { "This room code is already used, try again." } else { "No room with this code." });
         }
@@ -233,7 +240,6 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
             return refuse("This room is full.");
         };
         let Some(character) = (0..BASE_CHARACTERS).find(|c| room.character_free(*c, slot)) else { return refuse("This room is full.") };
-        let name = if name.is_empty() { format!("Player {}", slot + 1) } else { name };
         room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, tx: tx.clone(), kick: kick.clone() });
         let _ = tx.try_send(text(json!({"t": "welcome", "slot": slot})));
         room.broadcast_state();

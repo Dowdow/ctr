@@ -97,7 +97,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Online races (phase 3, lockstep)
 
 - Server: `/ws?room=name` in `server/src/main.rs`. JSON lobby (`welcome`, `room`, `pick`, `settings`, `lobby`, `start`, `left`, `hash`, `error`); 12-byte binary inputs `[frame][buttons][sticks]`, relayed with the sender's slot prepended. The server never simulates.
-- Page: `web/net.js` (room + lockstep buffers, input delay from the server: env `INPUT_DELAY`, default 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–7) and that everyone is in the lobby.
+- Page: `web/net.js` (room + lockstep buffers, input delay from the server: env `INPUT_DELAY`, default 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–7) and that everyone is in the lobby. Names 2–16 characters, room codes exactly 4 letters/digits: checked by the page (buttons disabled) and refused by the server.
 - SDL only listens to the keyboard on the canvas (`SDL_EMSCRIPTEN_KEYBOARD_ELEMENT=canvas` set in `Module.preRun`), otherwise it swallows typing in the lobby.
 - Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Only camera (`cameraDC[0].driverToFollow`), HUD and `pushBuffer[me]` follow the local driver.
 - Characters online: the 1P arcade model pack of driver 0 only holds the 8 base characters → lobby restricts to IDs 0–7, distinct; `WebNet_BeforeDriverBirth` swaps them into the right slots.
@@ -134,12 +134,12 @@ Phase 3 — multiplayer:
 6. Guest visuals: "1TH" rank suffix, local kart in low LOD when not driver 0, camera shake / respawn camera use `cameraDC[driverID]`.
 7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
 
-Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (first `:edge` build OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). To do: test behind the user's SWAG, optional password (undecided).
+Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
 
-Before going public / releases (user's plan):
-- Security pass and performance pass (server and page).
-- Maybe bundle the page (Vite or similar), to decide.
-- Legal pass before making the repo public: done in the working tree (notices at `/licenses/`, trademark wording, source link, history has no game data); open: commit author email, CLAUDE.md being public.
-- First release `0.1.0` (git tag without "v") once stable, then the user tests it on their server in real conditions. Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
+Releases (user's plan):
+- `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
+- Next: `0.2` = end of race online (item 3) + the UI fixes already on main; tag only when the user says so.
+- Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
+- Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
 
 Deferred: canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.

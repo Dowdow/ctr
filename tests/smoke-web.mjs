@@ -22,6 +22,7 @@ await page.click('#solo');
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
 if (process.env.TRACK) await page.selectOption('#track', process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
+await page.screenshot({ path: `${out}/web-solo-room.png` });
 log.push(`[test] solo race, character ${await page.evaluate(() => soloCharacter)}, track ${await page.inputValue('#track')}`);
 await page.click('#go');
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
