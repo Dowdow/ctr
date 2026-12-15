@@ -146,8 +146,8 @@ Releases (user's plan):
 - `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
 - `0.2.0` tagged on 2026-12-12: end of race online, patches 010/011, desync fixes.
 - `0.3.0` tagged on 2026-12-15: online race menu instead of the pause, disc drag and drop + remembered in the browser (OPFS), online audit doc.
-- `0.4.0` goal (agreed 2026-12-15): reliable online races over the internet = ✅ a human who leaves becomes a bot, ✅ a background tab keeps up with the race; ✅ audit leftovers (kart sounds, bot voice lines, terrain sounds; rumble, other humans' voice banks, VS points and the invisibility cheat stay ⏳ in `docs/online-audit.md`); item 3 (real internet test, tune the input delay).
-- `0.5.0` goal: items 1 and 2 (8 humans, 16 characters online).
+- `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit). The real internet test (item 3) was not done yet: do it on 0.4.0 and fix in 0.4.x.
+- `0.5.0` goal: items 1 and 2 (8 humans, 16 characters online), maybe item 4 (cups) if it stays small.
 - Tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
