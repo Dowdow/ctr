@@ -131,6 +131,15 @@ const after = await frames();
 log.push(`[test] after disconnect: A ${before[0]}→${after[0]}, B ${before[1]}→${after[1]}, B notice: ${await b.textContent('#toast')}`);
 log.push(`[test] ${after[0] > before[0] && after[1] > before[1] && (await b.isVisible('#toast')) ? 'disconnect OK' : 'disconnect FAILED'}`);
 await b.screenshot({ path: `${out}/net-b-disconnected.png` });
+// on A, B's kart is now driven by the AI (ACTION_BOT = 0x100000) and keeps racing
+const botKart = await a.evaluate(() => {
+  const frames = [...net.traces.keys()].sort((p, q) => p - q), at = (f, k) => net.traces.get(f)[TRACE_FIELDS.indexOf(k)] | 0;
+  const end = frames.at(-1), start = frames[frames.length - 61]; // the last 2 s
+  const moved = Math.hypot(at(end, 'driver1.x') - at(start, 'driver1.x'), at(end, 'driver1.z') - at(start, 'driver1.z')) >> 8;
+  return { bot: !!(at(end, 'driver1.actions') & 0x100000), speed: at(end, 'driver1.speed'), moved };
+});
+log.push(`[test] ${botKart.bot && botKart.moved > 100 ? 'bot took over OK' : 'bot took over FAILED'} (bot ${botKart.bot}, speed ${botKart.speed}, moved ${botKart.moved} in 2 s)`);
+await a.screenshot({ path: `${out}/net-a-bot.png` });
 // A quits from the menu (down, then accelerate = ✕): back to the home screen
 await a.keyboard.up('c');
 await tap(a, 'Enter');

@@ -286,6 +286,29 @@ internal void WebNet_HudSimulationForOthers(void)
 	}
 }
 
+// A human who left mid-race is driven by the AI from where its kart is, at the same frame on every client.
+// BOTS_Driver_Convert aims the new bot at the first nav frame of its path (right for a human who just crossed the
+// finish line, where the game calls it); mid-race it would head back to the start line. Aim it at the nav frame
+// after the one nearest to the kart instead, then redo the heading (BOTS_SetRotation: drive from here to there).
+internal void WebNet_HandToBot(struct Driver *d)
+{
+	BOTS_Driver_Convert(d);
+	if (!(d->actionsFlagSet & ACTION_BOT) || (d->actionsFlagSet & ACTION_RACE_FINISHED))
+		return;
+	const s16 path = d->botData.botPath;
+	struct NavFrame *first = NavPath_ptrNavFrameArray[path], *last = NavPath_ptrHeader[path]->last, *nearest = first;
+	long long best = -1;
+	for (struct NavFrame *f = first; f < last; f++)
+	{
+		const long long dx = f->pos.x - (d->posCurr.x >> 8), dy = f->pos.y - (d->posCurr.y >> 8), dz = f->pos.z - (d->posCurr.z >> 8);
+		const long long dist = dx * dx + dy * dy + dz * dz; // 3D: tracks that cross over themselves differ in height
+		if (best < 0 || dist < best)
+			best = dist, nearest = f;
+	}
+	d->botData.botNavFrame = nearest + 1 < last ? nearest + 1 : first;
+	BOTS_SetRotation(d, 0);
+}
+
 // HUD (patch 008): start the HUD loop at the local driver's thread.
 internal struct Thread *WebNet_HudThread(struct Thread *first)
 {
@@ -405,8 +428,12 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	for (int i = 0; i < g_netHumans; i++)
 	{
 		struct GamepadBuffer *pad = &gs->gamepad[i];
-		if (g_netPads[i * 2] & WEBNET_GONE)
+		if ((g_netPads[i * 2] & WEBNET_GONE) && !g_netGone[i])
+		{
 			g_netGone[i] = 1;
+			if (gt->drivers[i] && (gt->gameMode1 & END_OF_RACE) == 0)
+				WebNet_HandToBot(gt->drivers[i]);
+		}
 		const int held = (int)(g_netPads[i * 2] & ~(WEBNET_GONE | BTN_START)); // no engine pause online (WebNet_JsMenu)
 		// "previous" must come from the lockstep inputs, not from the pad the engine just decoded on this machine
 		// (that one is the local player's own pad: taps would differ between clients and desync item use)
