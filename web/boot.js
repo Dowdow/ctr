@@ -10,16 +10,48 @@ var Module = {
   preRun: [() => { Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas'; }],
   print: (t) => console.log(t),
   printErr: (t) => console.error(t),
-  onRuntimeInitialized() { $('status').textContent = disc ? '' : 'Engine ready, waiting for the disc.'; refresh(); },
+  onRuntimeInitialized() { if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.'; refresh(); },
 };
 
 function refresh() { $('start').disabled = !(disc && Module.FS); }
 
-$('disc').addEventListener('change', (e) => {
-  disc = e.target.files[0] || null;
-  $('status').textContent = disc ? `${disc.name} — ${(disc.size / 1048576).toFixed(0)} MB` : '';
+// The disc is picked, dropped, or remembered from a previous visit: a copy is kept in this browser's private
+// storage for this site (OPFS, https or localhost only), never sent anywhere. Removed by "Forget" or by clearing the site's data.
+const DISC_FILE = 'ctr-u.bin';
+const storage = () => navigator.storage?.getDirectory?.() ?? Promise.reject(new Error('no OPFS'));
+async function rememberDisc(file) {
+  try {
+    navigator.storage?.persist?.(); // ask not to be evicted when space runs low
+    const out = await (await (await storage()).getFileHandle(DISC_FILE, { create: true })).createWritable();
+    await file.stream().pipeTo(out); // written to a temporary file, committed only once complete
+    $('forget').hidden = false;
+  } catch (e) {
+    console.warn('[disc] not remembered:', e); // e.g. not enough space: don't leave an empty file behind
+    storage().then((dir) => dir.removeEntry(DISC_FILE)).catch(() => {});
+  }
+}
+function setDisc(file, remembered = false) {
+  disc = file;
+  $('status').textContent = file ? `${remembered ? 'Remembered disc' : file.name} — ${(file.size / 1048576).toFixed(0)} MB` : '';
+  $('forget').hidden = !remembered;
+  if (file && !remembered) rememberDisc(file);
   refresh();
+}
+$('disc').addEventListener('change', (e) => setDisc(e.target.files[0] || null));
+storage().then((dir) => dir.getFileHandle(DISC_FILE)).then((h) => h.getFile()).then((f) => { if (!disc) setDisc(f, true); }, () => {});
+$('forget').onclick = () => { storage().then((dir) => dir.removeEntry(DISC_FILE)).catch(() => {}); $('disc').value = ''; setDisc(null); };
+// drag and drop on the disc panel
+$('setup').addEventListener('dragover', (e) => { e.preventDefault(); $('setup').classList.add('drag'); });
+$('setup').addEventListener('dragleave', (e) => { if (!$('setup').contains(e.relatedTarget)) $('setup').classList.remove('drag'); });
+$('setup').addEventListener('drop', (e) => {
+  e.preventDefault();
+  $('setup').classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) setDisc(file);
 });
+// a file dropped anywhere else would make the browser open it in place of the page
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => e.preventDefault());
 
 // keyboard goes to the canvas: clicking the game screen gives it focus back (but not the lobby's selects)
 $('screen').addEventListener('click', (e) => { if (!$('canvas').hidden && !e.target.closest('#lobby')) $('canvas').focus(); });

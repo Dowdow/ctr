@@ -5,14 +5,23 @@ import fs from 'fs';
 const [url, bin, secs = '30', out = '/out'] = process.argv.slice(2);
 // CHROME_GL=gl -> ANGLE on OpenGL (Mesa llvmpipe), closer to a real GPU than SwiftShader (default)
 const gl = process.env.CHROME_GL === 'gl' ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-const browser = await chromium.launch({ args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+// a profile on disk: the temporary one has a storage quota too small to remember the disc (OPFS)
+const browser = await chromium.launchPersistentContext('/tmp/profile', { viewport: { width: 1280, height: 960 }, args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096'] });
+const page = await browser.newPage();
 const log = [];
 page.on('console', (m) => log.push(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => log.push(`[pageerror] ${e.message}\n${e.stack}`));
 await page.goto(url);
 await page.setInputFiles('#disc', bin);
 await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 60000 });
+// the disc is remembered in the browser (OPFS): a new tab can start without picking it again
+await page.waitForSelector('#forget:not([hidden])', { timeout: 60000 }).catch(() => {});
+const tab = await browser.newPage();
+await tab.goto(url);
+const remembered = await tab.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 })
+  .then(async () => (await tab.evaluate(() => disc.size)) === (await page.evaluate(() => disc.size)), () => false); // whole file
+log.push(`[test] disc remembered: ${remembered ? 'yes' : 'NO'}`);
+await tab.close();
 await page.click('#start');
 // race-only mode: the lobby must open, start the default race
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });

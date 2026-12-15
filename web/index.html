@@ -18,7 +18,7 @@
   #setup h2 { margin-top: 0; font-size: 1.2rem; color: var(--yellow); font-style: italic; }
   #setup p { color: var(--muted); }
   .file { display: block; margin: 1.2rem 0; padding: 1rem; border: 2px dashed var(--line); border-radius: 8px; cursor: pointer; }
-  .file:hover { border-color: var(--orange); }
+  .file:hover, #setup.drag .file { border-color: var(--orange); }
   .file input { display: block; margin: .5rem auto 0; color: var(--muted); }
   button { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border: 2px solid var(--red); border-radius: 8px; padding: .6rem 1.8rem; font-weight: 900; font-style: italic; font-size: 1.05rem; cursor: pointer; }
   button:disabled { opacity: .35; cursor: default; }
@@ -95,12 +95,13 @@
   <section id="screen">
     <div id="setup">
       <h2>Disc image</h2>
-      <p>Pick your <code>ctr-u.bin</code> (NTSC-U, raw 2352 BIN). The file stays in your browser, nothing is sent to the server.</p>
-      <label class="file">Choose file
+      <p>Pick or drop your <code>ctr-u.bin</code> (NTSC-U, raw 2352 BIN). It stays in this browser, remembered for next time: nothing is sent to the server.</p>
+      <label class="file">Choose or drop the file
         <input type="file" id="disc" accept=".bin">
       </label>
       <button id="start" disabled>Start</button>
       <p id="status">Loading the engine…</p>
+      <button id="forget" class="secondary" hidden>Forget this disc</button>
     </div>
     <canvas id="canvas" tabindex="-1" hidden></canvas>
     <div id="toast" hidden role="status"></div>

@@ -75,7 +75,8 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## How the web build works
 
 - `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`.
-- `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`.
+- `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`. The .bin can be picked or dropped; a copy is kept in the browser's private storage for the site (OPFS, secure origins only: https or localhost) so the next visit starts without picking it ("Forget this disc" removes it). A failed copy (quota) is deleted, never left half-written.
+- Tests: the Playwright container shares the server container's network (`--network container:ctr-web`, URL `http://localhost:8080`) so the page is a secure origin; `tests/smoke-web.mjs` uses a profile on disk (the temporary one's quota is too small for the disc) and checks the disc is remembered (`[test] disc remembered: yes`).
 - Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL · 010 driver → view mapping: every `pushBuffer[driverID]` / `cameraDC[driverID]` goes through `CTR_DRIVER_VIEW` / `CTR_DRIVER_CAMERA` (`src/web_view.h`, offline defaults in `include/common.h`); online the local driver gets view 0, the others a scratch view that draws nowhere; camera init and the camera's look-back pad use the mapping too; missile target from the kart online · 011 humans vs views (`src/web_humans.h`, defaults in `include/common.h`): number of humans for rules (item odds, bot targets, starting grid, rank icons), local human for sounds / results / HUD instances / visibility, look-back read from the pad, menu RNG and no pad auto-pause online.
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
 
@@ -152,6 +153,5 @@ Later (user's ideas, not planned yet):
 - Real character and track icons in the page, read at runtime from the player's own disc (the engine already loads them into VRAM); never extracted to files, never served.
 - Dynamic resolution / responsive page, maybe playable on mobile (touch controls).
 - Finer rendering where cheap (internal resolution, texture filtering…), without big renderer changes.
-- Keep the .bin in the browser (OPFS, see below).
 
-Deferred: canvas scaling (SDL side), keep the .bin in the browser (OPFS) and read it in chunks instead of ~600 MB in memory, disable upstream debug keys.
+Deferred: canvas scaling (SDL side), read the remembered .bin from OPFS in chunks instead of ~600 MB in memory, disable upstream debug keys.

@@ -3,6 +3,7 @@
 Crash Team Racing races in the browser, solo or online with friends, built on [ctr-native](https://github.com/CTR-tools/ctr-native).
 You need your own NTSC-U disc image (`ctr-u.bin`, raw 2352 BIN). It never leaves your browser:
 no game data is included in this repository or in the Docker image, and the server never sees it.
+Pick or drop it in the page; the browser keeps a private copy for next time (https or localhost only), removed with "Forget this disc".
 
 ## Run
 
