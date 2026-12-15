@@ -19,8 +19,9 @@ patches/    changes to upstream as .patch files, applied in alphabetical order a
 src/        our C code (web platform, race-only mode, later networking) + web CMakeLists
 web/        HTML/JS page
 docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver 0 = me", with status
+            upstream-update.md: how to update upstream (steps, fixing patches, audit, tests)
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
-scripts/    apply-patches.sh, edit-patches.sh, smoke-native.sh, smoke-web.sh
+scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs (Node, no browser/disc)
 .github/    workflows/image.yml: on push to main, build the prod image, run tests/server-web.mjs, push to ghcr.io
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
@@ -33,7 +34,7 @@ out/        local outputs (logs, screenshots), ignored
 - Prefer code in `src/` over a patch. In `game/`, patches are hooks: one-word call-site changes (a macro whose offline default is the original expression, e.g. `CTR_DRIVER_VIEW`) or calls guarded by `#ifdef CTR_WEB`; the logic lives in `src/`. Never copy or rewrite a whole function (a stale copy drifts silently, a patch conflict is loud). One patch per domain. Fixing the engine properly is preferred over local workarounds (user's choice), even if it touches many call sites.
 - `src/web_race.c` is `#include`d into the game's unity TU by patches (005, 006) so it can use `GAME_TRACKER` and the enums directly.
 - Making or changing a patch: `scripts/edit-patches.sh start` (git repo in `.patch-work/`, one commit per patch), edit and commit there (see the script header), then `scripts/edit-patches.sh finish` (rewrites `patches/`, checks they apply on a clean upstream).
-- Updating upstream: `git -C upstream pull origin master`, commit the submodule, rebuild; a failing patch tells you what to fix. Upstream is very active (≈200 commits Sep–Dec 2026, big refactors in `game/`): update often, in small steps. Never `git submodule update --remote` by accident.
+- Updating upstream: follow `docs/upstream-update.md` (`scripts/upstream-check.sh` shows which patches break at which upstream commit and the new audit hits; `edit-patches.sh start` leaves failed hunks as `.rej`, `finish` refuses while one is left). Upstream is very active (≈200 commits Sep–Dec 2026, big refactors in `game/`): update often, in small steps. Never `git submodule update --remote` by accident.
 - The Emscripten port (platform layer + CMake) could be proposed upstream one day; lobby/networking stay here.
 
 ## Commands
@@ -92,6 +93,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - SDL on Emscripten only maps pads the browser reports as `mapping: "standard"`; many pads are not (e.g. PowerA Switch pad in Chrome/Windows: raw buttons, d-pad as a hat on one axis). So the page reads them: `web/pads.js` (Gamepad API → PSX bits, once per engine frame via `src/web_input.c`, patch 009). Keyboard still goes through SDL.
 - Layout order: player's own remap (localStorage) → browser "standard" → `web/pad-profiles.js` (data only, keyed by `vendor:product`, format `b1` / `a6+` / `h9`) → standard guess. "Copy as profile" in the panel gives a line for that file. Buttons by position: bottom face button = ✕.
+- Only the focused page drives: Chromium gives pads to every visible window, so an unfocused page reports them connected but at rest (two test windows side by side no longer both move).
 - Sticks: inner dead zone 0.15, outer 0.85 (past it = fully pushed: the engine only steers fully at 127 from the centre, and real sticks stop short, e.g. DualShock 4 at -0.90 / +0.94).
 - `/pad-test.html`: raw Gamepad API viewer + report, to add new pads.
 - Icons: Kenney Input Prompts (CC0) in `web/icons/`, only the files used.
@@ -137,8 +139,6 @@ Phase 3 — multiplayer:
 2. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
 3. Cups online (user's wish, soon): in the room, the host picks "single track" or "cup" (4 tracks, points per place, standings after each race, like the original VS/arcade cups). The engine has cup mode (`gameMode2 & CUP_ANY_KIND`, `standingsPoints`); points are counted for driver 0 only today (`docs/online-audit.md`, SIM-HUMANS 8), and the room must chain the 4 races and show standings.
 
-Last (after everything else, user's choice): write a precise procedure for updating upstream (pull in small steps, fix failing patches, rerun the `docs/online-audit.md` searches, tests to run).
-
 Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
 
 Releases (user's plan):
@@ -147,7 +147,7 @@ Releases (user's plan):
 - `0.3.0` tagged on 2026-12-15: online race menu instead of the pause, disc drag and drop + remembered in the browser (OPFS), online audit doc.
 - `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit). The real internet test (item 2) was not done yet: do it on 0.4.0 and fix in 0.4.x.
 - `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups (item 3) not in it.
-- Right after 0.5.0 (agreed 2026-12-15): update upstream as a separate step. On 2026-12-15 upstream was 47 commits ahead of our pin `8701b4e89` (cleanup refactors only: decompiler names, register pins, render pipeline merges; no tags since `beta-7.1`, July) and our patches conflicted in 14 files. Fix the patches, rerun `docs/online-audit.md`, run the tests, and write the upstream update procedure from this real case.
+- Upstream updated on 2026-12-15 (after 0.5.0): `8701b4e89` → `654b71bd6` (47 cleanup refactors), patches 002/010/011/013 fixed, audit unchanged, procedure written (`docs/upstream-update.md`).
 - Tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.

@@ -8,6 +8,8 @@ matters, what we did about it, and what is left.
 
 - Audit done on 2026-12-11 against upstream `8701b4e89` (2026-12-08); statuses checked against
   patches 008–011 and `src/` on 2026-12-15 (release 0.2.0). Line numbers are upstream's at that commit.
+- Rechecked on 2026-12-15 against upstream `654b71bd6` (47 commits later, see `docs/upstream-update.md`):
+  same hits apart from renames, no new site. Files and line numbers may have moved: search by function name.
 - Searched: `numPlyrCurrGame`, `numPlyrNextGame`, `drivers[0]`, `threadBuckets[PLAYER]`,
   `DYNAMIC_PLAYER`, `gamepad[0]`, `AnyPlayerTap` / `buttonTapPerPlayer` in `upstream/game`.
   Skipped: menus (230), adventure hub (232), cutscenes/podium (233), and code reachable only in
@@ -132,6 +134,6 @@ Time trial / adventure only, skipped: `GhostTape.c`, `Vehicle/VehTalkMask.c`,
 Upstream refactors `game/` often. A failing patch is loud, but new code using the old assumptions is
 silent. After each update:
 
-1. Rerun the searches above on `upstream/game`, diff the hits against this file (new sites, moved lines).
+1. `scripts/upstream-check.sh` runs the searches above at the pin and at the target and prints the new lines.
 2. Classify new hits the same way; fix SIM-LOCAL first (hook macro in `include/common.h` + `src/web_humans.h`).
 3. Run `TEST=net-web scripts/smoke-web.sh 40` (desync hash + `?trace`) and update the line numbers here.

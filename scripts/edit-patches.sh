@@ -6,6 +6,8 @@
 #     git commit -am "008-web-something"                 # new patch
 #     git commit -a --fixup=<sha> && GIT_SEQUENCE_EDITOR=: git rebase -q -i --autosquash upstream   # change a patch
 #   scripts/edit-patches.sh finish   # rewrite patches/*.patch from the commits, check they apply, delete .patch-work/
+# After an upstream update, start applies what it can: a hunk that fails is left in a .rej file next to its
+# file (not committed). Make the change by hand, commit it as a fixup of that patch, delete the .rej, finish.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/.patch-work"
@@ -23,18 +25,22 @@ start)
   git init -q -b main
   git add -A && git -c user.name=upstream -c user.email=upstream@localhost commit -qm upstream
   git tag upstream
+  printf '*.rej\n*.orig\n' >> .git/info/exclude # failed hunks must never end up in a patch
   for p in "$ROOT"/patches/*.patch; do
     [ -e "$p" ] || continue
-    patch -s -p1 --forward --batch < "$p"
+    patch -s -p1 --forward --batch --no-backup-if-mismatch < "$p" > /dev/null || echo "FAILED hunks in $(basename "$p")"
     git add -A && git commit -qm "$(basename "$p" .patch)"
   done
   echo "Ready: edit files in .patch-work/ and commit (see the header of this script)."
   git log --oneline upstream..
+  rej="$(find . -name '*.rej' -not -path './.git/*')"
+  [ -z "$rej" ] || { echo "Rejected hunks to redo by hand (one fixup per patch):"; echo "$rej"; }
   ;;
 finish)
   [ -d "$WORK" ] || { echo "nothing to finish: run start first"; exit 1; }
   cd "$WORK"
   [ -z "$(git status --porcelain)" ] || { echo "uncommitted changes in .patch-work/: commit them first"; exit 1; }
+  [ -z "$(find . -name '*.rej' -not -path './.git/*')" ] || { echo "rejected hunks left (*.rej): redo them, then delete the files"; exit 1; }
   OUT="$(mktemp -d)"
   for c in $(git rev-list --reverse upstream..HEAD); do
     name="$(git log -1 --format=%s "$c")"

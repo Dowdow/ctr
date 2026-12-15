@@ -1,19 +1,3 @@
-diff --git a/game/226/226_00_DrawLevelOvr1P.c b/game/226/226_00_DrawLevelOvr1P.c
-index c4bfea1..6a57970 100644
---- a/game/226/226_00_DrawLevelOvr1P.c
-+++ b/game/226/226_00_DrawLevelOvr1P.c
-@@ -509,7 +509,11 @@ static u32 DrawLevelOvr1P_GetProjectedOtSlotWord(const struct DrawLevelOvr1PScra
- static int DrawLevelOvr1P_TryConvertNativeMempackPointerToPsxWord(u32 hostWord, u32 *psxWord)
- {
- 	const u32 psxRamBase = 0x80000000u;
-+#ifdef CTR_WEB
-+	const u32 psxRamSize = 0x400000u; // web: the arena is 2 MiB bigger (patch 013, platform/native_memory.c)
-+#else
- 	const u32 psxRamSize = 0x200000u;
-+#endif
- 	u32 hostPtr = (u32)hostWord;
- 	const struct Mempack *pack = DrawLevelOvr1P_FindMempackContaining(hostPtr);
- 	if (pack == NULL || pack->endOfMemory == NULL)
 diff --git a/game/LOAD/LOAD_Assets.c b/game/LOAD/LOAD_Assets.c
 index 4f30888..b477e87 100644
 --- a/game/LOAD/LOAD_Assets.c
@@ -38,10 +22,10 @@ index 4f30888..b477e87 100644
  		// arcade mpk
  		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_1PARCADEPACK + g_characterIDs[0], NULL, callback);
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index ba5edc4..e120034 100644
+index 3e39117..970513c 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
-@@ -430,6 +430,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
+@@ -417,6 +417,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
  		driverModelExtras[0].fileBase = NULL;
  		driverModelExtras[1].fileBase = NULL;
  		driverModelExtras[2].fileBase = NULL;
@@ -52,11 +36,27 @@ index ba5edc4..e120034 100644
  
  		// Needed, or else Post-Boss Outro will break character animations.
  		ptrMPK = 0;
+diff --git a/game/RenderLevel/DrawLevel_NativeScratch.c b/game/RenderLevel/DrawLevel_NativeScratch.c
+index 793f2ec..3a72582 100644
+--- a/game/RenderLevel/DrawLevel_NativeScratch.c
++++ b/game/RenderLevel/DrawLevel_NativeScratch.c
+@@ -463,7 +463,11 @@ static u32 DrawLevelOvr1P_GetProjectedOtSlotWord(const struct DrawLevelOvr1PScra
+ static int DrawLevelOvr1P_TryConvertNativeMempackPointerToPsxWord(u32 hostWord, u32 *psxWord)
+ {
+ 	const u32 psxRamBase = 0x80000000u;
++#ifdef CTR_WEB
++	const u32 psxRamSize = 0x400000u; // web: the arena is 2 MiB bigger (patch 013, platform/native_memory.c)
++#else
+ 	const u32 psxRamSize = 0x200000u;
++#endif
+ 	u32 hostPtr = (u32)hostWord;
+ 	const struct Mempack *pack = DrawLevelOvr1P_FindMempackContaining(hostPtr);
+ 	if (pack == NULL || pack->endOfMemory == NULL)
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index c9177ae..5a712a8 100644
+index 0ca09e4..9191907 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
-@@ -793,7 +793,7 @@ void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
+@@ -788,7 +788,7 @@ void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
  
  enum
  {

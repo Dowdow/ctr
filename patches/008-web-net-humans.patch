@@ -1,8 +1,8 @@
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index 55d041b..7823a84 100644
+index ecbb23d..318ceff 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
-@@ -128,6 +128,10 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+@@ -129,6 +129,10 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
  			// cutscene/gameplay advancement. Use the recorded PS1-shaped frame delta
  			// before msInThisLEV and elapsedEventTime consume it.
  			NativeReplayScheduler_ConsumeFrameElapsedTimeMS(&gGT->elapsedTimeMS);
@@ -61,7 +61,7 @@ index 4ae9c8f..8fdb1cc 100644
  					BOTS_Driver_Init(i);
  				}
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index 8e825e6..2d53ba3 100644
+index c0969da..3a46ac4 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -455,6 +455,9 @@ int main(void)
@@ -75,10 +75,10 @@ index 8e825e6..2d53ba3 100644
  			// Start new frame (ClearOTagR)
  			MainFrame_ResetDB(GAME_TRACKER, g_gamepadsPtr);
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index 1005b29..87517da 100644
+index 26a4ac4..83752a7 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
-@@ -274,6 +274,9 @@ void UI_RenderFrame_Racing()
+@@ -276,6 +276,9 @@ void UI_RenderFrame_Racing()
  
  	// pointer to first Player thread
  	playerThread = GAME_TRACKER->threadBuckets[PLAYER].thread;
@@ -88,7 +88,7 @@ index 1005b29..87517da 100644
  	CTR_PSX_OBSERVE_VALUE(unusedZero);
  	CTR_PSX_OBSERVE_VALUE(unusedZero);
  
-@@ -687,7 +690,12 @@ void UI_RenderFrame_Racing()
+@@ -689,7 +692,12 @@ void UI_RenderFrame_Racing()
  
  			offset += UI_HUD_SLOT_COUNT;
  
@@ -100,4 +100,4 @@ index 1005b29..87517da 100644
 +#endif
  	}
  
- 	if (WrongWayDirection_bool != cVar22)
+ 	if (WrongWayDirection_bool != anyDriverWrongWay)

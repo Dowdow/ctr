@@ -1,5 +1,5 @@
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index aaf6d70..d65cf14 100644
+index e186027..7d8fe6e 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -1,4 +1,7 @@
@@ -8,7 +8,7 @@ index aaf6d70..d65cf14 100644
 +#include "web_race.c" // src/: race-only mode
 +#endif
  
- char kartHwlPath[0x14] CTR_PSX_MATCH_SECTION(".data.kartHwlPath") = "\\sounds\\kart.hwl;1";
+ char kartHwlPath[0x14] = "\\sounds\\kart.hwl;1";
  
 @@ -165,7 +168,12 @@ static inline void Main_StateZeroBody(void)
  	GAMEPROG_NewGame_OnBoot();

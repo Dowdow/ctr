@@ -1,10 +1,10 @@
 diff --git a/game/MAIN/MainRaceTrack.c b/game/MAIN/MainRaceTrack.c
-index 681b4f9..5529d09 100644
+index 3122c9a..27b7135 100644
 --- a/game/MAIN/MainRaceTrack.c
 +++ b/game/MAIN/MainRaceTrack.c
-@@ -5,8 +5,16 @@ extern struct GameTracker *g_gameTrackerPtr CTR_PSX_MATCH_SECTION(".sdata");
- extern LoadStage g_loadingStage CTR_PSX_MATCH_SECTION(".sdata");
- extern u32 g_loadingLevIdToLoad CTR_PSX_MATCH_SECTION(".sdata");
+@@ -3,8 +3,16 @@
+ // NOTE(aalhendi): Sibling MAIN units address tracker and loading slots via $gp in retail.
+ extern struct GameTracker *g_gameTrackerPtr CTR_PSX_MATCH_SECTION(".sdata");
  
 +#ifdef CTR_WEB
 +#include "web_race.c" // src/: race-only mode

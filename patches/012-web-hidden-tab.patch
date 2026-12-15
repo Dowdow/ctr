@@ -1,10 +1,10 @@
 diff --git a/platform/native_platform.c b/platform/native_platform.c
-index e205ae9..e838f7c 100644
+index 3ae048c..7ba7ca3 100644
 --- a/platform/native_platform.c
 +++ b/platform/native_platform.c
-@@ -18,6 +18,10 @@
- #include <stdio.h>
- #include <stdlib.h>
+@@ -26,6 +26,10 @@
+ #include <sys/stat.h>
+ #endif
  
 +#ifdef CTR_WEB
 +#include "web_platform.c" // src/: hidden tab during an online race
@@ -13,7 +13,7 @@ index e205ae9..e838f7c 100644
  SDL_Window *g_window = NULL;
  int g_dbg_polygonSelected = 0;
  
-@@ -619,6 +623,9 @@ internal void Native_WaitUntilVBlankTarget(void)
+@@ -627,6 +631,9 @@ internal void Native_WaitUntilVBlankTarget(void)
  			// yields the CPU instead of busy-waiting. Waking slightly late is safe:
  			// the vblank schedule is absolute, so no drift accumulates and the loop
  			// re-checks against the target.

@@ -1,8 +1,8 @@
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index 92dabdf..ba5edc4 100644
+index 34ee301..3e39117 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
-@@ -112,7 +112,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
+@@ -111,7 +111,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
  			LOAD_VramFile(bigfile, LOAD_FIRST_BOOT_COPYRIGHT_TIM_BIGFILE_INDEX, NULL, &vramSize, -1);
  			MainInit_VRAMDisplay();
  
@@ -12,7 +12,7 @@ index 92dabdf..ba5edc4 100644
  			// TIM has no XA, so keep it visible until the intro CSEQ reaches
  			// the point retail normally reaches while loading the ND crate.
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index d65cf14..8e825e6 100644
+index 7d8fe6e..c0969da 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -216,6 +216,7 @@ static inline void Main_StateZeroBody(void)

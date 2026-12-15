@@ -1,8 +1,8 @@
 diff --git a/game/230/MM_Title.c b/game/230/MM_Title.c
-index 4084c7a..3d3faa6 100644
+index aad58e5..e92b550 100644
 --- a/game/230/MM_Title.c
 +++ b/game/230/MM_Title.c
-@@ -459,7 +459,7 @@ static inline void MM_Title_UpdateTrophySpecLight(struct Instance *titleInst)
+@@ -450,7 +450,7 @@ static inline void MM_Title_UpdateTrophySpecLight(struct Instance *titleInst)
  	INST_GETIDPP(titleInst)->halfVector.z = view.z;
  }
  
@@ -11,10 +11,10 @@ index 4084c7a..3d3faa6 100644
  {
  	struct Instance **titleInstances;
  	struct Instance *titleInst;
-@@ -574,7 +574,8 @@ u16 MM_Title_ThTick(struct Thread *title)
+@@ -564,7 +564,8 @@ u16 MM_Title_ThTick(struct Thread *title)
  		register u32 introFramePage CTR_PSX_REGISTER("$3");
  
- 		CTR_PSX_LOAD_SYMBOL_PAGE(introFramePage, MM_TITLE_INTRO_FRAME_ASM_NAME);
+ 		CTR_PSX_LOAD_SYMBOL_PAGE(introFramePage, "mm_titleIntroFrame");
 -		return CTR_PSX_PAGE_LVALUE(u16, introFramePage, MM_TITLE_INTRO_FRAME_PAGE_OFFSET, mm_titleIntroFrame);
 +		// web: called through ThreadFunc (void); wasm rejects a mismatched return type, and the value was unused
 +		(void)CTR_PSX_PAGE_LVALUE(u16, introFramePage, MM_TITLE_INTRO_FRAME_PAGE_OFFSET, mm_titleIntroFrame);
@@ -22,7 +22,7 @@ index 4084c7a..3d3faa6 100644
  }
  
 diff --git a/game/233/CS_Credits.c b/game/233/CS_Credits.c
-index 0d87dda..452d8ba 100644
+index adf7832..fb69dfe 100644
 --- a/game/233/CS_Credits.c
 +++ b/game/233/CS_Credits.c
 @@ -463,7 +463,7 @@ void CS_Credits_DrawEpilogue(struct CreditsObj *co)
@@ -35,10 +35,10 @@ index 0d87dda..452d8ba 100644
  	s16 i;
  	struct CreditsObj *co = &cs_creditsObj;
 diff --git a/include/functions.h b/include/functions.h
-index 483ba74..f1ab834 100644
+index c6ff82a..bc399d9 100644
 --- a/include/functions.h
 +++ b/include/functions.h
-@@ -823,7 +823,7 @@ s32 MM_TransitionInOut(struct TransitionMeta *meta, s32 framesPassed, s32 numFra
+@@ -822,7 +822,7 @@ s32 MM_TransitionInOut(struct TransitionMeta *meta, s32 framesPassed, s32 numFra
  void MM_Title_MenuUpdate(void);
  void MM_Title_SetTrophyDPP(void);
  void MM_Title_CameraMove(struct Title *title, s16 frameIndex);
@@ -47,7 +47,7 @@ index 483ba74..f1ab834 100644
  void MM_Title_Init(void);
  void MM_Title_CameraReset(void);
  void MM_Title_KillThread(void);
-@@ -1118,7 +1118,7 @@ void CS_Credits_Init(void);
+@@ -1117,7 +1117,7 @@ void CS_Credits_Init(void);
  char *CS_Credits_GetNextString(char *str);
  void CS_Credits_DestroyCreditGhost(void);
  void CS_Credits_AnimateCreditGhost(struct Instance *dst, struct Instance *src, s16 index);
