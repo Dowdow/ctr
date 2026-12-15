@@ -22,6 +22,7 @@ global_variable int g_netPrevHeld[8]; // buttons each human held last lockstep f
 global_variable int g_netGone[8];     // human left the race (from the frame after its last input, same on every client)
 global_variable int g_netFinishFrames; // lockstep frames since the first human finished, -1 = none yet
 global_variable int g_netEndFrames;   // lockstep frames since the race ended (END_OF_RACE)
+global_variable int g_netLocalPrev;   // buttons the local pad held last frame (taps for the page's menu)
 #define WEBNET_GONE 0x80000000u       // set by web/net.js on the buttons of a human who left
 #define WEBNET_FINISH_TIMEOUT (60 * 30) // the others get this long once a human has finished
 #define WEBNET_END_FRAMES (8 * 30)    // results shown this long, then everyone goes back to the room together
@@ -44,6 +45,12 @@ EM_JS(int, WebNet_JsFrame, (int frame, u32 buttons, u32 sticks, u32 *out), {
 EM_ASYNC_JS(void, WebNet_JsWaitFrame, (int frame, u32 *out), {
 	HEAPU32.set(await Module.ctrNet.waitFrame(frame), out >> 2);
 });
+// Online pause menu of the page (web/boot.js): gets the buttons tapped on the local pad, returns WEBNET_MENU_*.
+// The original pause would freeze every client and read driver 0's pad, so START never reaches the engine online.
+EM_JS(int, WebNet_JsMenu, (u32 tapped), { return Module.ctrPauseMenu(tapped >>> 0); });
+#define WEBNET_MENU_CLOSED 0
+#define WEBNET_MENU_OPEN 1 // the race goes on, our kart gets neutral inputs
+#define WEBNET_MENU_QUIT 2 // the page has left the room: go back to the lobby
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
 // Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.
 EM_JS(int, WebNet_JsTracing, (void), { return Module.ctrNet.tracing ? 1 : 0; });
@@ -377,11 +384,21 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 			g_netPrevHeld[i] = g_netGone[i] = 0;
 		g_netFinishFrames = -1;
 		g_netEndFrames = 0;
+		g_netLocalPrev = 0;
 	}
 
 	struct GamepadBuffer *local = &gs->gamepad[0];
-	u32 sticks = (u8)local->stickLX | ((u8)local->stickLY << 8);
-	if (!WebNet_JsFrame(g_netFrame, (u32)local->buttonsHeldCurrFrame, sticks, g_netPads))
+	u32 localHeld = (u32)local->buttonsHeldCurrFrame, sticks = (u8)local->stickLX | ((u8)local->stickLY << 8);
+	const int menu = WebNet_JsMenu(localHeld & ~g_netLocalPrev);
+	g_netLocalPrev = localHeld;
+	if (menu != WEBNET_MENU_CLOSED)
+		localHeld = 0, sticks = 0x8080;
+	if (menu == WEBNET_MENU_QUIT) // the others see us gone (web/net.js); this frame still runs, with neutral inputs
+	{
+		mainMenuState = MAIN_MENU_TITLE;
+		MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
+	}
+	if (!WebNet_JsFrame(g_netFrame, localHeld, sticks, g_netPads))
 		WebNet_JsWaitFrame(g_netFrame, g_netPads);
 
 	gs->anyoneHeldCurr = gs->anyoneTapped = gs->anyoneReleased = gs->anyoneHeldPrev = 0;
@@ -390,7 +407,7 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 		struct GamepadBuffer *pad = &gs->gamepad[i];
 		if (g_netPads[i * 2] & WEBNET_GONE)
 			g_netGone[i] = 1;
-		const int held = (int)(g_netPads[i * 2] & ~WEBNET_GONE);
+		const int held = (int)(g_netPads[i * 2] & ~(WEBNET_GONE | BTN_START)); // no engine pause online (WebNet_JsMenu)
 		// "previous" must come from the lockstep inputs, not from the pad the engine just decoded on this machine
 		// (that one is the local player's own pad: taps would differ between clients and desync item use)
 		pad->buttonsHeldPrevFrame = g_netPrevHeld[i];

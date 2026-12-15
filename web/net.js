@@ -47,7 +47,8 @@ const net = {
     this.ws.onmessage = (e) => (typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)));
     this.ws.onclose = () => { this.slot = -1; this.ws = null; this.alone(); this.onClose?.(); };
   },
-  leave() { this.ws?.close(); },
+  // left on purpose (lobby or the race menu): a race in progress goes on without the others, like a lost connection
+  leave() { this.ws?.close(); this.alone(); },
   send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
 
   onText(m) {

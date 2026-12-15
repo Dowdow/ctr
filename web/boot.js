@@ -65,6 +65,7 @@ Module.ctrLobby = () => new Promise((resolve) => {
   engineWaiting = resolve;
   audio(false);
   $('lobby').hidden = false;
+  $('pause').hidden = true;
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
 });
 function startRace(track, character, laps) {
@@ -191,7 +192,41 @@ $('go').onclick = () => {
   net.solo(soloCharacter);
   startRace(Number($('track').value), soloCharacter, Number($('laps').value));
 };
-$('leave').onclick = () => { if (online) { online = false; net.leave(); history.replaceState(null, '', location.pathname); } show('home'); };
+function leaveRoom() { online = false; net.leave(); history.replaceState(null, '', location.pathname); }
+$('leave').onclick = () => { if (online) leaveRoom(); show('home'); };
+
+// --- Online race menu ---
+// The original pause would freeze every player, so online START opens this menu instead and the race goes on
+// (our kart gets neutral inputs while it is open). Called by the engine every online race frame with the buttons
+// tapped on the local pad or keyboard (engine bits, src/web_race.c); returns 0 closed, 1 open, 2 quit.
+const BTN = { up: 0x1, down: 0x2, cross: 0x4010, start: 0x1000, triangle: 0x40000 };
+const MENU_ITEMS = ['resume', 'quit'];
+let menuItem = 0, menuClick = -1;
+function renderMenu() { MENU_ITEMS.forEach((id, i) => { $(id).className = i === menuItem ? '' : 'secondary'; }); }
+function showMenu(open) {
+  $('pause').hidden = !open;
+  if (open) { menuItem = 0; renderMenu(); } else $('canvas').focus();
+}
+MENU_ITEMS.forEach((id, i) => { $(id).onclick = () => { menuClick = i; }; }); // applied at the next engine frame
+Module.ctrPauseMenu = (tapped) => {
+  if ($('pause').hidden) {
+    menuClick = -1;
+    if (tapped & BTN.start) showMenu(true);
+    return $('pause').hidden ? 0 : 1;
+  }
+  if (tapped & BTN.up) menuItem = 0;
+  if (tapped & BTN.down) menuItem = MENU_ITEMS.length - 1;
+  renderMenu();
+  let choice = menuClick;
+  menuClick = -1;
+  if (tapped & BTN.cross) choice = menuItem;
+  if (tapped & (BTN.start | BTN.triangle)) choice = 0;
+  if (choice < 0) return 1;
+  showMenu(false);
+  if (MENU_ITEMS[choice] === 'resume') return 0;
+  leaveRoom();
+  return 2;
+};
 // navigator.clipboard only exists on https or localhost: fall back to a temporary text field
 function copyText(text) {
   const fallback = () => {
@@ -243,7 +278,7 @@ const CONTROLS = ['Driving',
   ['Navigate', ['dpad'], ['arrow_up', 'arrow_down', 'arrow_left', 'arrow_right']],
   ['Confirm', ['cross'], ['c']],
   ['Back', ['triangle'], ['z']],
-  ['Pause', ['start'], ['enter']],
+  ['Pause (online: menu)', ['start'], ['enter']],
   ['Select', ['select'], ['space']],
   'Window',
   ['Fullscreen', [], ['f11']]];

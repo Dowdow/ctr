@@ -111,15 +111,34 @@ if (finish) {
   await a.screenshot({ path: `${out}/net-a-race2.png` });
   await b.screenshot({ path: `${out}/net-b-race2.png` });
 }
+// a key held across an engine frame (32 ms): a plain press can fall between two frames
+const tap = async (p, key) => { await p.keyboard.down(key); await p.waitForTimeout(100); await p.keyboard.up(key); await p.waitForTimeout(100); };
+const frames = () => Promise.all([a, b].map((p) => p.evaluate(() => net.lastSent)));
+// online menu: START (Enter) opens the page's menu on B only, the race goes on, START closes it
+await tap(b, 'Enter');
+const menuOpen = await b.isVisible('#pause');
+const openAt = await frames();
+await a.waitForTimeout(2000);
+const openLater = await frames();
+await tap(b, 'Enter');
+log.push(`[test] menu: ${menuOpen && !(await a.isVisible('#pause')) && openLater[0] > openAt[0] && openLater[1] > openAt[1] && !(await b.isVisible('#pause')) ? 'OK' : 'FAILED'} ` +
+  `(B open ${menuOpen}, frames A ${openAt[0]}→${openLater[0]}, B ${openAt[1]}→${openLater[1]})`);
 // B loses its connection mid-race: both races must go on (B alone, A without B), B shows a notice
 await b.evaluate(() => net.ws.close());
-const frames = () => Promise.all([a, b].map((p) => p.evaluate(() => net.lastSent)));
 const before = await frames();
 await a.waitForTimeout(3000);
 const after = await frames();
 log.push(`[test] after disconnect: A ${before[0]}→${after[0]}, B ${before[1]}→${after[1]}, B notice: ${await b.textContent('#toast')}`);
 log.push(`[test] ${after[0] > before[0] && after[1] > before[1] && (await b.isVisible('#toast')) ? 'disconnect OK' : 'disconnect FAILED'}`);
 await b.screenshot({ path: `${out}/net-b-disconnected.png` });
+// A quits from the menu (down, then accelerate = ✕): back to the home screen
+await a.keyboard.up('c');
+await tap(a, 'Enter');
+await tap(a, 'ArrowDown');
+await tap(a, 'c');
+const quit = await a.waitForSelector('#home:not([hidden])', { timeout: 30000 }).then(() => true, () => false);
+log.push(`[test] ${quit && (await a.isVisible('#lobby')) ? 'quit OK' : 'quit FAILED'}`);
+await a.screenshot({ path: `${out}/net-a-quit.png` });
 fs.writeFileSync(`${out}/net.log`, log.join('\n'));
 await browser.close();
 console.log(`net.log: ${log.filter((l) => l.includes('in sync')).length} in-sync checks, ${log.filter((l) => l.includes('DESYNC')).length} desyncs`);
