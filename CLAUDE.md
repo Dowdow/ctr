@@ -145,7 +145,8 @@ Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflo
 Releases (user's plan):
 - `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
 - `0.2.0` tagged on 2026-12-12: end of race online, patches 010/011, desync fixes.
-- Next: online menu done (replaces the pause); item 4 (audit leftovers) is the next candidate; tag only when the user says so.
+- `0.3.0` tagged on 2026-12-15: online race menu instead of the pause, disc drag and drop + remembered in the browser (OPFS), online audit doc.
+- Next: item 4 (audit leftovers) is the next candidate; tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
 
