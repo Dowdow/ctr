@@ -58,7 +58,11 @@ const pads = (() => {
     const ids = list.map((p) => p.id).join('|');
     if (ids !== lastIds) { lastIds = ids; api.onChange?.(); }
     if (remapping) return out;
+    // Chromium gives gamepads to every visible window, not just the focused one: only the focused page drives
+    // (the others see the pad connected but at rest, so the engine does not take it as unplugged)
+    const focused = document.hasFocus();
     list.slice(0, count).forEach((pad, slot) => {
+      if (!focused) { out[slot * 2] = CONNECTED; out[slot * 2 + 1] = 0x80808080; return; }
       const map = layout(pad);
       let held = CONNECTED;
       for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[action], action)) held |= bit;
