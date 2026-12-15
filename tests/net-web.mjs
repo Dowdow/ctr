@@ -34,6 +34,12 @@ async function player(name, code) {
 }
 const humans = Number(process.env.HUMANS) || 2;
 const B = humans - 1; // the guest page's driver ID
+// CHARS: character of each human in driver order (A, ghosts, B); by default outside driver 0's pack (12 + base 0-6)
+const chars = (process.env.CHARS || '12,8,9,10,11,14,7,13').split(',').map(Number);
+async function pick(page, c) {
+  await page.click(`#characters button:nth-child(${c + 1})`);
+  await page.waitForSelector(`#characters button:nth-child(${c + 1}).mine`, { timeout: 10000 });
+}
 // A ghost answers every relayed input frame with a neutral one and goes back to the room when the others do.
 function ghost(code, i) {
   return new Promise((resolve, reject) => {
@@ -51,7 +57,7 @@ function ghost(code, i) {
         return;
       }
       const m = JSON.parse(e.data);
-      if (m.t === 'welcome') { slot = m.slot; resolve(ws); }
+      if (m.t === 'welcome') { slot = m.slot; ws.send(JSON.stringify({ t: 'pick', character: chars[i] })); resolve(ws); }
       else if (m.t === 'start') lastSent = (m.delay ?? 3) - 1;
       else if (m.t === 'room' && m.players.some((p) => p.inLobby && p.slot !== slot) && m.players.some((p) => !p.inLobby && p.slot === slot)) ws.send(JSON.stringify({ t: 'lobby' }));
       else if (m.t === 'error') reject(new Error(m.message));
@@ -60,12 +66,14 @@ function ghost(code, i) {
   });
 }
 const a = await player('Ann');
+await pick(a, chars[0]);
 const code = await a.textContent('#room-code');
 log.push(`[test] room ${code}, typed name: ${await a.inputValue('#name')}`);
 const ghostBuild = await a.evaluate(() => BUILD);
 const ghosts = [];
 for (let i = 1; i < B; i++) ghosts.push(await ghost(code, i));
 const b = await player('Bob', code);
+await pick(b, chars[B]);
 // the name is remembered (localStorage): a new tab of the same browser has it prefilled
 const again = await a.context().newPage();
 await again.goto(url);
@@ -142,6 +150,12 @@ if (finish) {
   await a.waitForTimeout(12000);
   await a.screenshot({ path: `${out}/net-a-race2.png` });
   await b.screenshot({ path: `${out}/net-b-race2.png` });
+  // ?testfinish applies to every race of the page: this one ends by itself too (the humans start on their last lap),
+  // so the checks below (they need a running race) are left to the default run
+  await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
+  log.push('[test] second race over, both back in the room');
+  await browser.close();
+  process.exit(0); // the log is written on exit (also closes the ghosts' sockets)
 }
 // a key held across an engine frame (32 ms): a plain press can fall between two frames
 const tap = async (p, key) => { await p.keyboard.down(key); await p.waitForTimeout(100); await p.keyboard.up(key); await p.waitForTimeout(100); };

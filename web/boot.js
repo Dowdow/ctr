@@ -80,11 +80,6 @@ const TRACKS = ['Dingo Canyon', 'Dragon Mines', 'Blizzard Bluff', 'Crash Cove', 
   'Polar Pass', 'Oxide Station', 'Coco Park', 'Tiny Arena', 'Slide Coliseum', 'Turbo Track'];
 const CHARACTERS = ['Crash', 'Cortex', 'Tiny', 'Coco', 'N. Gin', 'Dingodile', 'Polar', 'Pura', 'Pinstripe',
   'Papu Papu', 'Ripper Roo', 'Komodo Joe', 'N. Tropy', 'Penta Penguin', 'Fake Crash', 'Nitros Oxide'];
-// Online races use the arcade model pack of driver 0, which only holds the 8 base characters (IDs 0-7).
-const BASE_CHARACTERS = 8;
-// Nitros Oxide was not playable in the original game: the memory budget does not fit him on every track
-// (out of memory in MainInit_JitPoolsNew on Polar Pass, for example).
-const OXIDE = 15;
 // listed alphabetically, each option keeps the engine ID as value
 TRACKS.map((n, i) => [n, i]).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => $('track').add(new Option(n, i)));
 $('track').value = 3; // Crash Cove
@@ -115,16 +110,16 @@ function startRace(track, character, laps) {
   engineWaiting = null;
 }
 
-// characters: 4×4 buttons; Oxide is always locked; online, characters outside the pack or taken by someone else too
+// characters: 4×4 buttons; online, characters taken by someone else are locked
 function renderCharacters(mine, takenBy = new Map()) {
   $('characters').replaceChildren(...CHARACTERS.map((name, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = name;
-    const locked = i === OXIDE || (online && (i >= BASE_CHARACTERS || takenBy.has(i)));
+    const locked = online && takenBy.has(i);
     b.className = i === mine ? 'mine' : locked ? 'taken' : '';
     b.disabled = locked;
-    b.title = !locked ? '' : i === OXIDE ? 'Not playable (not enough memory on some tracks)' : takenBy.has(i) ? `Taken by ${takenBy.get(i)}` : 'Not available online';
+    b.title = locked ? `Taken by ${takenBy.get(i)}` : '';
     b.onclick = () => {
       if (online) net.send({ t: 'pick', character: i });
       else { soloCharacter = i; renderCharacters(i); }

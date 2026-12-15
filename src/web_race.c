@@ -250,21 +250,52 @@ static int WebHumans_OtherKarts(struct GameTracker *gt)
 	return gt->numBotsNextGame + (g_netHumans > 1 ? g_netHumans - 1 : 0);
 }
 
+// 1P arcade model load (patch 013): the pack of driver 0's character holds it plus 7 others (LOAD_Robots1P). Online,
+// queue the model of each human's character the pack lacks into the extra model slots (found by name at birth,
+// VehBirth_GetModelByName), before the pack whose callback ends the stage; then humans get their characters and
+// the bots the pack's characters nobody took (8 in the pack, at most one per human taken: enough for every bot).
+internal void WebNet_LoadCharacterModels(struct BigHeader *bigfile)
+{
+	if (g_netHumans <= 1 || GAME_TRACKER->levelID > TURBO_TRACK)
+		return;
+	s16 pack[8];
+	memcpy(pack, g_characterIDs, sizeof(pack));
+	int extra = 0;
+	for (int i = 1; i < g_netHumans; i++)
+	{
+		int inPack = 0;
+		for (int j = 0; j < 8; j++)
+			inPack |= pack[j] == g_netChars[i];
+		if (inPack)
+			continue;
+		if (extra >= LOAD_DRIVER_MODEL_EXTRA_COUNT || g_loadQueueLength + 1 >= LOAD_QUEUE_SLOT_COUNT) // keep a slot for the pack
+		{
+			printf("[net] no room to load character %d\n", g_netChars[i]);
+			break;
+		}
+		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_RACERMODELHI + g_netChars[i], &driverModelExtras[extra++].fileBase,
+		                 LOAD_QUEUE_CALLBACK_SET_POINTER);
+	}
+	int d = 0;
+	for (; d < g_netHumans; d++)
+		g_characterIDs[d] = g_netChars[d];
+	for (int j = 0; j < 8 && d < 8; j++)
+	{
+		int taken = 0;
+		for (int i = 0; i < g_netHumans; i++)
+			taken |= pack[j] == g_netChars[i];
+		if (!taken)
+			g_characterIDs[d++] = pack[j];
+	}
+	printf("[net] %d character models beside the pack\n", extra);
+}
+
 // Start of MainInit_Drivers (patch 008): models are loaded, drivers not born yet.
 internal void WebNet_BeforeDriverBirth(void)
 {
 	if (g_netHumans <= 1 || GAME_TRACKER->levelID > TURBO_TRACK)
 		return;
-	// The arcade pack holds driver 0's character plus the 7 others in slots 1..7 (LOAD_Robots1P):
-	// move each human's character to its driver slot (the lobby only offers characters in the pack).
-	for (int i = 1; i < g_netHumans; i++)
-		for (int j = 1; j < 8; j++)
-			if (g_characterIDs[j] == g_netChars[i])
-			{
-				g_characterIDs[j] = g_characterIDs[i];
-				g_characterIDs[i] = g_netChars[i];
-				break;
-			}
+	printf("[net] free memory before driver birth: %d bytes\n", MEMPACK_GetFreeBytes());
 	// views of the other humans: set up before their birth, which starts their (scratch) camera
 	memset(g_cameraScratch, 0, sizeof(g_cameraScratch));
 	WebView_RefreshScratch();

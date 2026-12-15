@@ -33,8 +33,8 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 /// Every kart can be human (drivers 0..7); bots fill the others.
 const MAX_PLAYERS: u8 = 8;
 const INPUT_LEN: usize = 12;
-/// Online races use driver 0's arcade model pack, which only holds the 8 base characters.
-const BASE_CHARACTERS: u8 = 8;
+/// Characters 0..15, any of them online (the web engine loads each human's model).
+const CHARACTERS: u8 = 16;
 /// Limits for a public server: rooms (env MAX_ROOMS), message size, messages queued for a slow client (~10 s of race inputs).
 static MAX_ROOMS: LazyLock<usize> = LazyLock::new(|| env_number("MAX_ROOMS", 64, 1, 10_000));
 /// Lockstep input delay in frames (env INPUT_DELAY): more hides more latency but makes steering feel later (1 frame ≈ 33 ms).
@@ -94,7 +94,7 @@ impl Room {
     }
 
     fn character_free(&self, c: u8, except: u8) -> bool {
-        c < BASE_CHARACTERS && self.players.iter().all(|(slot, p)| *slot == except || p.character != c)
+        c < CHARACTERS && self.players.iter().all(|(slot, p)| *slot == except || p.character != c)
     }
 
     fn broadcast_state(&self) {
@@ -242,7 +242,7 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         let Some(slot) = (0..MAX_PLAYERS).find(|s| !room.players.contains_key(s)) else {
             return refuse("This room is full.");
         };
-        let Some(character) = (0..BASE_CHARACTERS).find(|c| room.character_free(*c, slot)) else { return refuse("This room is full.") };
+        let Some(character) = (0..CHARACTERS).find(|c| room.character_free(*c, slot)) else { return refuse("This room is full.") };
         room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, tx: tx.clone(), kick: kick.clone() });
         let _ = tx.try_send(text(json!({"t": "welcome", "slot": slot})));
         room.broadcast_state();

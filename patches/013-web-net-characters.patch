@@ -1,0 +1,106 @@
+diff --git a/game/226/226_00_DrawLevelOvr1P.c b/game/226/226_00_DrawLevelOvr1P.c
+index c4bfea1..6a57970 100644
+--- a/game/226/226_00_DrawLevelOvr1P.c
++++ b/game/226/226_00_DrawLevelOvr1P.c
+@@ -509,7 +509,11 @@ static u32 DrawLevelOvr1P_GetProjectedOtSlotWord(const struct DrawLevelOvr1PScra
+ static int DrawLevelOvr1P_TryConvertNativeMempackPointerToPsxWord(u32 hostWord, u32 *psxWord)
+ {
+ 	const u32 psxRamBase = 0x80000000u;
++#ifdef CTR_WEB
++	const u32 psxRamSize = 0x400000u; // web: the arena is 2 MiB bigger (patch 013, platform/native_memory.c)
++#else
+ 	const u32 psxRamSize = 0x200000u;
++#endif
+ 	u32 hostPtr = (u32)hostWord;
+ 	const struct Mempack *pack = DrawLevelOvr1P_FindMempackContaining(hostPtr);
+ 	if (pack == NULL || pack->endOfMemory == NULL)
+diff --git a/game/LOAD/LOAD_Assets.c b/game/LOAD/LOAD_Assets.c
+index 4f30888..b477e87 100644
+--- a/game/LOAD/LOAD_Assets.c
++++ b/game/LOAD/LOAD_Assets.c
+@@ -1,4 +1,7 @@
+ #include <common.h>
++#ifdef CTR_WEB
++#include "web_race.c"
++#endif
+ 
+ #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
+ #include <platform/native_checkpoint.h>
+@@ -163,6 +166,10 @@ int LOAD_DriverMPK(struct BigHeader *bigfile, int levelLOD, void (*callback)(str
+ 		{
+ 			LOAD_Robots1P(g_characterIDs[0]);
+ 		}
++#ifdef CTR_WEB
++		// web: online humans whose character is not in the pack get their own model
++		WebNet_LoadCharacterModels(bigfile);
++#endif
+ 
+ 		// arcade mpk
+ 		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_1PARCADEPACK + g_characterIDs[0], NULL, callback);
+diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
+index ba5edc4..e120034 100644
+--- a/game/LOAD/LOAD_TenStages.c
++++ b/game/LOAD/LOAD_TenStages.c
+@@ -430,6 +430,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
+ 		driverModelExtras[0].fileBase = NULL;
+ 		driverModelExtras[1].fileBase = NULL;
+ 		driverModelExtras[2].fileBase = NULL;
++#ifdef CTR_WEB
++		// web: the extra slots online (patch 013), or a stale model of the last race would be found by name
++		memset(driverModelExtras, 0, sizeof(driverModelExtras));
++#endif
+ 
+ 		// Needed, or else Post-Boss Outro will break character animations.
+ 		ptrMPK = 0;
+diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
+index c9177ae..5a712a8 100644
+--- a/game/Vehicle/VehBirth.c
++++ b/game/Vehicle/VehBirth.c
+@@ -793,7 +793,7 @@ void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
+ 
+ enum
+ {
+-	VEH_EXTRA_DRIVER_MODEL_COUNT = 3,
++	VEH_EXTRA_DRIVER_MODEL_COUNT = LOAD_DRIVER_MODEL_EXTRA_COUNT, // web: 8 (patch 013), 3 offline
+ };
+ 
+ typedef u32 VehBirthModelNameWord CTR_MAY_ALIAS;
+diff --git a/include/namespace_Load.h b/include/namespace_Load.h
+index 1d99861..3c965b1 100644
+--- a/include/namespace_Load.h
++++ b/include/namespace_Load.h
+@@ -112,7 +112,12 @@ CTR_STATIC_ASSERT((u32)LOAD_CD_DATA_SECTOR_ALIGN_MASK == 0xfffff800u);
+ enum LoadCharacterConstants
+ {
+ 	LOAD_CHARACTER_ID_COUNT = 8,
++#ifdef CTR_WEB
++	// web: online, every human whose character is not in the arcade pack gets its own model (patch 013)
++	LOAD_DRIVER_MODEL_EXTRA_COUNT = 8,
++#else
+ 	LOAD_DRIVER_MODEL_EXTRA_COUNT = 3,
++#endif
+ 	LOAD_MED_LOD_DRIVER_MODEL_EXTRA_COUNT = 2,
+ 	LOAD_2P_AI_SET_RACER_COUNT = 4,
+ 	LOAD_2P_AI_SET_COUNT = 7,
+diff --git a/platform/native_memory.c b/platform/native_memory.c
+index 8d2e667..a89128c 100644
+--- a/platform/native_memory.c
++++ b/platform/native_memory.c
+@@ -14,9 +14,15 @@
+ 
+ // Native uses the NTSC-U 926 mempack window inside the retail 2 MiB address
+ // space so memory regressions fail here as they would on PSX.
+-#define CTR_NATIVE_MEMPACK_BUFFER_SIZE  0x200000u
++#ifdef CTR_WEB
++// web: 2 MiB more than the PSX for the race arena: online races load up to 7 more character models (patch 013)
++#define CTR_NATIVE_MEMPACK_EXTRA_SIZE 0x200000u
++#else
++#define CTR_NATIVE_MEMPACK_EXTRA_SIZE 0u
++#endif
++#define CTR_NATIVE_MEMPACK_BUFFER_SIZE  (0x200000u + CTR_NATIVE_MEMPACK_EXTRA_SIZE)
+ #define CTR_NATIVE_MEMPACK_START_OFFSET 0xba9f0u
+-#define CTR_NATIVE_MEMPACK_SIZE         0x144e10u
++#define CTR_NATIVE_MEMPACK_SIZE         (0x144e10u + CTR_NATIVE_MEMPACK_EXTRA_SIZE)
+ 
+ CTR_STATIC_ASSERT(CTR_NATIVE_MEMPACK_START_OFFSET + CTR_NATIVE_MEMPACK_SIZE + MEMPACK_PS1_END_GUARD_SIZE == CTR_NATIVE_MEMPACK_BUFFER_SIZE);
+ 
