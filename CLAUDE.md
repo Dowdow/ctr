@@ -18,6 +18,7 @@ upstream/   ctr-native submodule, pinned to a commit. NEVER EDIT.
 patches/    changes to upstream as .patch files, applied in alphabetical order at build time
 src/        our C code (web platform, race-only mode, later networking) + web CMakeLists
 web/        HTML/JS page
+docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver 0 = me", with status
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
 scripts/    apply-patches.sh, edit-patches.sh, smoke-native.sh, smoke-web.sh
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs (Node, no browser/disc)
@@ -102,7 +103,10 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Views: see patch 010 (driver → view mapping); the HUD loop starts at the local driver's thread (`WebNet_HudThread`).
 - Characters online: the 1P arcade model pack of driver 0 only holds the 8 base characters → lobby restricts to IDs 0–7, distinct; `WebNet_BeforeDriverBirth` swaps them into the right slots.
 - Desync check: every 30 frames each client hashes kart positions + RNG; mismatches log `[net] DESYNC` in the console.
-- Lockstep rule: nothing that differs per client (`g_netMe`, view 0 / `pushBuffer[0]`, camera, HUD) may change the simulation. Found and fixed so far: pad "previous frame" buttons came from the local pad (taps differed → items fired on one client only), missile targeting used the human's camera (patch 010), the HUD loop runs the landing boost and Wumpa pickup for the kart it shows (`WebNet_HudSimulationForOthers` does it for the other humans), the HUD item roulette uses `rand()` (own seed online), Triangle skipping the start fly-in only on the local camera (`CTR_FLYIN_SKIP`: no skip online), mine followers reading the local reverse camera, menus advancing `advRng`, pad auto-pause.
+- Lockstep rule: nothing that differs per client (`g_netMe`, view 0 / `pushBuffer[0]`, camera, HUD, menus, local pad hardware) may change the simulation. Every engine site that assumed "1 player = humans" or "driver 0 = me", how it was fixed and what is left: `docs/online-audit.md` (keep it up to date, rerun it after upstream updates). Part of the simulation runs in the render path: every client must render once per simulation frame online.
+- End of race: the race ends when every human still connected has finished (`CTR_HUMANS_TO_FINISH`, patch 011), or 60 s after the first one (`WEBNET_FINISH_TIMEOUT`; the others are blasted, like the original). Finished humans become bots and keep driving. Each client shows its own results; the solo end menu stays closed online (it reads driver 0's pad); 8 s after the end (`WEBNET_END_FRAMES`) every client loads the main menu level on the same frame → all pages back to the room.
+- Disconnections: a human who left gets neutral inputs flagged `WEBNET_GONE` (`web/net.js`) from the frame after its last one, same on every client, and no longer counts for the end of race; losing our own connection → the race goes on alone + notice; desyncs are shown in the page (`#toast`).
+- Bots online: every client simulates all 8 drivers in lockstep; bot AI only reads the shared state + RNG (covered by the 30-frame hash). No host-side bot authority needed.
 - Desync diagnosis: open pages with `?trace` (snapshot of RNGs, pools and per-driver fields every frame, `WebNet_Trace` / `TRACE_FIELDS` in `web/net.js`); `tests/net-web.mjs` compares both players and logs the first differing frame per field (`[test] TRACE DIFF` or `[test] traces identical`). `?testitems` gives humans an item every 150 frames (the test's guest fires them).
 - Solo test with a given character / track: `CHARACTER=13 TRACK=12 scripts/smoke-web.sh 30`.
 - Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room, then B drops its connection mid-race) → `out/net.log` (`[test] disconnect OK`), `out/net-{a,b}-NN.png`. Test switches (`?testitems`, `?testfinish=N`) change the simulation, so they only work when the server runs with `CTR_TEST_MODE=1` (sent in `start`; `scripts/smoke-web.sh` sets it). End of race tests (`?testfinish=N`: the last N humans start on their last lap past the start line, end timeout 10 s): `FINISH=1` guest finishes ~frame 300, host ~1 s later, the race waits for it, both back in the room, second race; `FINISH=gone` the idle host leaves after the guest finished, the guest's race ends and it goes back to the room; `FINISH=timeout` the idle host never finishes, the race ends 10 s after the guest. `TRACK=n` picks the track. The log is written even if a page crashes (`[crash]`).
@@ -120,7 +124,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Native build is 32-bit (`-m32`, `:i386` deps), single-threaded, SDL3 vendored (`externals/SDL`). Unity build: `main.c` includes `platform/*.c`, `game/game_unity.h` includes all of `game/`.
 - Disc: `platform/native_disc_image.c`; file overrides in `platform/native_cd.c`. Assets dir: `platform/native_assets.c`.
 - Renderer: `platform/native_renderer.c`, GL 3.x core via glad.
-- Input: `platform/native_input.c`. Engine: `drivers[8]`, `numPlyrCurrGame` / `numPlyrNextGame` / `numBotsNextGame` (`include/namespace_Main.h`). Number of humans = number of split-screen views (max 4) → **must be decoupled** for multiplayer.
+- Input: `platform/native_input.c`. Engine: `drivers[8]`, `numPlyrCurrGame` / `numPlyrNextGame` / `numBotsNextGame` (`include/namespace_Main.h`). Number of humans = number of split-screen views (max 4) in the original; decoupled online by patches 010/011.
 - RNG: `game/MixRNG` (same seed everywhere). Determinism already used by `--record` / `--replay` (`upstream/docs/REPLAYS.md`).
 
 ## To do (agreed with the user, in order)
@@ -128,20 +132,19 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 Phase 3 — multiplayer:
 1. Up to 8 humans: `pushBuffer` / `cameraDC` are mapped (patch 010, drivers without a view get scratch views); check the other per-driver arrays sized 4 (HUD tracker timers…), then raise `MAX_PLAYERS`.
 2. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
-3. ✅ (0.2) End of race online: the race ends when every human still connected has finished (arcade rule via `CTR_HUMANS_TO_FINISH`, patch 011), or 60 s after the first one (`WEBNET_FINISH_TIMEOUT`; the others are blasted, like the original). A human who left (web/net.js flags its neutral inputs with `WEBNET_GONE` from the frame after its last one, same on every client) no longer counts. Finished humans become bots and keep driving. Each client shows its own results (patch 011); the solo end menu stays closed online (it read driver 0's pad); 8 s after the end (`WEBNET_END_FRAMES`) every client loads the main menu level on the same frame → all pages back to the room.
-4. Pause/menus online: pause currently pauses everyone; replace (e.g. quit without pause).
-5. Robustness: background tab slows everyone. Done: a peer leaving mid-race → its kart goes neutral; losing our own connection → the race goes on alone + notice; desyncs shown in the page (`#toast`).
-   - Bots online (analysed): every client simulates all 8 drivers in lockstep, bots included; their AI only reads the shared state + RNG, so they are identical everywhere (the 30-frame hash covers all drivers). No host-side bot authority needed.
-   - Disconnected player: today their kart gets neutral inputs from the frame after their last one (stands still). Idea: hand it to the AI with `BOTS_Driver_Convert` (already used when a human finishes, `MainGameEnd.c`) at that same frame on every client → deterministic. Same for the local player losing the connection: the other karts become bots.
-6. Guest visuals: fixed by patches 010/011 (rank suffix, cameras, HUD). Left from the audit: skid/wall/jump/crash sounds still treat every human as local (VehEmitter, VehPhysCrash, BOTS jump), terrain sounds on some tracks follow driver 0 (HOWL_LevelAudio), Roo's Tubes bubbles follow driver 0, VS cup points, invisibility cheat. Pause and the end menu read driver 0's pad (items 3 and 4).
-7. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
+3. Pause/menus online: pause currently pauses everyone and only driver 0's pad opens it; replace (e.g. quit without pause).
+4. Robustness: background tab slows everyone. Disconnected player: today their kart stands still (neutral inputs). Idea: hand it to the AI with `BOTS_Driver_Convert` (already used when a human finishes, `MainGameEnd.c`) at that same frame on every client → deterministic. Same for the local player losing the connection: the other karts become bots.
+5. Audit leftovers (⏳ in `docs/online-audit.md`): skid/wall/crash sounds and rumble still treat every human as local, other humans' voice banks, terrain sounds and Roo's Tubes bubbles follow driver 0, bot-attack voice line, VS cup points, invisibility cheat.
+6. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
+
+Last (after everything else, user's choice): write a precise procedure for updating upstream (pull in small steps, fix failing patches, rerun the `docs/online-audit.md` searches, tests to run).
 
 Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
 
 Releases (user's plan):
 - `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
-- `0.2.0` tagged on 2026-12-12: end of race online (item 3), engine driver/view and human/view mapping (patches 010/011), online desync fixes, lobby UI fixes.
-- Next: items 4 (online pause) and 6 (audit leftovers) are the first candidates; tag only when the user says so.
+- `0.2.0` tagged on 2026-12-12: end of race online, patches 010/011, desync fixes.
+- Next: items 3 (online pause) and 5 (audit leftovers) are the first candidates; tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
 
