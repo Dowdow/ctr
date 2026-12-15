@@ -65,6 +65,8 @@ EM_JS(void, WebNet_JsTrace, (int frame, const u32 *v, int n), { Module.ctrNet.tr
 internal void WebNet_ReadRace(int localCharacter)
 {
 	g_netHumans = WebNet_JsHumans();
+	if (g_netHumans > 8) // g_netPads / g_netChars hold 8 drivers
+		g_netHumans = 8;
 	g_netMe = WebNet_JsMe();
 	for (int i = 0; i < g_netHumans; i++)
 		g_netChars[i] = (s16)WebNet_JsCharacter(i);
@@ -105,6 +107,22 @@ static struct CameraDC *WebView_Camera(struct GameTracker *gt, int driverID)
 {
 	int view = WebView_Index(driverID);
 	return view >= 0 ? &gt->cameraDC[view] : &g_cameraScratch[driverID & 7];
+}
+
+// Missile target bounds come from the shooter's view (retail reads past pushBuffer[4] for drivers 4..7, and
+// skips driver 5). Online humans aim like bot driver 1: pushBuffer[1] is a full-screen 1P view nobody changes online.
+static int WebView_MissileView(struct Driver *d)
+{
+	return g_netHumans > 1 && d->instSelf->thread->modelIndex == DYNAMIC_PLAYER ? 1 : d->driverID;
+}
+
+// Clock item blur: retail walks the human threads and pushBuffer[] side by side (human i = view i).
+static void WebView_Blur(struct Driver *d, struct PushBuffer *pb, s32 strength)
+{
+	if (g_netHumans <= 1)
+		DISPLAY_Blur_Main(pb, strength);
+	else if (d->driverID == g_netMe)
+		DISPLAY_Blur_Main(&GAME_TRACKER->pushBuffer[0], strength);
 }
 
 // Scratch views copy view 0 (sane matrices and rectangles for whoever reads them) but draw nowhere.
@@ -217,6 +235,19 @@ static int WebHumans_FlyInSkip(int tapped)
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng)
 {
 	return g_netHumans > 1 ? &g_menuRng : rng;
+}
+
+// Engine sound channels are numbered engine class * 4 + player (4 players): online the local human plays as player 0.
+static int WebHumans_EngineSlot(int driverID)
+{
+	return g_netHumans > 1 && driverID == g_netMe ? 0 : driverID;
+}
+
+// Karts not driven by a human of this client: online the other humans count too (heard through the AI engine
+// channels, and once handed to the AI they need the bot item logic, even with 8 humans and no bot at the start).
+static int WebHumans_OtherKarts(struct GameTracker *gt)
+{
+	return gt->numBotsNextGame + (g_netHumans > 1 ? g_netHumans - 1 : 0);
 }
 
 // Start of MainInit_Drivers (patch 008): models are loaded, drivers not born yet.
@@ -449,6 +480,14 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 		gs->anyoneTapped |= pad->buttonsTapped;
 		gs->anyoneReleased |= pad->buttonsReleased;
 		gs->anyoneHeldPrev |= pad->buttonsHeldPrevFrame;
+	}
+	// bots read their driver's pad too (bomb/potion direction): the slots past the humans hold this machine's extra pads
+	for (int i = g_netHumans; i < 8; i++)
+	{
+		struct GamepadBuffer *pad = &gs->gamepad[i];
+		pad->buttonsHeldCurrFrame = pad->buttonsHeldPrevFrame = pad->buttonsTapped = pad->buttonsReleased = 0;
+		pad->stickLX = pad->stickLY = pad->stickRX = pad->stickRY = 0x80;
+		pad->rwd = NULL;
 	}
 	WebView_RefreshScratch();
 

@@ -1,4 +1,6 @@
-// Two-player online smoke test: two pages join the same room, the host starts, both hold accelerate.
+// Online smoke test: two pages join the same room, the host starts, both hold accelerate.
+// HUMANS=n (2-8): n-2 ghost players (WebSocket only, neutral inputs) join between the two pages, so the guest page
+// is driver n-1 (driver IDs 4..7 hit the engine's 4-player tables).
 // Checks lockstep through the console ("[net] in sync" / "[net] DESYNC") and captures both screens.
 // Usage: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
 import { chromium } from 'playwright';
@@ -30,22 +32,52 @@ async function player(name, code) {
   await page.waitForSelector('#room:not([hidden])', { timeout: 20000 });
   return page;
 }
+const humans = Number(process.env.HUMANS) || 2;
+const B = humans - 1; // the guest page's driver ID
+// A ghost answers every relayed input frame with a neutral one and goes back to the room when the others do.
+function ghost(code, i) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${url.replace(/^http/, 'ws').replace(/\/?$/, '')}/ws?room=${code}&name=Ghost${i}&v=${ghostBuild}`);
+    ws.binaryType = 'arraybuffer';
+    let lastSent = 0, slot;
+    ws.onmessage = (e) => {
+      if (typeof e.data !== 'string') {
+        const f = new DataView(e.data).getUint32(1, true);
+        for (; lastSent < f; ) {
+          const out = new DataView(new ArrayBuffer(12));
+          out.setUint32(0, ++lastSent, true); out.setUint32(4, 0, true); out.setUint32(8, 0x8080, true);
+          ws.send(out.buffer);
+        }
+        return;
+      }
+      const m = JSON.parse(e.data);
+      if (m.t === 'welcome') { slot = m.slot; resolve(ws); }
+      else if (m.t === 'start') lastSent = (m.delay ?? 3) - 1;
+      else if (m.t === 'room' && m.players.some((p) => p.inLobby && p.slot !== slot) && m.players.some((p) => !p.inLobby && p.slot === slot)) ws.send(JSON.stringify({ t: 'lobby' }));
+      else if (m.t === 'error') reject(new Error(m.message));
+    };
+    ws.onerror = reject;
+  });
+}
 const a = await player('Ann');
 const code = await a.textContent('#room-code');
 log.push(`[test] room ${code}, typed name: ${await a.inputValue('#name')}`);
+const ghostBuild = await a.evaluate(() => BUILD);
+const ghosts = [];
+for (let i = 1; i < B; i++) ghosts.push(await ghost(code, i));
 const b = await player('Bob', code);
 // the name is remembered (localStorage): a new tab of the same browser has it prefilled
 const again = await a.context().newPage();
 await again.goto(url);
 log.push(`[test] name remembered: ${(await again.inputValue('#name')) === 'Ann' ? 'yes' : 'NO'}`);
 await again.close();
-await a.waitForFunction(() => document.querySelectorAll('#players li').length === 2, null, { timeout: 20000 });
+await a.waitForFunction(() => (n) => document.querySelectorAll('#players li').length === n, humans, { timeout: 20000 });
 // host changes the track (TRACK=n, default Coco Park): guests must follow
 const track = process.env.TRACK || '14';
 await a.selectOption('#track', track);
 await b.waitForFunction((t) => document.getElementById('track').value === t, track, { timeout: 5000 });
 log.push('[test] guest sees the host track');
-log.push('[test] both players in the room');
+log.push(`[test] ${humans} players in the room, guest page is driver ${B}`);
 await a.screenshot({ path: `${out}/net-lobby.png` });
 await a.click('#go');
 await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
@@ -60,7 +92,7 @@ await b.keyboard.down('c');
 let hostLeftAt; // last frame the host sent before leaving: after it the host races alone, its traces diverge
 if (finish === 'gone') {
   // the host leaves 1 s after the guest finished (before the 10 s timeout)
-  b.waitForFunction(() => [...net.traces.values()].some((v) => v[TRACE_FIELDS.indexOf('driver1.actions')] & 0x2000000), null, { timeout: 60000, polling: 250 })
+  b.waitForFunction((B) => [...net.traces.values()].some((v) => v[TRACE_FIELDS.indexOf(`driver${B}.actions`)] & 0x2000000), B, { timeout: 60000, polling: 250 })
     .then(() => a.waitForTimeout(1000))
     .then(() => a.evaluate(() => { const f = net.lastSent; net.ws.close(); return f; }))
     .then((f) => { hostLeftAt = f; log.push(`[test] host left at frame ${f}`); }).catch(() => {});
@@ -84,10 +116,10 @@ const heldItems = await b.evaluate(() => [...net.traces.values()].filter((v) => 
 log.push(`[test] traces: ${bTraces.length} frames, guest held an item during ${heldItems} frames`);
 // frame at which each human finished (ACTION_RACE_FINISHED = 0x2000000) and the race ended (END_OF_RACE = 0x200000),
 // from the guest's traces
-log.push(`[test] finished: ${await b.evaluate(() => {
+log.push(`[test] finished: ${await b.evaluate((B) => {
   const first = (field, bit) => [...net.traces].find(([, v]) => v[TRACE_FIELDS.indexOf(field)] & bit)?.[0] ?? 'no';
-  return `driver0 ${first('driver0.actions', 0x2000000)}, driver1 ${first('driver1.actions', 0x2000000)}, race end ${first('gameMode1', 0x200000)}`;
-})}`);
+  return `driver0 ${first('driver0.actions', 0x2000000)}, driver${B} ${first(`driver${B}.actions`, 0x2000000)}, race end ${first('gameMode1', 0x200000)}`;
+}, B)}`);
 log.push(diff.length ? `[test] TRACE DIFF (first frame per field): ${diff.slice(0, 15).map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`).join(', ')}` : '[test] traces identical');
 if (finish === 'gone') {
   // the host left: the guest's race ends without it and the guest goes back to the room
@@ -95,7 +127,7 @@ if (finish === 'gone') {
   log.push('[test] guest back in the room alone');
   await b.screenshot({ path: `${out}/net-b-room.png` });
   await browser.close();
-  process.exit(0); // the log is written on exit
+  process.exit(0); // the log is written on exit (also closes the ghosts' sockets)
 }
 if (finish) {
   // end of race: both pages go back to the room together, then the host starts another race
@@ -155,12 +187,13 @@ log.push(`[test] after disconnect: A ${before[0]}→${after[0]}, B ${before[1]}�
 log.push(`[test] ${after[0] > before[0] && after[1] > before[1] && (await b.isVisible('#toast')) ? 'disconnect OK' : 'disconnect FAILED'}`);
 await b.screenshot({ path: `${out}/net-b-disconnected.png` });
 // on A, B's kart is now driven by the AI (ACTION_BOT = 0x100000) and keeps racing
-const botKart = await a.evaluate(() => {
+const botKart = await a.evaluate((B) => {
   const frames = [...net.traces.keys()].sort((p, q) => p - q), at = (f, k) => net.traces.get(f)[TRACE_FIELDS.indexOf(k)] | 0;
   const end = frames.at(-1), start = frames[frames.length - 61]; // the last 2 s
-  const moved = Math.hypot(at(end, 'driver1.x') - at(start, 'driver1.x'), at(end, 'driver1.z') - at(start, 'driver1.z')) >> 8;
-  return { bot: !!(at(end, 'driver1.actions') & 0x100000), speed: at(end, 'driver1.speed'), moved };
-});
+  const k = (f) => `driver${B}.${f}`;
+  const moved = Math.hypot(at(end, k('x')) - at(start, k('x')), at(end, k('z')) - at(start, k('z'))) >> 8;
+  return { bot: !!(at(end, k('actions')) & 0x100000), speed: at(end, k('speed')), moved };
+}, B);
 log.push(`[test] ${botKart.bot && botKart.moved > 100 ? 'bot took over OK' : 'bot took over FAILED'} (bot ${botKart.bot}, speed ${botKart.speed}, moved ${botKart.moved} in 2 s)`);
 await a.screenshot({ path: `${out}/net-a-bot.png` });
 // A quits from the menu (down, then accelerate = ✕): back to the home screen
@@ -173,4 +206,5 @@ log.push(`[test] ${quit && (await a.isVisible('#lobby')) ? 'quit OK' : 'quit FAI
 await a.screenshot({ path: `${out}/net-a-quit.png` });
 fs.writeFileSync(`${out}/net.log`, log.join('\n'));
 await browser.close();
+ghosts.forEach((g) => g.close()); // open sockets would keep node running
 console.log(`net.log: ${log.filter((l) => l.includes('in sync')).length} in-sync checks, ${log.filter((l) => l.includes('DESYNC')).length} desyncs`);

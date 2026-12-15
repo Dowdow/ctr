@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuild the web image, restart the server and run the browser test (headless Chromium).
-# Usage: [CHROME_GL=gl] [TEST=net-web] [CHARACTER=n] [TRACK=n] scripts/smoke-web.sh [seconds]  ->  screenshots and log in out/
+# Usage: [CHROME_GL=gl] [TEST=net-web] [HUMANS=n] [CHARACTER=n] [TRACK=n] scripts/smoke-web.sh [seconds]  ->  screenshots and log in out/
 # TEST=net-web: two players in one room (tests/net-web.mjs) instead of the solo test (tests/smoke-web.mjs)
 # CHARACTER=n, TRACK=n: solo test with this character (engine ID 0-14, Oxide is locked) / track (0-17)
 # CHROME_GL=gl: render through ANGLE/OpenGL (Mesa), closer to a real GPU than SwiftShader (default)
@@ -14,6 +14,6 @@ docker compose down >/dev/null 2>&1 || true  # frees port 8080
 docker rm -f ctr-web >/dev/null 2>&1 || true
 docker run -d --name ctr-web --network ctrnet -p 8080:8080 -e CTR_TEST_MODE=1 ctr:web >/dev/null  # test switches allowed
 # the browser shares the server container's network: http://localhost is a secure origin (OPFS, remembered disc)
-docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e FINISH="${FINISH:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
+docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e FINISH="${FINISH:-}" -e HUMANS="${HUMANS:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
   mcr.microsoft.com/playwright:v1.57.0-noble \
   sh -c "{ [ -z \"\$CHROME_GL\" ] || { apt-get update -qq && apt-get install -y -qq libgl1-mesa-dri libegl1 libgles2; } >/dev/null 2>&1; } && npm i -s playwright@1.57.0 >/dev/null 2>&1 && cp /t/$TEST.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"

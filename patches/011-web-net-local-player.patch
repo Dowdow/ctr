@@ -1,5 +1,5 @@
 diff --git a/game/222.c b/game/222.c
-index 0fe0c5b..ad0f465 100644
+index 0fe0c5b..8e4a14e 100644
 --- a/game/222.c
 +++ b/game/222.c
 @@ -94,7 +94,7 @@ void AA_EndEvent_DrawMenu(void)
@@ -11,6 +11,15 @@ index 0fe0c5b..ad0f465 100644
  	hudArray = gameHudStructs[GAME_TRACKER->numPlyrCurrGame - 1];
  	pushBuffer = &GAME_TRACKER->pushBuffer[0];
  	driverRankString = (char *)&s_driverRankString222;
+@@ -361,7 +361,7 @@ void AA_EndEvent_DrawMenu(void)
+ 		{
+ 			register s32 botRacers CTR_PSX_REGISTER("$3");
+ 
+-			totalRacers = iconGameTracker->numPlyrCurrGame;
++			totalRacers = CTR_NUM_HUMANS(iconGameTracker);
+ 			botRacers = iconGameTracker->numBotsNextGame;
+ 			totalRacers += botRacers;
+ 		}
 @@ -699,7 +699,7 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
  	}
  
@@ -61,7 +70,7 @@ index 89c6a18..6753518 100644
  		return;
  	}
 diff --git a/game/BOTS.c b/game/BOTS.c
-index 7e9dea6..25b4c54 100644
+index 7e9dea6..f7241fc 100644
 --- a/game/BOTS.c
 +++ b/game/BOTS.c
 @@ -1708,11 +1708,11 @@ void BOTS_Adv_AdjustDifficulty(void)
@@ -78,6 +87,15 @@ index 7e9dea6..25b4c54 100644
  		{
  			BOTS_Adv_CopySpawnOrder((const u8 *)&g_botsData.kartSpawnOrder + offsetof(struct KartSpawnOrderTable, VS_3P_4P_1));
  		}
+@@ -1948,7 +1948,7 @@ void BOTS_UpdateGlobals(void)
+ 	register struct GameTracker *gGT CTR_PSX_REGISTER("$6");
+ 	register u32 botFlag CTR_PSX_REGISTER("$7");
+ 
+-	if (GAME_TRACKER->numBotsNextGame != 0)
++	if (CTR_NUM_OTHER_KARTS(GAME_TRACKER) != 0)
+ 	{
+ 		EngineSound_NearestAIs();
+ 	}
 @@ -2888,6 +2888,7 @@ DriveActiveAfterStartGate:
  			{
  				driverRank--;
@@ -158,9 +176,27 @@ index c0b2040..a9b90ce 100644
  			isMaskUsed = 1;
  		}
 diff --git a/game/HOWL/HOWL_Engine.c b/game/HOWL/HOWL_Engine.c
-index 8c83e78..9cac6fd 100644
+index 8c83e78..3f4196b 100644
 --- a/game/HOWL/HOWL_Engine.c
 +++ b/game/HOWL/HOWL_Engine.c
+@@ -131,7 +131,7 @@ s16 EngineAudio_Recalculate(u32 soundID, u32 sfx)
+ 
+ void EngineSound_Player(struct Driver *driver)
+ {
+-	u32 soundID = (u32)MetaDataCharacters[g_characterIDs[driver->driverID]].engineID * 4u + driver->driverID;
++	u32 soundID = (u32)MetaDataCharacters[g_characterIDs[driver->driverID]].engineID * 4u + CTR_ENGINE_SOUND_SLOT(GAME_TRACKER, driver->driverID);
+ 	u32 volume;
+ 	// NOTE(aalhendi): Retail keeps mapped distortion in a1 while forming signed pan.
+ 	register u32 distortion CTR_PSX_REGISTER("$5");
+@@ -652,7 +652,7 @@ void EngineSound_NearestAIs(void)
+ 	s16 playerIndex;
+ 	s16 slotIndex;
+ 
+-	if (gGT->numBotsNextGame == 0)
++	if (CTR_NUM_OTHER_KARTS(gGT) == 0)
+ 	{
+ 		return;
+ 	}
 @@ -666,7 +666,7 @@ void EngineSound_NearestAIs(void)
  	closestDrivers[1] = NULL;
  	closestDistances[0] = 0x7fffffff;
@@ -206,7 +242,7 @@ index 576f8fb..0a4b77d 100644
  					if (CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 30) == 0)
  					{
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index 7823a84..851ad7a 100644
+index a3e5c55..1d1ab48 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
 @@ -467,7 +467,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
@@ -218,6 +254,19 @@ index 7823a84..851ad7a 100644
  
  											                                ((gGT->gameMode1 & PAUSE_ALL) == 0)))) ||
  											     ((pausePad->buttonsTapped & BTN_START) != 0)) &&
+diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
+index 8fdb1cc..79e4f9e 100644
+--- a/game/MAIN/MainInit_Drivers.c
++++ b/game/MAIN/MainInit_Drivers.c
+@@ -99,7 +99,7 @@ void MainInit_Drivers(struct GameTracker *gGT)
+ 		}
+ 	}
+ 
+-	if (GAME_TRACKER->numBotsNextGame != 0)
++	if (CTR_NUM_OTHER_KARTS(GAME_TRACKER) != 0)
+ 	{
+ 		EngineAudio_InitOnce(0x10, HOWL_SFX_CENTER_NO_DISTORTION);
+ 		EngineAudio_InitOnce(0x11, HOWL_SFX_CENTER_NO_DISTORTION);
 diff --git a/game/MAIN/MainVisibility.c b/game/MAIN/MainVisibility.c
 index d4540fc..2a81877 100644
 --- a/game/MAIN/MainVisibility.c
@@ -232,7 +281,7 @@ index d4540fc..2a81877 100644
  		void *faceSource;
  
 diff --git a/game/PickupBots.c b/game/PickupBots.c
-index 2709096..a253deb 100644
+index 2709096..7bffb02 100644
 --- a/game/PickupBots.c
 +++ b/game/PickupBots.c
 @@ -98,6 +98,10 @@ static inline void PickupBots_SetCooldown(struct Driver *bot)
@@ -255,13 +304,22 @@ index 2709096..a253deb 100644
  }
  
  static inline void PickupBots_SetBossCooldown(struct MetaDataBOSS *bossMeta)
+@@ -659,7 +663,7 @@ void PickupBots_Update(void)
+ 	register struct GameTracker *initialGT CTR_PSX_REGISTER("v1") = GAME_TRACKER;
+ 	struct GameTracker *gGT;
+ 
+-	if ((initialGT->numBotsNextGame == 0) || (initialGT->elapsedEventTime < PICKUPBOTS_UPDATE_START_DELAY))
++	if ((CTR_NUM_OTHER_KARTS(initialGT) == 0) || (initialGT->elapsedEventTime < PICKUPBOTS_UPDATE_START_DELAY))
+ 	{
+ 		if (initialGT->gameMode1 >= 0)
+ 		{
 diff --git a/game/PlayLevel.c b/game/PlayLevel.c
-index f271e13..fa0aa4b 100644
+index 0dc17cb..acf0a7d 100644
 --- a/game/PlayLevel.c
 +++ b/game/PlayLevel.c
-@@ -132,7 +132,8 @@ void PlayLevel_UpdateLapStats(void)
- 				{
- 					UI_SaveLapTime(currDriver->lapIndex, (s32)((u32)gGT->elapsedEventTime - (u32)currDriver->lapTime), currDriver->driverID);
+@@ -133,7 +133,8 @@ void PlayLevel_UpdateLapStats(void)
+ 					if (CTR_DRIVER_HAS_VIEW(gGT, currDriver->driverID)) // per-view tables (2 players x 7 laps)
+ 						UI_SaveLapTime(currDriver->lapIndex, (s32)((u32)gGT->elapsedEventTime - (u32)currDriver->lapTime), CTR_DRIVER_VIEW_INDEX(gGT, currDriver->driverID));
  
 -					gGT->lapTime[currDriver->lapIndex] = (s32)((u32)gGT->elapsedEventTime - (u32)currDriver->lapTime);
 +					if (CTR_DRIVER_HAS_VIEW(gGT, currDriver->driverID)) // results show this client's human
@@ -269,7 +327,7 @@ index f271e13..fa0aa4b 100644
  				}
  
  				// time on the clock
-@@ -376,7 +377,7 @@ void PlayLevel_UpdateLapStats(void)
+@@ -377,7 +378,7 @@ void PlayLevel_UpdateLapStats(void)
  	for (driverIndex = 0; driverIndex < GAME_TRACKER->numPlyrCurrGame; driverIndex++)
  	{
  		// pointer to each player structure
@@ -278,7 +336,7 @@ index f271e13..fa0aa4b 100644
  
  		if (currDriver == NULL)
  		{
-@@ -404,7 +405,7 @@ void PlayLevel_UpdateLapStats(void)
+@@ -405,7 +406,7 @@ void PlayLevel_UpdateLapStats(void)
  	// Check if race should end
  	if ((
  	        // 1P game, with 1 human finished
@@ -287,7 +345,7 @@ index f271e13..fa0aa4b 100644
  
  	            ) ||
  
-@@ -414,7 +415,7 @@ void PlayLevel_UpdateLapStats(void)
+@@ -415,7 +416,7 @@ void PlayLevel_UpdateLapStats(void)
  
  	    (
  	        // Arcade mode, all humans finished
@@ -407,10 +465,25 @@ index 03b713e..009be43 100644
  
  		if ((((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((GAME_TRACKER->gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index 7cfc0b2..1fc3d0d 100644
+index 7cfc0b2..c9177ae 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
-@@ -1046,7 +1046,7 @@ void VehBirth_NonGhost(struct Thread *t, int index)
+@@ -921,11 +921,13 @@ void VehBirth_EngineAudio_AllPlayers(void)
+ 
+ 	for (th = gGT->threadBuckets[PLAYER].thread; th != 0; th = th->siblingThread)
+ 	{
++		if (!CTR_IS_LOCAL_HUMAN(th)) // other humans are heard through the AI engine channels
++			continue;
+ 		d = th->object;
+ 		driverID = d->driverID;
+ 		engine = MetaDataCharacters[g_characterIDs[driverID]].engineID;
+ 		CTR_PSX_MEMORY_BARRIER();
+-		engine = (engine * 4) + driverID;
++		engine = (engine * 4) + CTR_ENGINE_SOUND_SLOT(gGT, driverID);
+ 
+ 		EngineAudio_InitOnce((u16)engine, HOWL_SFX_CENTER_NO_DISTORTION);
+ 	}
+@@ -1046,7 +1048,7 @@ void VehBirth_NonGhost(struct Thread *t, int index)
  	}
  
  	inst = t->inst;
@@ -526,6 +599,19 @@ index 60caa1d..de02395 100644
  }
  
  
+diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
+index 9c2c640..3469dd7 100644
+--- a/game/Vehicle/VehStuckProc.c
++++ b/game/Vehicle/VehStuckProc.c
+@@ -2267,7 +2267,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+ 
+ 	engine = MetaDataCharacters[g_characterIDs[d->driverID]].engineID;
+ 
+-	EngineAudio_Stop((u16)((engine * VEH_WARP_ENGINE_AUDIO_STRIDE) + d->driverID));
++	EngineAudio_Stop((u16)((engine * VEH_WARP_ENGINE_AUDIO_STRIDE) + CTR_ENGINE_SOUND_SLOT(GAME_TRACKER, d->driverID)));
+ 
+ 	// driver -> instSelf
+ 	inst = d->instSelf;
 diff --git a/game/Vehicle/VehTurbo.c b/game/Vehicle/VehTurbo.c
 index c37d4ff..86c9b4f 100644
 --- a/game/Vehicle/VehTurbo.c
@@ -549,11 +635,11 @@ index c37d4ff..86c9b4f 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index b50f1b8..566dd31 100644
+index 268184a..e2e4b4a 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -603,4 +603,23 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
- #define CTR_VIEW_DRIVER_ID(gt, viewID) (viewID)
+@@ -605,4 +605,25 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+ #define CTR_DRIVER_BLUR(gt, driver, pb, strength) DISPLAY_Blur_Main((pb), (strength))
  #endif
  
 +// Humans vs views: the engine uses numPlyrCurrGame as the number of humans and driver 0 as the player.
@@ -573,6 +659,8 @@ index b50f1b8..566dd31 100644
 +#define CTR_FLYIN_SKIP(gt, tapped) (tapped)
 +#define CTR_VIEWED_HUMAN_FIRST(gt) ((gt)->threadBuckets[PLAYER].thread)
 +#define CTR_VIEWED_HUMAN_NEXT(gt, thread) ((thread)->siblingThread)
++#define CTR_ENGINE_SOUND_SLOT(gt, driverID) (driverID)
++#define CTR_NUM_OTHER_KARTS(gt) ((gt)->numBotsNextGame)
 +#endif
 +
  #endif

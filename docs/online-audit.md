@@ -1,7 +1,7 @@
 # Online audit: "1 player = humans" and "driver 0 = me" in the engine
 
 Online, every client runs the engine in 1-player mode (`numPlyrCurrGame == 1`, one view) while
-2–4 humans race (drivers `0..n-1`, same IDs everywhere, the local one is any of them). The engine
+2–8 humans race (drivers `0..n-1`, same IDs everywhere, the local one is any of them). The engine
 assumes in 1P that (a) `numPlyrCurrGame` is the number of humans and (b) `drivers[0]` /
 `gamepad[0]` / the first `PLAYER` thread is "the" player. This file lists every place where that
 matters, what we did about it, and what is left.
@@ -46,7 +46,7 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 | 3 | `PickupBots.c:292` `PickupBots_UpdateArcade` | Bot ahead only shoots back at `drivers[0..numPlyrCurrGame-1]` = driver 0. | ✅ patch 011 `CTR_NUM_HUMANS`. (`PickupBots.c:108` only returns when there are no humans: fine.) |
 | 4 | `BOTS.c:2882-2887` rubber band | Bot difficulty rank discounts driver 0 (and 1 in 2P) only. | ✅ patch 011 `CTR_BOT_RANK` discounts the other humans. |
 | 5 | Pause and end menus: `MAIN/MainFrame.c:461-469` (START on `gamepad[0]`), `RECTMENU.c:586/619` (`numListen = numPlyrNextGame`), `222.c:479/540/643/712` (`AnyPlayerTap`, Retry/Quit) | Only driver 0's pad opens or drives them; pause stops everyone. | ✅ Pause: START is stripped from every lockstep pad online, the page shows its own menu instead (Resume / Quit race, the race goes on). End menu: kept closed online (`src/web_race.c`, `ptrActiveMenu = NULL`), automatic return to the room. |
-| 6 | `BOTS.c:1711-1718` starting grid | `numPlyrCurrGame == 1` keeps the 1P spawn order: humans 1..n-1 take bot slots. | ✅ patch 011 `CTR_NUM_HUMANS` (VS 2P / 3P-4P tables). |
+| 6 | `BOTS.c:1711-1718` starting grid | `numPlyrCurrGame == 1` keeps the 1P spawn order: humans 1..n-1 take bot slots. | ✅ patch 011 `CTR_NUM_HUMANS` (VS 2P / 3P-4P tables). In arcade `BOTS.c:1738` then copies `arcade_1` (identity order) over it anyway: humans take grid slots `0..n-1`, right up to 8. |
 | 7 | `Vehicle/VehBirth.c:749` invisibility cheat | Applies to `driverID < numPlyrCurrGame` = driver 0. | ⏳ Only if cheats are ever enabled online. |
 | 8 | `MAIN/MainGameEnd.c:316-332` VS cup points | `standingsPoints` counted for driver 0 only. | ⏳ Only matters for cups. |
 
@@ -60,7 +60,7 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 | 4 | `UI/UI_RenderFrame.c:689-699` wrong way | Voice/text state set if any human drives the wrong way. | ✅ via #1: the HUD loop only covers the local kart. |
 | 5 | `UI/UI_RenderFrame.c:918-982` item roulette sound stop | Checks `drivers[0..numPlyr-1]`. | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
 | 6 | `UI/UI_Instance.c:77/88` HUD 3D instances (big rank number, fruit) | Created for every PLAYER thread. | ✅ patch 011 `CTR_VIEWED_HUMAN_FIRST/NEXT`. |
-| 7 | `222.c:97/338/721` arcade results | Time, big number, fruit from `drivers[0]`; `numIconsEOR = 1 + bots`. | ✅ patch 011 (`CTR_VIEW_DRIVER_ID`, `CTR_NUM_HUMANS`). |
+| 7 | `222.c:97/338/721` arcade results | Time, big number, fruit from `drivers[0]`; `numIconsEOR = 1 + bots`. | ✅ patch 011 (`CTR_VIEW_DRIVER_ID`, `CTR_NUM_HUMANS`; also the icon count at `222.c:364`). |
 | 8 | `UI/UI_Rank.c:266/361` track progress icons | Loop `< numPlyr + numBots`: last n-1 drivers missing. | ✅ patch 011 `CTR_NUM_HUMANS`. |
 | 9 | `PlayLevel.c:131-136` result lap times | `gGT->lapTime[]` overwritten by every human. | ✅ patch 011: only the local human's laps. |
 | 10 | `PlayLevel.c:376-388` "passed" voice line | `drivers[0]` only. (`PlayLevel.c:145` final-lap sound follows the leading human: acceptable.) | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
@@ -74,6 +74,30 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 
 Also found outside this audit: terrain sounds on some tracks followed driver 0
 (`HOWL/HOWL_LevelAudio.c:380/425`): ✅ patch 011 `CTR_VIEW_DRIVER_ID`.
+
+## Up to 8 humans: tables sized for 4 players (audit 2026-12-15)
+
+Second audit (3 agents, whole `game/` + `include/`), for humans with driver IDs 4..7 and 5..8 humans:
+arrays sized 4 (or 2×7 lap slots) indexed by a driverID, loops over the `PLAYER` bucket, and code that
+needs a bot. Retail never had a human above driver 3 (2 in arcade), so these were never reached.
+
+| # | Where | Problem | Status |
+|---|---|---|---|
+| 1 | `UI/UI_Reward.c:41` lap time digits (`s32[14]` = 2 players × 7 laps), written by `PlayLevel.c:133` (every human) and `UI/UI_Clock.c:387` (local human) | Indexed `driverID*7 + lap`: **out of bounds from driver 2** (already with 3–4 humans before 0.5); the HUD write differed per client (possible desync or crash). | ✅ patch 010: only views write, at their view index (`CTR_DRIVER_HAS_VIEW`, `CTR_DRIVER_VIEW_INDEX`). |
+| 2 | `PlayLevel.c:157` `finalLapTextTimer[4]` | Written for every human reaching its last lap: out of bounds for drivers 4..7; banner drawn in `pushBuffer[driverID]` (local human ≠ 0 never saw it). | ✅ patch 010: view index. |
+| 3 | `UI/UI_TrackerSelf.c` `trackerTimer/Dist/Type[4]` | Indexed by the local driverID: out of bounds for 4..7 on that client only. | ✅ patch 010: view index. |
+| 4 | `MAIN/MainFrame.c:59-100` clock item blur | `pushBuffer++` per `PLAYER` thread: reads past `pushBuffer[4]` from the 5th human (render only); blur of human k drawn on view k. | ✅ patch 010 `CTR_DRIVER_BLUR`: only the local human's blur, on view 0. Counters (simulation) untouched. |
+| 5 | `Vehicle/VehPickupItem.c:497-518` missile target on screen | Bounds read `pushBuffer[driverID].rect`: drivers 4..7 read `DecalMP` bytes, driver 5 skipped (retail quirk, bots too): humans 4..7 never locked a target. | ✅ patch 010 `CTR_MISSILE_VIEW`: online humans use view 1 (a 1P view nobody touches online). Bots keep retail behaviour. |
+| 6 | Bots read their driver's pad (`VehPickupItem.c:856/1403`, bomb backward / potion forward) | Slots `n..3` held this machine's extra pads (a second pad plugged in): **desync**. | ✅ `WebNet_InstallRemotePads` sets pads `n..7` neutral. |
+| 7 | `numBotsNextGame == 0` with 8 humans: `MainInit_Drivers.c:102`, `BOTS.c:1951`, `HOWL/HOWL_Engine.c:655`, `PickupBots.c:666` | No AI engine channels (other humans silent); a human handed to the AI would never use items. | ✅ patch 011 `CTR_NUM_OTHER_KARTS` (bots + other humans). |
+| 8 | Engine sound channel `engineID*4 + driverID`: `HOWL/HOWL_Engine.c:134`, `Vehicle/VehBirth.c:926`, `Vehicle/VehStuckProc.c:2265` | Assumes players 0..3: IDs 4..7 alias other classes or the AI channels `0x10/0x11`; one channel started per human, only the local one updated. | ✅ patch 011 `CTR_ENGINE_SOUND_SLOT` (local human = 0), init only for the local human. |
+| 9 | `Vehicle/VehBirth.c:1090` `battleSetup.teamOfEachPlayer[4]` | Read for humans 4..7: next field's bytes (0). `teamID` only matters in battle. | ⏳ harmless (battle is not offered online). |
+| 10 | Rumble `GAMEPAD.c:1174-1298` | `gamepad[driverID]`; `P1_VIBRATE << driverID` reads other `gameMode1` bits for 4..7. | ⏳ with UI-LOCAL 12 (rumble). |
+
+Checked OK: `GamepadSystem.gamepad[8]`, `g_characterIDs[8]`, `kartSpawnOrderArray[8]` and the other
+per-driver `[8]` arrays; JitPools do not depend on the number of humans (8 karts take the 8 large
+stacks, as in 1P); per-view arrays loop over `numPlyrCurrGame` (1); `standingsPoints[4*3]` is VS only
+(a cup fix must not index it with drivers 4..7); `src/` arrays hold 8 drivers (`g_netHumans` clamped).
 
 ## Checked OK (harmless, deterministic, or per-view rendering)
 

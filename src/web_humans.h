@@ -22,6 +22,8 @@ static int WebHumans_BotRank(struct GameTracker *gt, int rank);
 static int WebHumans_ToFinish(struct GameTracker *gt);
 static int WebHumans_FlyInSkip(int tapped);
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng);
+static int WebHumans_EngineSlot(int driverID);
+static int WebHumans_OtherKarts(struct GameTracker *gt);
 
 // number of human drivers (rules: item odds, bot targets, starting grid, results icons)
 #define CTR_NUM_HUMANS(gt) WebHumans_Count(gt)
@@ -45,3 +47,7 @@ static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng);
 // the human threads shown in this client's views, in view order (HUD instances: big rank number, fruit counter)
 #define CTR_VIEWED_HUMAN_FIRST(gt) WebHumans_ViewedFirst(gt)
 #define CTR_VIEWED_HUMAN_NEXT(gt, thread) WebHumans_ViewedNext(thread)
+// player number in the engine sound channel ID (engine class * 4 + player)
+#define CTR_ENGINE_SOUND_SLOT(gt, driverID) WebHumans_EngineSlot(driverID)
+// karts not driven by this client's humans: bots, plus the other humans online (AI engine channels, bot items)
+#define CTR_NUM_OTHER_KARTS(gt) WebHumans_OtherKarts(gt)

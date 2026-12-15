@@ -42,7 +42,7 @@ Environment variables:
 |----------|---------|---------|
 | `PORT` | `8080` | port the server listens on (inside the container) |
 | `ROOT` | `public` | folder of the static files (relative to `/app`), only useful to serve a modified page |
-| `MAX_ROOMS` | `64` | rooms open at the same time (4 players each), new rooms are refused beyond |
+| `MAX_ROOMS` | `64` | rooms open at the same time (8 players each), new rooms are refused beyond |
 | `INPUT_DELAY` | `3` | online input delay in frames (1–15, 1 frame ≈ 33 ms): raise it if races stutter over a slow connection |
 | `CTR_TEST_MODE` | unset | tests only: `1` lets pages use their simulation test switches; leave unset in production |
 

@@ -239,6 +239,28 @@ index b5a9432..27586af 100644
  		{
  			u16 uVar4 = (u16)(cDC->zoomToggleState + 1);
  
+diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
+index 7823a84..a3e5c55 100644
+--- a/game/MAIN/MainFrame.c
++++ b/game/MAIN/MainFrame.c
+@@ -66,7 +66,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+ 				{
+ 					blurValue = clockValue;
+ 					CTR_PSX_KEEP_VALUE_RELAXED(blurValue);
+-					DISPLAY_Blur_Main(pushBuffer, -blurValue);
++					CTR_DRIVER_BLUR(clockTracker, psVar9, pushBuffer, -blurValue);
+ 					psVar9->clockFlash--;
+ 					goto clockNext;
+ 				}
+@@ -95,7 +95,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+ 				}
+ 				goto drawClock;
+ 			drawClock:
+-				DISPLAY_Blur_Main(blurBuffer, blurValue);
++				CTR_DRIVER_BLUR(GAME_TRACKER, psVar9, blurBuffer, blurValue);
+ 			clockNext:
+ 				pushBuffer++;
+ 			}
 diff --git a/game/MAIN/MainFrame_RenderFrame.c b/game/MAIN/MainFrame_RenderFrame.c
 index d400453..60ee9fd 100644
 --- a/game/MAIN/MainFrame_RenderFrame.c
@@ -310,10 +332,33 @@ index e36566f..45df000 100644
  			}
  			if (inst != NULL)
 diff --git a/game/PlayLevel.c b/game/PlayLevel.c
-index 755a1b8..f271e13 100644
+index 755a1b8..0dc17cb 100644
 --- a/game/PlayLevel.c
 +++ b/game/PlayLevel.c
-@@ -200,9 +200,9 @@ void PlayLevel_UpdateLapStats(void)
+@@ -130,7 +130,8 @@ void PlayLevel_UpdateLapStats(void)
+ 				    // player of any kind
+ 				    (currDriver->instSelf->thread->modelIndex == DYNAMIC_PLAYER))
+ 				{
+-					UI_SaveLapTime(currDriver->lapIndex, (s32)((u32)gGT->elapsedEventTime - (u32)currDriver->lapTime), currDriver->driverID);
++					if (CTR_DRIVER_HAS_VIEW(gGT, currDriver->driverID)) // per-view tables (2 players x 7 laps)
++						UI_SaveLapTime(currDriver->lapIndex, (s32)((u32)gGT->elapsedEventTime - (u32)currDriver->lapTime), CTR_DRIVER_VIEW_INDEX(gGT, currDriver->driverID));
+ 
+ 					gGT->lapTime[currDriver->lapIndex] = (s32)((u32)gGT->elapsedEventTime - (u32)currDriver->lapTime);
+ 				}
+@@ -151,10 +152,10 @@ void PlayLevel_UpdateLapStats(void)
+ 				// If Final Lap
+ 				if (currDriver->lapIndex == (GAME_TRACKER->numLaps - 1))
+ 				{
+-					if ((currDriver->actionsFlagSet & ACTION_BOT) == 0)
++					if ((currDriver->actionsFlagSet & ACTION_BOT) == 0 && CTR_DRIVER_HAS_VIEW(gGT, driverIndex))
+ 					{
+ 						// frames, so the animation lasts 3 seconds
+-						finalLapTextTimer[driverIndex] = PLAYLEVEL_FINAL_LAP_TEXT_FRAMES;
++						finalLapTextTimer[CTR_DRIVER_VIEW_INDEX(gGT, driverIndex)] = PLAYLEVEL_FINAL_LAP_TEXT_FRAMES;
+ 					}
+ 				}
+ 			}
+@@ -200,9 +201,9 @@ void PlayLevel_UpdateLapStats(void)
  						gGT->numWinners = PLAYLEVEL_SINGLE_WINNER_COUNT;
  
  						// edit window variables for confetti
@@ -326,6 +371,39 @@ index 755a1b8..f271e13 100644
  					}
  					if (currDriver->noItemTimer != 0)
  					{
+diff --git a/game/UI/UI_Clock.c b/game/UI/UI_Clock.c
+index 4710576..58ba011 100644
+--- a/game/UI/UI_Clock.c
++++ b/game/UI/UI_Clock.c
+@@ -384,7 +384,7 @@ clockDigitsReady:
+ 				if (lapIndex < (u32)gGT->numLaps)
+ #endif
+ 				{
+-					UI_SaveLapTime(lapIndex, GAME_TRACKER->elapsedEventTime - driver->lapTime, (u32)driver->driverID);
++					UI_SaveLapTime(lapIndex, GAME_TRACKER->elapsedEventTime - driver->lapTime, (u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driver->driverID));
+ 				}
+ 
+ 				// set slot for the tens place of a minute to nothing
+@@ -395,14 +395,14 @@ clockDigitsReady:
+ 				// This is dynamically programmed to handle time for more than one player, see UI_SaveLapTime
+ 
+ 				// NOTE(aalhendi): Observe the live driver slot after each shared string store.
+-				lapTimeString[1] = (lapMinuteUnits + lapRow)[(u32)driver->driverID * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
+-				lapTimeString[3] = (lapSecondTens + lapRow)[(u32)driver->driverID * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
++				lapTimeString[1] = (lapMinuteUnits + lapRow)[(u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driver->driverID) * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
++				lapTimeString[3] = (lapSecondTens + lapRow)[(u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driver->driverID) * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
+ 				CTR_PSX_ADD_POINTER_OFFSET_OFFSET_FIRST(lapSecondDigit, lapSecondUnitsPtr,
+ 				                                        (u32)lapRow * sizeof(*lapSecondUnitsPtr) +
+-				                                            (u32)driver->driverID * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER * sizeof(*lapSecondUnitsPtr));
++				                                            (u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driver->driverID) * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER * sizeof(*lapSecondUnitsPtr));
+ 				lapTimeString[4] = *lapSecondDigit + '0';
+-				lapTimeString[6] = (lapCentisecondTens + lapRow)[(u32)driver->driverID * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
+-				lapTimeString[7] = (lapCentisecondUnits + lapRow)[(u32)driver->driverID * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
++				lapTimeString[6] = (lapCentisecondTens + lapRow)[(u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driver->driverID) * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
++				lapTimeString[7] = (lapCentisecondUnits + lapRow)[(u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driver->driverID) * UI_RACE_CLOCK_LAP_TIME_SLOTS_PER_PLAYER] + '0';
+ 
+ 				if (
+ 				    // if this is lap 1, and if lap 1 should flash
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
 index 87517da..03b713e 100644
 --- a/game/UI/UI_RenderFrame.c
@@ -349,10 +427,43 @@ index 87517da..03b713e 100644
  		if ((((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((GAME_TRACKER->gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
  		    ((
 diff --git a/game/UI/UI_TrackerSelf.c b/game/UI/UI_TrackerSelf.c
-index 4f66299..659b7c6 100644
+index 4f66299..34d3d21 100644
 --- a/game/UI/UI_TrackerSelf.c
 +++ b/game/UI/UI_TrackerSelf.c
-@@ -181,7 +181,7 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -137,20 +137,20 @@ void UI_TrackerSelf(struct Driver *driver)
+ 	driverID = d->driverID;
+ 	// NOTE(aalhendi): Retain this initialized ID copy across GCC's copy forwarding.
+ 	CTR_PSX_KEEP_VALUE(driverID);
+-	if ((trackerTh != 0) || (trackerTimer[driverID] != 0))
++	if ((trackerTh != 0) || (trackerTimer[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)] != 0))
+ 	{
+ 		warpballDist = 0;
+ 		if (trackerTh != 0)
+ 		{
+ 			s16 *trackerAnim = trackerAnim1;
+-			animationPair = UITracker_AnimationPair(trackerAnim, trackerTimer[driverID]);
++			animationPair = UITracker_AnimationPair(trackerAnim, trackerTimer[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)]);
+ 			x = (s16)CTR_ReadU16AlignedLE(animationPair);
+ 			y = (s16)CTR_ReadU16AlignedLE(animationPair + sizeof(s16));
+ 		}
+ 		else
+ 		{
+ 			s16 *trackerAnim = trackerAnim2;
+-			animationPair = UITracker_AnimationPair(trackerAnim, trackerTimer[driverID]);
++			animationPair = UITracker_AnimationPair(trackerAnim, trackerTimer[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)]);
+ 			x = (s16)CTR_ReadU16AlignedLE(animationPair);
+ 			y = (s16)CTR_ReadU16AlignedLE(animationPair + sizeof(s16));
+ 		}
+@@ -174,14 +174,14 @@ void UI_TrackerSelf(struct Driver *driver)
+ 		*timerSlot = resetTimer;
+ 	UpdateTrackerState:
+ 		d->thTrackingMe = trackerTh;
+-		if (trackerTimer[driverID] != 0)
+-			trackerTimer[driverID]--;
++		if (trackerTimer[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)] != 0)
++			trackerTimer[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)]--;
+ 		projection.position.x = (s16)d->instSelf->matrix.t[0];
+ 		projection.position.y = (s16)d->instSelf->matrix.t[1];
  		projection.position.z = (s16)d->instSelf->matrix.t[2];
  		// Publish the viewport snapshot separately from the persistent driver ID.
  		projectionID = driverID;
@@ -361,6 +472,32 @@ index 4f66299..659b7c6 100644
  		CTR_GteLoadRotMatrix(viewProj);
  		CTR_GteLoadTransMatrix(viewProj);
  		CTR_GteLoadPositionV0(&projection.position);
+@@ -193,7 +193,7 @@ void UI_TrackerSelf(struct Driver *driver)
+ 			trackerObject = d->thTrackingMe->object;
+ 			missileDist = VehCalc_FastSqrt(trackerObject->distanceToTarget, 0) / UI_TRACKER_DISTANCE_DISPLAY_DIVISOR;
+ 			trackerDistance = missileDist;
+-			trackerDist[driverID] = trackerDistance;
++			trackerDist[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)] = trackerDistance;
+ 			if (missileDist > UI_TRACKER_BEEP_DIST_MID_MAX)
+ 				beepRate = UI_TRACKER_BEEP_RATE_FAR;
+ 			else if (missileDist > UI_TRACKER_BEEP_DIST_NEAR_MAX)
+@@ -224,13 +224,13 @@ void UI_TrackerSelf(struct Driver *driver)
+ 				// Wrap a warpball behind the driver through the remaining lap distance.
+ 				if (warpballDist < 0)
+ 					warpballDist += lapLength;
+-				trackerType[driverID] = UI_TRACKER_TYPE_WARPBALL;
++				trackerType[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)] = UI_TRACKER_TYPE_WARPBALL;
+ 			}
+ 			else
+-				trackerType[driverID] = UI_TRACKER_TYPE_MISSILE;
++				trackerType[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)] = UI_TRACKER_TYPE_MISSILE;
+ 		}
+ 		else
+-			trackerDistance = trackerDist[driverID];
++			trackerDistance = trackerDist[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)];
+ 		if (warpballDist < UI_TRACKER_WARPBALL_DRAW_DIST_MAX)
+ 		{
+ 			s16 *typeBase = trackerType;
 @@ -280,7 +280,7 @@ void UI_TrackerSelf(struct Driver *driver)
  				poly->x0 = projection.screen[0] + orientedX;
  				poly->y0 = screen[1] - sideTopTip;
@@ -379,7 +516,7 @@ index 4f66299..659b7c6 100644
  				// NOTE(aalhendi): Separate mask preparation from publication so the side
  				// increment retains retail's position among the packet writes.
  				linkMask = 0xff0000;
-@@ -343,7 +343,7 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -343,9 +343,9 @@ void UI_TrackerSelf(struct Driver *driver)
  			CTR_PSX_SHIFT_RIGHT_ARITHMETIC(bgOffsetX, (s32)x, UI_TRACKER_BG_X_SHIFT);
  			UI_TrackerBG(GAME_TRACKER->ptrIcons[UI_TRACKER_LOCK_ICON], projection.screen[0] - bgOffsetX,
  			             projection.screen[1] - ((y * UI_TRACKER_BG_Y_SCALE) >> UI_TRACKER_BG_Y_SHIFT), &GAME_TRACKER->backBuffer->primMem,
@@ -388,6 +525,9 @@ index 4f66299..659b7c6 100644
  		}
  	}
  	else
+-		trackerType[driverID] = UI_TRACKER_TYPE_MISSILE;
++		trackerType[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID)] = UI_TRACKER_TYPE_MISSILE;
+ }
 diff --git a/game/UI/UI_Weapon_DrawBG.c b/game/UI/UI_Weapon_DrawBG.c
 index a1c22c6..9df0496 100644
 --- a/game/UI/UI_Weapon_DrawBG.c
@@ -456,7 +596,7 @@ index 62b06c8..ecd0d12 100644
  		battleResultPass = 0;
  		if ((GAME_TRACKER->gameMode1 & LIFE_LIMIT) != 0)
 diff --git a/game/Vehicle/VehPickupItem.c b/game/Vehicle/VehPickupItem.c
-index 15eeb58..3032bea 100644
+index 15eeb58..981ab5c 100644
 --- a/game/Vehicle/VehPickupItem.c
 +++ b/game/Vehicle/VehPickupItem.c
 @@ -386,7 +386,12 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
@@ -472,6 +612,33 @@ index 15eeb58..3032bea 100644
  	{
  		struct PushBuffer *pushBuffer = &GAME_TRACKER->pushBuffer[driver->driverID];
  
+@@ -494,7 +499,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+ 		// Driver 5's view height lands on the high half of DecalMP[1].inst
+ 		// (NULL or negative 0x80xxxxxx on PS1), so it never locks onto a target.
+ 		// Skip before reading either half of the host pointer on native.
+-		if (driver->driverID == 5)
++		if (CTR_MISSILE_VIEW(driver) == 5)
+ 		{
+ 			continue;
+ 		}
+@@ -505,7 +510,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+ 		{
+ 			continue;
+ 		}
+-		if (screenX >= VEH_MISSILE_VIEW_WIDTH(GAME_TRACKER, driver->driverID) - MISSILE_TARGET_SCREEN_RIGHT_MARGIN)
++		if (screenX >= VEH_MISSILE_VIEW_WIDTH(GAME_TRACKER, CTR_MISSILE_VIEW(driver)) - MISSILE_TARGET_SCREEN_RIGHT_MARGIN)
+ 		{
+ 			continue;
+ 		}
+@@ -515,7 +520,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+ 		{
+ 			continue;
+ 		}
+-		if (screenY >= VEH_MISSILE_VIEW_HEIGHT(GAME_TRACKER, driver->driverID) - MISSILE_TARGET_SCREEN_BOTTOM_MARGIN)
++		if (screenY >= VEH_MISSILE_VIEW_HEIGHT(GAME_TRACKER, CTR_MISSILE_VIEW(driver)) - MISSILE_TARGET_SCREEN_BOTTOM_MARGIN)
+ 		{
+ 			continue;
+ 		}
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
 index e8bf0b7..9c2c640 100644
 --- a/game/Vehicle/VehStuckProc.c
@@ -572,10 +739,10 @@ index e8bf0b7..9c2c640 100644
  	d->funcPtrs[DRIVER_FUNC_AUDIO] = VehPhysProc_Driving_Audio;
  	d->funcPtrs[DRIVER_FUNC_PHYS_ANGULAR] = VehStuckProc_Warp_PhysAngular;
 diff --git a/include/common.h b/include/common.h
-index fc630e8..b50f1b8 100644
+index fc630e8..268184a 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -591,4 +591,16 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+@@ -591,4 +591,18 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
  #define memmove(dest, src, count) CTR_PsyqMemmove((dest), (src), (s32)(count))
  #endif
  
@@ -589,6 +756,8 @@ index fc630e8..b50f1b8 100644
 +#define CTR_DRIVER_VIEW(gt, driverID) (&(gt)->pushBuffer[driverID])
 +#define CTR_DRIVER_CAMERA(gt, driverID) (&(gt)->cameraDC[driverID])
 +#define CTR_VIEW_DRIVER_ID(gt, viewID) (viewID)
++#define CTR_MISSILE_VIEW(driver) ((driver)->driverID)
++#define CTR_DRIVER_BLUR(gt, driver, pb, strength) DISPLAY_Blur_Main((pb), (strength))
 +#endif
 +
  #endif

@@ -69,7 +69,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
 - Adventure code is not deleted, only bypassed.
 - Original menus and pause will change or disappear with multiplayer; don't polish them.
-- Phases: 0 native baseline ✅ → 1 web port ✅ → 2 race-only ✅ → 3 multiplayer (2–4 players working, tested by the user in Firefox) → 4 home server hosting.
+- Phases: 0 native baseline ✅ → 1 web port ✅ → 2 race-only ✅ → 3 multiplayer (2–4 players tested by the user in Firefox, up to 8 in the automated tests) → 4 home server hosting.
 - Commits: only at working milestones, not for spikes or WIP (user's request).
 
 ## How the web build works
@@ -113,7 +113,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Desync diagnosis: open pages with `?trace` (snapshot of RNGs, pools and per-driver fields every frame, `WebNet_Trace` / `TRACE_FIELDS` in `web/net.js`); `tests/net-web.mjs` compares both players and logs the first differing frame per field (`[test] TRACE DIFF` or `[test] traces identical`). `?testitems` gives humans an item every 150 frames (the test's guest fires them).
 - Solo test with a given character / track: `CHARACTER=13 TRACK=12 scripts/smoke-web.sh 30`.
 - Test: `TEST=net-web scripts/smoke-web.sh 40` (two pages in one room, B opens and closes the online menu, B's tab is hidden then shown, B drops its connection mid-race and its kart becomes a bot on A, A quits from the menu) → `out/net.log` (`[test] menu: OK`, `disconnect OK`, `hidden tab OK`, `bot took over OK`, `quit OK`), `out/net-{a,b}-NN.png`. Test switches (`?testitems`, `?testfinish=N`) change the simulation, so they only work when the server runs with `CTR_TEST_MODE=1` (sent in `start`; `scripts/smoke-web.sh` sets it). End of race tests (`?testfinish=N`: the last N humans start on their last lap past the start line, end timeout 10 s): `FINISH=1` guest finishes ~frame 300, host ~1 s later, the race waits for it, both back in the room, second race; `FINISH=gone` the idle host leaves after the guest finished, the guest's race ends and it goes back to the room; `FINISH=timeout` the idle host never finishes, the race ends 10 s after the guest. Hidden tab (simulated on B: `document.hidden` + `setTimeout` clamped to 1 s): frames/s of both pages visible, hidden without the fix (control, ~2), hidden (~25) and visible again (`[test] hidden tab OK`). `TRACK=n` picks the track. The log is written even if a page crashes (`[crash]`).
-- Limit 4 humans (`MAX_PLAYERS`): the per-view arrays are mapped (patch 010) but other 4-entry arrays remain (see TODO 1).
+- Up to 8 humans (`MAX_PLAYERS` in `server/src/main.rs`): every driver can be human. The engine's tables sized for 4 players (or 2 in arcade) are handled by patches 010/011, audit in `docs/online-audit.md` ("Up to 8 humans"). `HUMANS=n` in the network test adds n-2 ghost players (WebSocket only, neutral inputs) so the guest page is driver n-1.
 
 ## Known issues
 
@@ -133,10 +133,9 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## To do (agreed with the user, in order)
 
 Phase 3 — multiplayer:
-1. Up to 8 humans: `pushBuffer` / `cameraDC` are mapped (patch 010, drivers without a view get scratch views); check the other per-driver arrays sized 4 (HUD tracker timers…), then raise `MAX_PLAYERS`.
-2. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
-3. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
-4. Cups online (user's wish, soon): in the room, the host picks "single track" or "cup" (4 tracks, points per place, standings after each race, like the original VS/arcade cups). The engine has cup mode (`gameMode2 & CUP_ANY_KIND`, `standingsPoints`); points are counted for driver 0 only today (`docs/online-audit.md`, SIM-HUMANS 8), and the room must chain the 4 races and show standings.
+1. All 16 characters online: load models per kart (like the 3P/4P path in `LOAD_DriverMPK`) instead of driver 0's 1P arcade pack; check the memory budget.
+2. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
+3. Cups online (user's wish, soon): in the room, the host picks "single track" or "cup" (4 tracks, points per place, standings after each race, like the original VS/arcade cups). The engine has cup mode (`gameMode2 & CUP_ANY_KIND`, `standingsPoints`); points are counted for driver 0 only today (`docs/online-audit.md`, SIM-HUMANS 8), and the room must chain the 4 races and show standings.
 
 Last (after everything else, user's choice): write a precise procedure for updating upstream (pull in small steps, fix failing patches, rerun the `docs/online-audit.md` searches, tests to run).
 
@@ -146,8 +145,9 @@ Releases (user's plan):
 - `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
 - `0.2.0` tagged on 2026-12-12: end of race online, patches 010/011, desync fixes.
 - `0.3.0` tagged on 2026-12-15: online race menu instead of the pause, disc drag and drop + remembered in the browser (OPFS), online audit doc.
-- `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit). The real internet test (item 3) was not done yet: do it on 0.4.0 and fix in 0.4.x.
-- `0.5.0` goal: items 1 and 2 (8 humans, 16 characters online), maybe item 4 (cups) if it stays small.
+- `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit). The real internet test (item 2) was not done yet: do it on 0.4.0 and fix in 0.4.x.
+- `0.5.0` goal: ✅ 8 humans; item 1 (16 characters online), maybe item 3 (cups) if it stays small.
+- Right after 0.5.0 (agreed 2026-12-15): update upstream as a separate step. On 2026-12-15 upstream was 47 commits ahead of our pin `8701b4e89` (cleanup refactors only: decompiler names, register pins, render pipeline merges; no tags since `beta-7.1`, July) and our patches conflicted in 14 files. Fix the patches, rerun `docs/online-audit.md`, run the tests, and write the upstream update procedure from this real case.
 - Tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.

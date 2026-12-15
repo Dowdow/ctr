@@ -30,8 +30,8 @@ use tokio::{
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
-// shortcut: the engine keeps per-view data in 4-entry arrays, so 4 humans for now; raise to 8 once fixed
-const MAX_PLAYERS: u8 = 4;
+/// Every kart can be human (drivers 0..7); bots fill the others.
+const MAX_PLAYERS: u8 = 8;
 const INPUT_LEN: usize = 12;
 /// Online races use driver 0's arcade model pack, which only holds the 8 base characters.
 const BASE_CHARACTERS: u8 = 8;

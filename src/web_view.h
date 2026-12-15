@@ -13,11 +13,14 @@
 struct GameTracker;
 struct PushBuffer;
 struct CameraDC;
+struct Driver;
 
 static int WebView_Index(int driverID);
 static int WebView_DriverID(int viewID);
 static struct PushBuffer *WebView_PushBuffer(struct GameTracker *gt, int driverID);
 static struct CameraDC *WebView_Camera(struct GameTracker *gt, int driverID);
+static int WebView_MissileView(struct Driver *d);
+static void WebView_Blur(struct Driver *d, struct PushBuffer *pb, s32 strength);
 
 // view index of a driver, -1 if it has none on this client
 #define CTR_DRIVER_VIEW_INDEX(gt, driverID) WebView_Index(driverID)
@@ -27,3 +30,7 @@ static struct CameraDC *WebView_Camera(struct GameTracker *gt, int driverID);
 #define CTR_DRIVER_CAMERA(gt, driverID) WebView_Camera((gt), (driverID))
 // driverID (= gamepad index) of the human shown in a view
 #define CTR_VIEW_DRIVER_ID(gt, viewID) WebView_DriverID(viewID)
+// view whose rectangle bounds a missile target on screen (by its shooter)
+#define CTR_MISSILE_VIEW(driver) WebView_MissileView(driver)
+// clock item blur on the driver's view (pb: retail's view for that human thread)
+#define CTR_DRIVER_BLUR(gt, driver, pb, strength) WebView_Blur((driver), (pb), (strength))
