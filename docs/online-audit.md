@@ -64,16 +64,16 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 | 8 | `UI/UI_Rank.c:266/361` track progress icons | Loop `< numPlyr + numBots`: last n-1 drivers missing. | ✅ patch 011 `CTR_NUM_HUMANS`. |
 | 9 | `PlayLevel.c:131-136` result lap times | `gGT->lapTime[]` overwritten by every human. | ✅ patch 011: only the local human's laps. |
 | 10 | `PlayLevel.c:376-388` "passed" voice line | `drivers[0]` only. (`PlayLevel.c:145` final-lap sound follows the leading human: acceptable.) | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
-| 11 | `PickupBots.c:273-276` bot-attack voice line | Plays when the target is any human (meant for "me"). | ⏳ to-do item 6 (cosmetic). |
-| 12 | Engine and kart sounds gated on `DYNAMIC_PLAYER`: `HOWL/HOWL_Engine.c:134` via `VehPhysProc.c:1634` and `BOTS.c:4540`; `VehFire.c:216/250`, `VehTurbo.c:322/417`, `VehPhysForce.c:2865`, `BOTS.c:3942/4647/4718` | Every human's engine/turbo/squish/jump plays as the local one; other humans not in the positional engine channels. | ✅ patch 011 `CTR_IS_LOCAL_HUMAN`, `CTR_ENGINE_SOUND_FIRST/NEXT`. ⏳ Still open (to-do item 6): `VehEmitter.c:3108/3310/3396` (skid, wall), `VehPhysCrash.c:542` (crash), `VehFire.c:136` and rumble `VehFire.c:377`, `VehEmitter.c:3219-3234`, `BOTS.c:3865`. |
-| 13 | `HOWL/HOWL_Music.c:253` voice banks; `HOWL/HOWL_AudioState.c:140` mask music; `HOWL/HOWL_Voiceline.c:676` wrong-way XA | Only character 0's voice bank loaded; mask music and Aku/Uka voice follow `drivers[0]`. | ✅ mask music and wrong-way XA (patch 011). ⏳ Voice banks: only the first `numPlyrCurrGame` characters are loaded, other humans' voice lines may be missing. |
+| 11 | `PickupBots.c:273-276` bot-attack voice line | Plays when the target is any human (meant for "me"). | ✅ patch 011: `PickupBots_PlayVoice` only for this client's human (`#ifdef CTR_WEB`). |
+| 12 | Engine and kart sounds gated on `DYNAMIC_PLAYER`: `HOWL/HOWL_Engine.c:134` via `VehPhysProc.c:1634` and `BOTS.c:4540`; `VehFire.c:216/250`, `VehTurbo.c:322/417`, `VehPhysForce.c:2865`, `BOTS.c:3942/4647/4718` | Every human's engine/turbo/squish/jump plays as the local one; other humans not in the positional engine channels. | ✅ patch 011 `CTR_IS_LOCAL_HUMAN`, `CTR_ENGINE_SOUND_FIRST/NEXT`. ✅ also patch 011: ground/terrain sound `VehEmitter.c:3110`, wall `3310`, skid `3401`, kart crash `VehPhysCrash.c:542`, bot-mode jump `BOTS.c:3865` (sounds only: `audioRNG` is never read by the simulation). `VehFire.c:136` is time trial only (ghost tape). ⏳ Rumble (`VehFire.c:377`, `VehEmitter.c`, `VehPhysCrash.c`) still goes to the pad slot of each human's driver ID, not to the local pad: check whether rumble reaches pads at all on the web build before fixing. |
+| 13 | `HOWL/HOWL_Music.c:253` voice banks; `HOWL/HOWL_AudioState.c:140` mask music; `HOWL/HOWL_Voiceline.c:676` wrong-way XA | Only character 0's voice bank loaded; mask music and Aku/Uka voice follow `drivers[0]`. | ✅ mask music and wrong-way XA (patch 011). ⏳ Voice banks: only the first `numPlyrCurrGame` characters' banks are loaded (sound memory budget), other humans' voice lines may be missing: to look at with to-do item 2 (all 16 characters online), which also loads per-kart data. |
 | 14 | `MAIN/MainVisibility.c:192-290` view-0 visibility fallback | Uses `drivers[0]->underDriver`: wrong culling. | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
 | 15 | `Vehicle/VehBirth.c:1049` + `RenderBucket/RenderBucket_QueueExecute.c:846` own-kart gate | Driver ID compared with view index. | ✅ patch 011 (`CTR_DRIVER_HAS_VIEW`, `CTR_DRIVER_VIEW_INDEX`). |
 | 16 | `231/RB_Follower.c:23` follower visibility | Hidden in view i unless `driverID == i`. | ✅ patch 011. |
-| 17 | `231/RB_Bubbles.c:48` Roo's Tubes bubbles | Spawn around `drivers[0]`. Deterministic, cosmetic. | ⏳ to-do item 6. |
+| 17 | `231/RB_Bubbles.c:48` Roo's Tubes bubbles | Spawn around `drivers[0]`. Deterministic, cosmetic. | Won't fix: they are particles, a shared pool (`JitPools.particle`) that is part of the simulation state; following the local driver would make pools differ between clients. |
 
-Also open, found outside this audit (to-do item 6): terrain sounds on some tracks follow driver 0
-(`HOWL/HOWL_LevelAudio.c`).
+Also found outside this audit: terrain sounds on some tracks followed driver 0
+(`HOWL/HOWL_LevelAudio.c:380/425`): ✅ patch 011 `CTR_VIEW_DRIVER_ID`.
 
 ## Checked OK (harmless, deterministic, or per-view rendering)
 
