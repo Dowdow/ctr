@@ -116,6 +116,9 @@ for (let t = 5; t <= Number(secs); t += 5) {
   await b.screenshot({ path: `${out}/net-b-${String(t).padStart(2, '0')}.png` });
 }
 clearInterval(fire);
+// counter over the game: frame rate and, online, the round trip to the server (2× LATENCY with LATENCY=ms)
+const stats = await Promise.all([a, b].map((p) => p.textContent('#stats')));
+log.push(`[test] stats A "${stats[0]}", B "${stats[1]}": ${stats.every((s) => /^\d+ fps · ping \d+ ms$/.test(s)) ? 'OK' : 'FAILED'}`);
 // compare the snapshots of both players: first frame and fields that differ
 const bTraces = (await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]])))
   .filter(([f]) => hostLeftAt === undefined || f <= hostLeftAt - 15); // 15 = max input delay

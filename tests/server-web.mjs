@@ -60,6 +60,11 @@ const guest = await join(room, 'Guest');
 await until('guest in room', () => host.msgs.some((m) => m.t === 'room' && m.players.length === 2), 3000);
 ok('host and guest in one room');
 
+guest.send(JSON.stringify({ t: 'ping', id: 1234.5 }));
+await until('pong to the sender only', () => guest.msgs.some((m) => m.t === 'pong' && m.id === 1234.5), 3000);
+if (host.msgs.some((m) => m.t === 'pong')) fail('pong sent to another player');
+ok('ping answered to the sender only');
+
 // race rules: only the host starts, characters are distinct, nobody starts while someone races
 guest.send(JSON.stringify({ t: 'start' }));
 await until('guest start refused', () => error(guest, /only the host/), 3000);

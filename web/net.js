@@ -35,6 +35,7 @@ const net = {
   race: { humans: 1, me: 0, characters: [0] }, // read by the engine when the lobby resolves
   slot: -1,                    // our slot in the room, -1 = offline
   ws: null,
+  ping: null,                  // last round trip to the server in ms, null = offline or not measured yet
   code: '',
   onWelcome: null, onRoom: null, onStart: null, onError: null, onClose: null, onDesync: null, // set by boot.js
 
@@ -44,12 +45,15 @@ const net = {
     this.code = code;
     const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
     ws.binaryType = 'arraybuffer';
+    clearInterval(this.pinger); this.ping = null;
+    this.pinger = setInterval(() => this.send({ t: 'ping', id: performance.now() }), 2000);
     // handlers ignore a socket we already left (its close can arrive after we joined another room)
     ws.onmessage = (e) => { if (this.ws === ws) typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)); };
-    ws.onclose = () => { if (this.ws !== ws) return; this.slot = -1; this.ws = null; this.alone(); this.onClose?.(); };
+    ws.onclose = () => { if (this.ws !== ws) return; this.slot = -1; this.ws = null; this.stopPing(); this.alone(); this.onClose?.(); };
   },
   // left on purpose (lobby or the race menu): a race in progress goes on without the others, like a lost connection
-  leave() { const ws = this.ws; this.ws = null; this.slot = -1; ws?.close(); this.alone(); },
+  leave() { const ws = this.ws; this.ws = null; this.slot = -1; this.stopPing(); ws?.close(); this.alone(); },
+  stopPing() { clearInterval(this.pinger); this.ping = null; },
   // src/web_platform.c: hidden during an online race with another human still in it (alone, nobody waits for us)
   hiddenRace() { return document.hidden && !!this.ws && !!this.driverOf && [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d)); },
   send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
@@ -61,6 +65,7 @@ const net = {
     else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode); this.onStart?.(m); }
     else if (m.t === 'left') { const d = this.driverOf.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
     else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
+    else if (m.t === 'pong' && typeof m.id === 'number') this.ping = Math.round(performance.now() - m.id);
   },
 
   // --- lockstep -----------------------------------------------------------------

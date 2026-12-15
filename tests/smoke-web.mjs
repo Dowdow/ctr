@@ -40,6 +40,9 @@ for (let t = 5; t <= Number(secs); t += 5) {
   await page.screenshot({ path: `${out}/web-${String(t).padStart(2, '0')}.png` });
 }
 await page.screenshot({ path: `${out}/web.png` });
+// frame rate counter over the game (web/boot.js): the engine at full speed runs 30 frames/s
+const stats = await page.textContent('#stats');
+log.push(`[test] stats "${stats}": ${await page.isVisible('#stats') && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`);
 // upstream's developer keys are off in the web build (src/CMakeLists.txt): F1 wireframe, F8 load state (one client only: desync)
 const before = log.length;
 for (const key of ['F1', 'F8']) await page.keyboard.press(key);

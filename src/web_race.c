@@ -448,9 +448,12 @@ internal void WebNet_Trace(void)
 
 // Right after the engine decoded the local pads (patch 008, MainMain.c): replace every human's pad
 // with the lockstep inputs for this frame.
+global_variable u32 g_webFrames; // game frames since start, solo too: the page's frame rate counter (WebRace_Frames)
+
 internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
+	g_webFrames++;
 	if (g_netHudSeedActive)
 	{
 		g_netHudSeed = PSX_BIOS_GetRandSeed();
@@ -592,6 +595,12 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	g_characterIDs[0] = (s16)character;
 	WebNet_ReadRace(character);
 	return (s16)track;
+}
+
+// Polled by the page (web/boot.js) once a second for its frame rate counter.
+EMSCRIPTEN_KEEPALIVE u32 WebRace_Frames(void)
+{
+	return g_webFrames;
 }
 
 // Polled by the page (web/boot.js) to know when to remove its loading screen.

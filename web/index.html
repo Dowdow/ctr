@@ -30,6 +30,7 @@
   #pause { position: absolute; inset: 0; background: #0009; display: grid; place-items: center; z-index: 5; }
   #pause > div { display: flex; flex-direction: column; gap: .7rem; width: 300px; padding: 1.4rem 1.8rem; background: var(--panel); border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange); text-align: center; }
   #pause h2 { margin: 0; color: var(--yellow); font-style: italic; }
+  #stats { position: absolute; top: .5rem; right: .7rem; z-index: 4; font: .8rem ui-monospace, monospace; color: var(--muted); pointer-events: none; }
   #toast { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); background: #000c; color: #fff; border: 2px solid var(--orange); border-radius: 8px; padding: .5rem 1rem; z-index: 10; }
   #loading .loading-title { font-size: 1.6rem; font-weight: 900; font-style: italic; color: var(--yellow); animation: blink 1s ease-in-out infinite alternate; }
   @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
@@ -105,6 +106,7 @@
     </div>
     <canvas id="canvas" tabindex="-1" hidden></canvas>
     <div id="toast" hidden role="status"></div>
+    <div id="stats" hidden></div>
     <div id="pause" hidden>
       <div role="dialog" aria-labelledby="pause-title">
         <h2 id="pause-title">Menu</h2>

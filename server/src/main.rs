@@ -1,7 +1,7 @@
 //! CTR Web server: serves the page and the wasm, and relays multiplayer rooms over WebSocket
 //! (/ws?room=CODE&name=...&create=1 to host, without create to join).
 //!
-//! Lobby messages are JSON text. During a race each client sends a 12-byte binary input
+//! Lobby messages are JSON text (`ping` is answered with `pong` to the sender only, for the page's counter). During a race each client sends a 12-byte binary input
 //! [frame u32][buttons u32][sticks u32] (little endian); the server prepends the sender's slot and relays it
 //! to the other players of the room. The server never simulates anything: clients run the game in lockstep.
 use axum::{
@@ -374,6 +374,10 @@ async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String,
                             let _ = tx.try_send(text(json!({"t": "error", "message": e})));
                         }
                         room.broadcast_state();
+                    }
+                    // round trip time shown by the page (WebSocket pings are not visible to JavaScript)
+                    Some("ping") => {
+                        let _ = tx.try_send(text(json!({"t": "pong", "id": v["id"]})));
                     }
                     Some("hash") => room.send_all(text(json!({"t": "hash", "slot": slot, "frame": v["frame"], "hash": v["hash"]})), Some(slot)),
                     _ => {}

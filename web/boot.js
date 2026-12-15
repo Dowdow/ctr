@@ -238,6 +238,15 @@ document.addEventListener('visibilitychange', () => {
   if (ctx) document.hidden && !net.hiddenRace() ? ctx.suspend() : ctx.resume();
 });
 
+// Frame rate of the engine (30 at full speed) and, online, round trip to the server: top right of the game screen.
+let lastFrames = 0;
+setInterval(() => {
+  const frames = Module._WebRace_Frames?.() ?? 0; // game frames (src/web_race.c), not vblanks (60 Hz)
+  $('stats').hidden = $('canvas').hidden || !$('lobby').hidden || !$('loading').hidden;
+  $('stats').textContent = `${frames - lastFrames} fps${net.ping !== null ? ` · ping ${net.ping} ms` : ''}`;
+  lastFrames = frames;
+}, 1000);
+
 // --- Online race menu ---
 // The original pause would freeze every player, so online START opens this menu instead and the race goes on
 // (our kart gets neutral inputs while it is open). Called by the engine every online race frame with the buttons
