@@ -44,6 +44,15 @@ await page.screenshot({ path: `${out}/web.png` });
 const before = log.length;
 for (const key of ['F1', 'F8']) await page.keyboard.press(key);
 await page.waitForTimeout(1000);
+// hidden tab in solo: sound muted (the music would hang on held notes at ~1 frame/s), back when shown again.
+// Also checks that SDL's audio context is still where web/boot.js looks for it (Module.SDL3.audioContext).
+const audioState = () => page.evaluate(() => Module.SDL3?.audioContext?.state ?? 'no context');
+const setHidden = (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+await setHidden(true); await page.waitForTimeout(500);
+const hiddenSound = await audioState();
+await setHidden(false); await page.waitForTimeout(500);
+const shownSound = await audioState();
+log.push(`[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`);
 log.push(`[test] debug keys ${log.slice(before).some((l) => /wireframe|state|replay/i.test(l)) ? 'ACTIVE' : 'off'}`);
 fs.writeFileSync(`${out}/web.log`, log.join('\n'));
 await browser.close();

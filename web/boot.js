@@ -99,12 +99,8 @@ const show = (id) => { $('home').hidden = id !== 'home'; $('room').hidden = id !
 const note = (id, text, error = false) => { $(id).textContent = text; $(id).classList.toggle('error', error); };
 
 // Called by the engine (src/web_race.c) whenever it would go to a menu; resolves when a race starts.
-// The engine is frozen while the lobby shows, so its own "stop audio" never reaches the output:
-// suspend SDL's AudioContext instead (race music and engine sounds would loop), resume it at the next race.
-const audio = (on) => { const ctx = Module.SDL3?.audioContext; if (ctx) on ? ctx.resume() : ctx.suspend(); };
 Module.ctrLobby = () => new Promise((resolve) => {
   engineWaiting = resolve;
-  audio(false);
   $('lobby').hidden = false;
   $('pause').hidden = true;
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
@@ -115,7 +111,6 @@ function startRace(track, character, laps) {
   $('loading').hidden = false;
   hideLoadingWhenReady();
   $('canvas').focus();
-  audio(true);
   engineWaiting(track | (character << 8) | (laps << 16));
   engineWaiting = null;
 }
@@ -235,6 +230,13 @@ $('go').onclick = () => {
 };
 function leaveRoom() { online = false; net.leave(); history.replaceState(null, '', location.pathname); }
 $('leave').onclick = () => { if (online) leaveRoom(); show('home'); };
+
+// Hidden tab: the engine drops to ~1 frame/s (timers are throttled), so the music, ticked once per frame, would hang
+// on held notes. Mute it, except during an online race, which keeps real-time speed (src/web_platform.c).
+document.addEventListener('visibilitychange', () => {
+  const ctx = Module.SDL3?.audioContext; // SDL's own (tests/smoke-web.mjs checks this still works after an SDL update)
+  if (ctx) document.hidden && !net.hiddenRace() ? ctx.suspend() : ctx.resume();
+});
 
 // --- Online race menu ---
 // The original pause would freeze every player, so online START opens this menu instead and the race goes on

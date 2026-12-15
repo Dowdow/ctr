@@ -142,6 +142,16 @@ if (finish) {
   await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
   await Promise.all([a, b].map((p) => p.keyboard.up('c')));
   log.push('[test] both back in the room');
+  // the lobby must be silent: the engine waits there before the vblank that would send its "stop all sounds" to the
+  // sound chip (src/web_race.c sends it at once), so the last race's engine and music voices used to keep playing
+  const peak = await a.evaluate(async () => {
+    const S = Module.SDL3, an = S.audioContext.createAnalyser();
+    S.audio_playback.scriptProcessorNode.connect(an);
+    const buf = new Float32Array(an.fftSize); let max = 0;
+    for (let i = 0; i < 15; i++) { await new Promise((r) => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); for (const v of buf) max = Math.max(max, Math.abs(v)); }
+    return max;
+  });
+  log.push(`[test] lobby ${peak < 0.01 ? 'silent' : 'NOT SILENT'} (sound peak ${peak.toFixed(3)})`);
   await a.screenshot({ path: `${out}/net-a-room.png` });
   await a.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 10000 });
   await a.click('#go');
