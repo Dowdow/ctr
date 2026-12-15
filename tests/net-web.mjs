@@ -123,6 +123,29 @@ const openLater = await frames();
 await tap(b, 'Enter');
 log.push(`[test] menu: ${menuOpen && !(await a.isVisible('#pause')) && openLater[0] > openAt[0] && openLater[1] > openAt[1] && !(await b.isVisible('#pause')) ? 'OK' : 'FAILED'} ` +
   `(B open ${menuOpen}, frames A ${openAt[0]}→${openLater[0]}, B ${openAt[1]}→${openLater[1]})`);
+// hidden tab: browsers run timers at most once a second there, which would slow the whole lockstep race down.
+// Simulated on B (headless pages are never hidden): document.hidden + setTimeout clamped to 1 s while hidden.
+await b.evaluate(() => {
+  let hidden = false;
+  Object.defineProperty(document, 'hidden', { get: () => hidden });
+  Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+  const st = window.setTimeout;
+  window.setTimeout = (f, d, ...args) => st(f, hidden ? Math.max(d || 0, 1000) : d, ...args);
+  window.testHide = (h) => { hidden = h; document.dispatchEvent(new Event('visibilitychange')); };
+  window.realHiddenRace = net.hiddenRace;
+});
+const fps = async (ms) => { const s0 = await frames(); await a.waitForTimeout(ms); const s1 = await frames(); return [s1[0] - s0[0], s1[1] - s0[1]].map((n) => Math.round(n * 1000 / ms)); };
+const visible = await fps(2000);
+await b.evaluate(() => { net.hiddenRace = () => false; testHide(true); }); // control: without the fix
+const slowed = await fps(3000);
+await b.evaluate(() => { net.hiddenRace = realHiddenRace; });           // with the fix
+await a.waitForTimeout(1500); // B catches up
+const kept = await fps(3000);
+await b.evaluate(() => testHide(false));
+await a.waitForTimeout(1500);
+const back = await fps(3000);
+log.push(`[test] hidden tab frames/s (A, B): visible ${visible}, hidden without fix ${slowed}, hidden ${kept}, visible again ${back}`);
+log.push(`[test] ${slowed[0] < visible[0] / 2 && kept[0] > visible[0] * 0.8 && back[0] > visible[0] * 0.8 ? 'hidden tab OK' : 'hidden tab FAILED'}`);
 // B loses its connection mid-race: both races must go on (B alone, A without B), B shows a notice
 await b.evaluate(() => net.ws.close());
 const before = await frames();

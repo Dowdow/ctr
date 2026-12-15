@@ -42,13 +42,16 @@ const net = {
   connect(name, code, create) {
     const q = new URLSearchParams({ room: code, name, v: BUILD, ...(create ? { create: '1' } : {}) });
     this.code = code;
-    this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
-    this.ws.binaryType = 'arraybuffer';
-    this.ws.onmessage = (e) => (typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)));
-    this.ws.onclose = () => { this.slot = -1; this.ws = null; this.alone(); this.onClose?.(); };
+    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
+    ws.binaryType = 'arraybuffer';
+    // handlers ignore a socket we already left (its close can arrive after we joined another room)
+    ws.onmessage = (e) => { if (this.ws === ws) typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)); };
+    ws.onclose = () => { if (this.ws !== ws) return; this.slot = -1; this.ws = null; this.alone(); this.onClose?.(); };
   },
   // left on purpose (lobby or the race menu): a race in progress goes on without the others, like a lost connection
-  leave() { this.ws?.close(); this.alone(); },
+  leave() { const ws = this.ws; this.ws = null; this.slot = -1; ws?.close(); this.alone(); },
+  // src/web_platform.c: hidden during an online race with another human still in it (alone, nobody waits for us)
+  hiddenRace() { return document.hidden && !!this.ws && !!this.driverOf && [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d)); },
   send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
 
   onText(m) {
@@ -110,7 +113,8 @@ const net = {
     const row = this.inputs.get(f) || [];
     const flat = new Uint32Array(this.race.humans * 2);
     for (let d = 0; d < this.race.humans; d++) {
-      const v = row[d] || (this.left.has(d) && f > this.left.get(d) ? GONE : null);
+      // disconnected: a relayed input that never came (the server drops messages for a full queue) won't come
+      const v = row[d] || ((this.left.has(d) && f > this.left.get(d)) || (!this.ws && d !== this.race.me) ? GONE : null);
       if (!v) return null;
       flat[d * 2] = v[0]; flat[d * 2 + 1] = v[1];
     }

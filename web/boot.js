@@ -18,10 +18,10 @@ function refresh() { $('start').disabled = !(disc && Module.FS); }
 // The disc is picked, dropped, or remembered from a previous visit: a copy is kept in this browser's private
 // storage for this site (OPFS, https or localhost only), never sent anywhere. Removed by "Forget" or by clearing the site's data.
 const DISC_FILE = 'ctr-u.bin';
+const DISC_SIZE = 605698800; // NTSC-U raw BIN (upstream/match.sh): anything else is not remembered
 const storage = () => navigator.storage?.getDirectory?.() ?? Promise.reject(new Error('no OPFS'));
 async function rememberDisc(file) {
   try {
-    navigator.storage?.persist?.(); // ask not to be evicted when space runs low
     const out = await (await (await storage()).getFileHandle(DISC_FILE, { create: true })).createWritable();
     await file.stream().pipeTo(out); // written to a temporary file, committed only once complete
     $('forget').hidden = false;
@@ -34,11 +34,15 @@ function setDisc(file, remembered = false) {
   disc = file;
   $('status').textContent = file ? `${remembered ? 'Remembered disc' : file.name} — ${(file.size / 1048576).toFixed(0)} MB` : '';
   $('forget').hidden = !remembered;
-  if (file && !remembered) rememberDisc(file);
+  if (file && !remembered && file.size === DISC_SIZE) rememberDisc(file);
   refresh();
 }
 $('disc').addEventListener('change', (e) => setDisc(e.target.files[0] || null));
-storage().then((dir) => dir.getFileHandle(DISC_FILE)).then((h) => h.getFile()).then((f) => { if (!disc) setDisc(f, true); }, () => {});
+// a copy cut short (tab closed mid-write) or of another size is dropped
+storage().then((dir) => dir.getFileHandle(DISC_FILE)).then((h) => h.getFile()).then((f) => {
+  if (f.size !== DISC_SIZE) return storage().then((dir) => dir.removeEntry(DISC_FILE));
+  if (!disc) setDisc(f, true);
+}).catch(() => {});
 $('forget').onclick = () => { storage().then((dir) => dir.removeEntry(DISC_FILE)).catch(() => {}); $('disc').value = ''; setDisc(null); };
 // drag and drop on the disc panel
 $('setup').addEventListener('dragover', (e) => { e.preventDefault(); $('setup').classList.add('drag'); });
@@ -239,8 +243,10 @@ function showMenu(open) {
   $('pause').hidden = !open;
   if (open) { menuItem = 0; renderMenu(); } else $('canvas').focus();
 }
-MENU_ITEMS.forEach((id, i) => { $(id).onclick = () => { menuClick = i; }; }); // applied at the next engine frame
+// applied at the next engine frame; Quit leaves the room at once (a race stalled on a peer then goes on alone)
+MENU_ITEMS.forEach((id, i) => { $(id).onclick = () => { menuClick = i; if (id === 'quit' && online) leaveRoom(); }; });
 Module.ctrPauseMenu = (tapped) => {
+  if (document.hidden) return 1; // hidden tab: the race goes on (src/web_platform.c), our kart gets neutral inputs
   if ($('pause').hidden) {
     menuClick = -1;
     if (tapped & BTN.start) showMenu(true);
@@ -256,7 +262,7 @@ Module.ctrPauseMenu = (tapped) => {
   if (choice < 0) return 1;
   showMenu(false);
   if (MENU_ITEMS[choice] === 'resume') return 0;
-  leaveRoom();
+  if (online) leaveRoom();
   return 2;
 };
 // navigator.clipboard only exists on https or localhost: fall back to a temporary text field
