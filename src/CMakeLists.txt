@@ -24,8 +24,10 @@ add_subdirectory(${CTR_UPSTREAM}/externals/SDL ${CMAKE_BINARY_DIR}/SDL)
 add_executable(ctr_web ${CTR_UPSTREAM}/main.c)
 set_target_properties(ctr_web PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF SUFFIX ".js")
 target_include_directories(ctr_web PRIVATE ${CTR_UPSTREAM}/include ${CTR_UPSTREAM} ${CMAKE_SOURCE_DIR})  # src/: web_race.c
+# no CTR_INTERNAL (upstream's developer build): its keys (F8 load state, F9 replay...) would act on one client only
+# and desync an online race
 target_compile_definitions(ctr_web PRIVATE
-    CTR_NATIVE CTR_INTERNAL CTR_WEB
+    CTR_NATIVE CTR_WEB
     CTR_NATIVE_VERSION=\"web\" CTR_NATIVE_BUILD_ID=\"web\")
 target_compile_options(ctr_web PRIVATE -O2 -Wno-everything)
 target_link_libraries(ctr_web SDL3::SDL3)

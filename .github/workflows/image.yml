@@ -1,4 +1,4 @@
-# Build the prod image, run the server test, then push it to the GitHub registry (ghcr.io/<owner>/<repo>).
+# Build the prod image, run the server and net.js tests, then push it to the GitHub registry (ghcr.io/<owner>/<repo>).
 # Two channels: push to main -> :edge + :sha-<commit> (testing); tag X.Y.Z (no "v") -> :X.Y.Z, :X.Y, :latest (releases).
 # No game data is involved (the image never contains any).
 name: Image
@@ -61,6 +61,7 @@ jobs:
           docker run -d --name ctr-web --network ctrnet ctr:ci
           sleep 1
           docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
+          docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
 
       - name: Server logs
         if: failure()

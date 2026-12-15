@@ -40,6 +40,11 @@ for (let t = 5; t <= Number(secs); t += 5) {
   await page.screenshot({ path: `${out}/web-${String(t).padStart(2, '0')}.png` });
 }
 await page.screenshot({ path: `${out}/web.png` });
+// upstream's developer keys are off in the web build (src/CMakeLists.txt): F1 wireframe, F8 load state (one client only: desync)
+const before = log.length;
+for (const key of ['F1', 'F8']) await page.keyboard.press(key);
+await page.waitForTimeout(1000);
+log.push(`[test] debug keys ${log.slice(before).some((l) => /wireframe|state|replay/i.test(l)) ? 'ACTIVE' : 'off'}`);
 fs.writeFileSync(`${out}/web.log`, log.join('\n'));
 await browser.close();
 console.log(`capture: ${out}/web.png, console: ${out}/web.log (${log.length} lines)`);

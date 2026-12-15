@@ -157,8 +157,8 @@ if (finish) {
   await browser.close();
   process.exit(0); // the log is written on exit (also closes the ghosts' sockets)
 }
-// a key held across an engine frame (32 ms): a plain press can fall between two frames
-const tap = async (p, key) => { await p.keyboard.down(key); await p.waitForTimeout(100); await p.keyboard.up(key); await p.waitForTimeout(100); };
+// a key held across an engine frame (32 ms, ~125 ms with LATENCY=150): a plain press can fall between two frames
+const tap = async (p, key) => { await p.keyboard.down(key); await p.waitForTimeout(250); await p.keyboard.up(key); await p.waitForTimeout(100); };
 const frames = () => Promise.all([a, b].map((p) => p.evaluate(() => net.lastSent)));
 // online menu: START (Enter) opens the page's menu on B only, the race goes on, START closes it
 await tap(b, 'Enter');

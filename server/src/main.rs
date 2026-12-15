@@ -7,17 +7,19 @@
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Query, State,
+        ConnectInfo, Query, State,
     },
-    http::{header, HeaderValue},
+    http::{header, HeaderMap, HeaderValue},
     response::Response,
     routing::get,
+    serve::ListenerExt,
     Router,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap},
+    net::{IpAddr, SocketAddr},
     sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
@@ -26,7 +28,7 @@ use tokio::{
         mpsc::{channel, error::TrySendError, Sender},
         Notify,
     },
-    time::{interval, timeout},
+    time::{interval, sleep_until, Instant},
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
@@ -47,6 +49,13 @@ const QUEUE: usize = 1024;
 /// Pings keep idle lobbies alive through reverse proxies; a client silent this long (no pong either) is dropped.
 const PING_EVERY: Duration = Duration::from_secs(15);
 const SILENCE: Duration = Duration::from_secs(40);
+/// A racing client that sends no input this long is dropped: the others wait for its inputs (lockstep), and a page
+/// whose engine froze still answers pings. Loading a track sends none either, so this stays well above a load.
+const NO_INPUT: Duration = Duration::from_secs(30);
+/// Joins with an unknown room code allowed per client address and minute: room codes are short, this keeps anyone
+/// from trying them all (4 letters: ~330,000 codes, ~23 days at this rate).
+const MAX_FAILED_JOINS: u32 = 10;
+const FAILED_JOINS_WINDOW: Duration = Duration::from_secs(60);
 /// A client sending more than this per window is dropped: a race needs ~31 messages/s (30 inputs + a hash), and a
 /// flood would fill the other players' queues and get them kicked instead. The 5 s window absorbs the burst a client
 /// sends after a network stall (~15 s of buffered inputs) without dropping it.
@@ -61,6 +70,7 @@ struct Player {
     character: u8,
     in_lobby: bool,
     last_frame: u32,
+    last_input: Instant,
     tx: Sender<Message>,
     kick: Arc<Notify>,
 }
@@ -124,6 +134,7 @@ impl Room {
         for p in self.players.values_mut() {
             p.in_lobby = false;
             p.last_frame = 0;
+            p.last_input = Instant::now();
         }
         self.send_all(text(json!({"t": "start", "track": self.track, "laps": self.laps, "delay": *INPUT_DELAY, "testMode": *TEST_MODE, "roster": roster})), None);
         Ok(())
@@ -137,6 +148,23 @@ struct AppState {
     rooms: Rooms,
     /// Build id written by the Docker build (file `version`); pages from another build are refused.
     build: Option<Arc<str>>,
+    /// Joins with an unknown room code per client address since the window started (MAX_FAILED_JOINS).
+    failed_joins: Arc<Mutex<(Instant, HashMap<IpAddr, u32>)>>,
+}
+
+/// The player's address: the TCP peer, or behind a reverse proxy on a private network (SWAG, nginx) the address the
+/// proxy appended last to X-Forwarded-For (the ones before it come from the client and could be anything).
+fn client_ip(peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    let ip = peer.ip().to_canonical();
+    let private = match ip {
+        IpAddr::V4(a) => a.is_private() || a.is_loopback(),
+        IpAddr::V6(a) => a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00,
+    };
+    let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()?.trim().parse::<IpAddr>().ok());
+    match forwarded {
+        Some(f) if private => f.to_canonical(),
+        _ => ip,
+    }
 }
 
 /// Reads a number from the environment, clamped to [min, max]; unset or invalid gives the default.
@@ -156,7 +184,7 @@ async fn main() {
     let build = std::fs::read_to_string("version").ok().map(|v| Arc::from(v.trim()));
     let app = Router::new()
         .route("/ws", get(ws_handler))
-        .with_state(AppState { rooms: Rooms::default(), build: build.clone() })
+        .with_state(AppState { rooms: Rooms::default(), build: build.clone(), failed_joins: Arc::new(Mutex::new((Instant::now(), HashMap::new()))) })
         .fallback_service(ServeDir::new(&root).precompressed_gzip())
         // browsers revalidate on every load: never a stale wasm after a rebuild
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")))
@@ -169,14 +197,18 @@ async fn main() {
         ));
 
     let addr = format!("0.0.0.0:{port}");
-    let listener = tokio::net::TcpListener::bind(&addr).await.expect("port already in use?");
+    // no Nagle: race inputs are tiny messages, 30 per second; held back until the previous one is acknowledged,
+    // they would arrive one round trip late and stall the lockstep race (measured: 30 → 20 fps at 100 ms between players)
+    let listener = tokio::net::TcpListener::bind(&addr).await.expect("port already in use?").tap_io(|tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
     println!(
         "CTR Web: http://localhost:{port} (root {root}, build {}, max rooms {}, input delay {} frames)",
         build.as_deref().unwrap_or("unchecked"),
         *MAX_ROOMS,
         *INPUT_DELAY
     );
-    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.unwrap();
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown()).await.unwrap();
 }
 
 /// docker stop sends SIGTERM (ignored by default as PID 1), Ctrl+C sends SIGINT. Open WebSockets are cut on exit.
@@ -186,18 +218,26 @@ async fn shutdown() {
     println!("shutting down");
 }
 
-async fn ws_handler(ws: WebSocketUpgrade, Query(q): Query<HashMap<String, String>>, State(app): State<AppState>) -> Response {
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    Query(q): Query<HashMap<String, String>>,
+    State(app): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
     // only letters/digits reach the logs; a 5th one is kept so a longer code is refused, not cut
     let room: String = q.get("room").map(|r| r.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(5).collect()).unwrap_or_default();
     let name: String = q.get("name").map(|n| n.chars().filter(|c| !c.is_control()).take(64).collect::<String>().trim().to_string()).unwrap_or_default();
     let create = q.contains_key("create");
     let outdated = app.build.as_deref().is_some_and(|b| q.get("v").map(String::as_str) != Some(b));
+    let ip = client_ip(peer, &headers);
     ws.max_message_size(MAX_MESSAGE)
         .max_frame_size(MAX_MESSAGE)
-        .on_upgrade(move |socket| client(socket, app.rooms, room, name, create, outdated))
+        .on_upgrade(move |socket| client(socket, app, ip, room, name, create, outdated))
 }
 
-async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String, create: bool, outdated: bool) {
+async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String, name: String, create: bool, outdated: bool) {
+    let rooms = app.rooms;
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = channel::<Message>(QUEUE);
     let kick = Arc::new(Notify::new());
@@ -232,8 +272,21 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         if !(2..=16).contains(&name.chars().count()) {
             return refuse("Your name needs 2 to 16 characters.");
         }
-        if create == rooms.contains_key(&room_name) {
-            return refuse(if create { "This room code is already used, try again." } else { "No room with this code." });
+        {
+            let mut failed = app.failed_joins.lock().unwrap();
+            if failed.0.elapsed() >= FAILED_JOINS_WINDOW {
+                *failed = (Instant::now(), HashMap::new());
+            }
+            let tries = failed.1.entry(ip).or_default();
+            if !create && *tries >= MAX_FAILED_JOINS {
+                return refuse("Too many unknown room codes: wait a minute and try again.");
+            }
+            if create == rooms.contains_key(&room_name) {
+                if !create {
+                    *tries += 1;
+                }
+                return refuse(if create { "This room code is already used, try again." } else { "No room with this code." });
+            }
         }
         if create && rooms.len() >= *MAX_ROOMS {
             return refuse("The server is full, try again later.");
@@ -243,26 +296,36 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
             return refuse("This room is full.");
         };
         let Some(character) = (0..CHARACTERS).find(|c| room.character_free(*c, slot)) else { return refuse("This room is full.") };
-        room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, tx: tx.clone(), kick: kick.clone() });
+        room.players.insert(slot, Player { name, character, in_lobby: true, last_frame: 0, last_input: Instant::now(), tx: tx.clone(), kick: kick.clone() });
         let _ = tx.try_send(text(json!({"t": "welcome", "slot": slot})));
         room.broadcast_state();
         println!("room {room_name}: slot {slot} joined ({} players, {} rooms)", room.players.len(), rooms.len());
         slot
     };
 
-    let (mut window, mut count) = (tokio::time::Instant::now(), 0u32);
+    let (mut window, mut count) = (Instant::now(), 0u32);
+    let mut last_seen = Instant::now();
+    let mut check = interval(Duration::from_secs(5));
     let reason = loop {
         let msg = tokio::select! {
-            m = timeout(SILENCE, stream.next()) => match m {
-                Ok(Some(Ok(m))) => m,
-                Ok(Some(Err(_))) => break "protocol error or message too big",
-                Ok(None) => break "closed",
-                Err(_) => break "silent",
+            m = stream.next() => match m {
+                Some(Ok(m)) => m,
+                Some(Err(_)) => break "protocol error or message too big",
+                None => break "closed",
             },
+            _ = sleep_until(last_seen + SILENCE) => break "silent",
             _ = kick.notified() => break "too slow",
+            _ = check.tick() => {
+                let rooms = rooms.lock().unwrap();
+                if rooms.get(&room_name).and_then(|r| r.players.get(&slot)).is_some_and(|p| !p.in_lobby && p.last_input.elapsed() >= NO_INPUT) {
+                    break "no input during a race";
+                }
+                continue;
+            }
         };
+        last_seen = Instant::now();
         if window.elapsed() >= RATE_WINDOW {
-            (window, count) = (tokio::time::Instant::now(), 0);
+            (window, count) = (Instant::now(), 0);
         }
         count += 1;
         if count > MAX_MESSAGES_PER_WINDOW {
@@ -272,9 +335,10 @@ async fn client(socket: WebSocket, rooms: Rooms, room_name: String, name: String
         let Some(room) = rooms.get_mut(&room_name) else { break "room gone" };
         match msg {
             Message::Binary(data) if data.len() == INPUT_LEN => {
-                if let Some(p) = room.players.get_mut(&slot) {
-                    p.last_frame = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
-                }
+                // only players in the race: someone who joined since (maybe in a slot freed during it) has no kart there
+                let Some(p) = room.players.get_mut(&slot).filter(|p| !p.in_lobby) else { continue };
+                p.last_frame = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+                p.last_input = Instant::now();
                 let mut out = Vec::with_capacity(1 + INPUT_LEN);
                 out.push(slot);
                 out.extend_from_slice(&data);

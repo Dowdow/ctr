@@ -75,6 +75,7 @@ const net = {
     this.left = new Map();       // driver -> last frame it sent before leaving
     this.lastFrom = new Map();   // driver -> last frame received from it
     this.lastSent = delay - 1;
+    this.played = -1;            // last frame handed to the engine
     this.myHashes = new Map(); this.theirHashes = [];
     for (let f = 0; f < delay; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
   },
@@ -90,6 +91,9 @@ const net = {
     const d = this.driverOf?.get(dv.getUint8(0));
     if (d === undefined) return;
     const frame = dv.getUint32(1, true);
+    // the first input for a frame is the one: a second one could reach some clients before they play the frame
+    // and others after (desync); one for a frame already played would never be removed
+    if (frame <= this.played || this.inputs.get(frame)?.[d]) return;
     if (!this.inputs.has(frame)) this.inputs.set(frame, []);
     this.inputs.get(frame)[d] = [dv.getUint32(5, true), dv.getUint32(9, true)];
     this.lastFrom.set(d, Math.max(frame, this.lastFrom.get(d) ?? 0));
@@ -119,6 +123,7 @@ const net = {
       flat[d * 2] = v[0]; flat[d * 2 + 1] = v[1];
     }
     this.inputs.delete(f);
+    this.played = f;
     return flat;
   },
   waitFrame(f) {

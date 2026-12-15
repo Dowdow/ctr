@@ -1,4 +1,5 @@
-// Server robustness test (no browser, no disc): oversized messages, silent clients, rooms.
+// Server test (no browser, no disc): rooms and race rules, limits (oversized messages, floods, silent clients,
+// racers sending no input, unknown room codes), headers. ~50 s.
 // Usage: node server-web.mjs ws://host:port   (Node >= 22, global WebSocket)
 import net from 'net';
 const base = process.argv[2] || 'ws://localhost:8080';
@@ -10,8 +11,9 @@ const build = (await (await fetch(`${http}/net.js`)).text()).match(/const BUILD 
 // opens a room socket and collects its JSON messages
 function join(room, name, create, v = build) {
   const ws = new WebSocket(`${base}/ws?room=${room}&name=${name}&v=${v}${create ? '&create=1' : ''}`);
-  ws.msgs = [];
-  ws.onmessage = (e) => typeof e.data === 'string' && ws.msgs.push(JSON.parse(e.data));
+  ws.msgs = []; ws.inputs = [];
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = (e) => typeof e.data === 'string' ? ws.msgs.push(JSON.parse(e.data)) : ws.inputs.push(new Uint8Array(e.data));
   ws.closed = new Promise((r) => (ws.onclose = r));
   return new Promise((r, j) => { ws.onopen = () => r(ws); ws.onerror = j; });
 }
@@ -19,7 +21,22 @@ const until = async (what, cond, ms) => {
   for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((r) => setTimeout(r, 100))) if (cond()) return;
   fail(what);
 };
-const room = 'T' + Math.random().toString(36).slice(2, 5).toUpperCase();
+const code = () => 'T' + Math.random().toString(36).slice(2, 5).toUpperCase().padEnd(3, '0');
+const room = code();
+const input = (frame) => new Uint8Array([frame, 0, 0, 0, 1, 0, 0, 0, 0x80, 0x80, 0, 0]);
+const error = (ws, re) => ws.msgs.some((m) => m.t === 'error' && re.test(m.message));
+// a raw WebSocket handshake (headers of our choice, e.g. X-Forwarded-For); resolves with what the server sent back
+function rawJoin(path, headers = '') {
+  return new Promise((resolve) => {
+    const s = net.connect(new URL(base).port || 80, new URL(base).hostname);
+    let got = '';
+    s.on('data', (d) => { got += d.toString('latin1'); });
+    s.on('close', () => resolve(got));
+    s.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n${headers}` +
+      'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
+    setTimeout(() => s.destroy(), 2000);
+  });
+}
 
 const wasm = await fetch(`${http}/ctr_web.wasm`, { headers: { 'accept-encoding': 'gzip' } });
 if (wasm.headers.get('content-encoding') !== 'gzip') fail('wasm not served gzipped');
@@ -42,6 +59,38 @@ await until('host welcome', () => host.msgs.some((m) => m.t === 'welcome' && m.s
 const guest = await join(room, 'Guest');
 await until('guest in room', () => host.msgs.some((m) => m.t === 'room' && m.players.length === 2), 3000);
 ok('host and guest in one room');
+
+// race rules: only the host starts, characters are distinct, nobody starts while someone races
+guest.send(JSON.stringify({ t: 'start' }));
+await until('guest start refused', () => error(guest, /only the host/), 3000);
+guest.send(JSON.stringify({ t: 'pick', character: 0 })); // the host's
+await until('taken character refused', () => error(guest, /taken/), 3000);
+// inputs from someone not in a race are not relayed
+guest.send(input(1));
+await new Promise((r) => setTimeout(r, 500));
+if (host.inputs.length) fail('input relayed from a player in the lobby');
+host.send(JSON.stringify({ t: 'start' }));
+await until('race started', () => [host, guest].every((ws) => ws.msgs.some((m) => m.t === 'start' && m.roster.length === 2)), 3000);
+guest.send(input(3));
+await until('race input relayed with the sender slot', () => host.inputs.some((b) => b.length === 13 && b[0] === 1 && b[1] === 3), 3000);
+host.send(JSON.stringify({ t: 'start' }));
+await until('start while racing refused', () => error(host, /still racing/), 3000);
+for (const ws of [host, guest]) ws.send(JSON.stringify({ t: 'lobby' }));
+await until('both back in the lobby', () => host.msgs.at(-1)?.t === 'room' && host.msgs.at(-1).players.every((p) => p.inLobby), 3000);
+ok('race rules: host only, distinct characters, not while racing; inputs relayed only from racers');
+
+// a racer whose page froze (no input, but the browser still answers pings) is dropped: the others wait for it
+const stallRoom = code();
+const racer = await join(stallRoom, 'Racer', true);
+await until('racer welcome', () => racer.msgs.some((m) => m.t === 'welcome'), 3000);
+const frozen = await join(stallRoom, 'Frozen');
+await until('frozen in room', () => racer.msgs.some((m) => m.t === 'room' && m.players.length === 2), 3000);
+racer.send(JSON.stringify({ t: 'start' }));
+let frame = 0;
+const keepRacing = setInterval(() => racer.send(input(frame++ & 0xff)), 1000);
+const stallStart = Date.now();
+const stalled = until('racer sending no input dropped', () => racer.msgs.some((m) => m.t === 'left' && m.slot === 1), 50000)
+  .then(() => { clearInterval(keepRacing); return (Date.now() - stallStart) / 1000; });
 
 const dup = await join(room, 'Dup', true);
 await until('duplicate room refused', () => dup.msgs.some((m) => m.t === 'error'), 3000);
@@ -76,5 +125,18 @@ await until('silent client dropped', () => host.msgs.slice(seen).some((m) => m.t
 ok(`silent client dropped after ${((Date.now() - t0) / 1000).toFixed(0)} s, host still connected: ${host.readyState === WebSocket.OPEN}`);
 if (host.readyState !== WebSocket.OPEN) fail('host lost its connection while idle');
 raw.destroy();
+ok(`racer sending no input dropped after ${(await stalled).toFixed(0)} s, the other racer kept: ${racer.readyState === WebSocket.OPEN}`);
+if (racer.readyState !== WebSocket.OPEN) fail('the racer still sending inputs was dropped');
+racer.close();
+
+// unknown room codes: 10 tries per address and minute, then refused even for a room that exists. The address is
+// read from X-Forwarded-For (the test runs on a private network, like a reverse proxy): a random one per run.
+const fakeIp = `X-Forwarded-For: 203.0.113.9, 198.51.100.${1 + Math.floor(Math.random() * 254)}\r\n`;
+let tries = 0;
+while (tries < 12 && !/Too many/.test(await rawJoin(`/ws?room=${code()}&name=Guess&v=${build}`, fakeIp))) tries++;
+if (tries !== 10) fail(`unknown room codes: refused after ${tries} tries instead of 10`);
+if (!/Too many/.test(await rawJoin(`/ws?room=${room}&name=Guess&v=${build}`, fakeIp))) fail('existing room joined after too many tries');
+if (/Too many/.test(await rawJoin(`/ws?room=${room}&name=Other&v=${build}`, 'X-Forwarded-For: 198.51.100.255\r\n'))) fail('another address refused');
+ok('unknown room codes: 10 tries per address, then refused (address from X-Forwarded-For)');
 host.close();
 console.log('all server checks passed');

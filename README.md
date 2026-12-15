@@ -49,7 +49,10 @@ Environment variables:
 The container runs as `nobody`, has a Docker healthcheck and stops cleanly on `docker stop`.
 `docker logs` shows one line per player joining or leaving a room.
 The server sends a strict Content-Security-Policy and `nosniff` / `no-referrer` headers; add HSTS on the reverse proxy.
-A client flooding messages (more than 600 in 5 s, a race needs about 30 per second) is disconnected.
+A client flooding messages (more than 600 in 5 s, a race needs about 30 per second) is disconnected, and so is a player
+who sends no input for 30 s during a race (a frozen page would make the others wait).
+Room codes are short: an address that tries 10 unknown codes in a minute can't join any room until the minute ends.
+Behind a reverse proxy on a private network, the player's address is the last one the proxy adds to `X-Forwarded-For`.
 
 ### Behind a reverse proxy (HTTPS)
 
@@ -74,12 +77,13 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # per-player limits (unknown room codes)
     }
 }
 ```
 
 [SWAG](https://docs.linuxserver.io/general/swag/) (`/config/nginx/proxy-confs/ctr.subdomain.conf`; its `proxy.conf` already
-forwards the WebSocket headers):
+forwards the WebSocket and `X-Forwarded-For` headers):
 
 ```nginx
 server {
@@ -111,19 +115,21 @@ into `web/pad-profiles.js` (data only, no code change).
 
 ```sh
 mkdir -p assets && cp /path/to/ctr-u.bin assets/
-scripts/smoke-web.sh 60        # headless browser: lobby → race, screenshots in out/
-TEST=net-web scripts/smoke-web.sh 40   # two players in one room, then a disconnect
-# server limits and timeouts (no browser, no disc; needs the ctr-web container from above, ~45 s)
+scripts/smoke-web.sh 60        # headless browser: lobby → race, screenshots and log in out/
+TEST=net-web scripts/smoke-web.sh 40   # two players in one room: sync, menu, hidden tab, disconnect, bot, quit
+TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # same with 50 ms added to every packet, each way
+# server rules, limits and timeouts (no browser, no disc; needs the ctr-web container from above, ~50 s)
 docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
+# lockstep buffers of web/net.js (no browser, no server)
+docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
 ```
+
+More options (characters, tracks, 8 players, end of race) are listed at the top of `scripts/smoke-web.sh` and in `CLAUDE.md`.
 
 ## Update upstream
 
-```sh
-git -C upstream pull origin master
-git add upstream
-scripts/smoke-web.sh 60        # a patch that no longer applies fails the build
-```
+Follow [docs/upstream-update.md](docs/upstream-update.md): `scripts/upstream-check.sh` shows which of our patches break
+at which upstream commit, then update in small steps, fix the patches, check the online audit and run the tests.
 
 ## Layout
 
@@ -133,7 +139,9 @@ patches/   our changes to upstream
 src/       our C code + web CMake build
 web/       page (pads.js: gamepads, pad-profiles.js: pad layouts, icons/: Kenney Input Prompts, CC0)
 server/    Rust server (page + WebSocket room relay)
-tests/     browser tests (Playwright) and server test (Node)
+scripts/   build/test helpers: smoke tests, patch editing, upstream update check
+tests/     browser tests (Playwright), server and net.js tests (Node)
+docs/      online-audit.md (engine sites that assume one local player), upstream-update.md
 ```
 
 ## Release

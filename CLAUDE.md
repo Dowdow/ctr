@@ -22,7 +22,7 @@ docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver
             upstream-update.md: how to update upstream (steps, fixing patches, audit, tests)
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
 scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh
-tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs (Node, no browser/disc)
+tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node, no browser/disc)
 .github/    workflows/image.yml: on push to main, build the prod image, run tests/server-web.mjs, push to ghcr.io
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
 assets/     the user's ctr-u.bin (ignored by git and docker)
@@ -44,7 +44,9 @@ git submodule update --init                       # after a clone
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
 scripts/smoke-web.sh 60                           # headless Chromium test (lobby → race) → out/web-NN.png + out/web.log
 CHROME_GL=gl scripts/smoke-web.sh 60              # same, rendered through Mesa instead of SwiftShader
-docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080   # server limits/timeouts (container ctr-web running, ~45 s)
+docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080   # server rules/limits/timeouts (container ctr-web running, ~50 s)
+docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js        # lockstep buffers of web/net.js (no browser)
+TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # online test with 50 ms added to every packet each way (tc netem)
 docker build --target native -t ctr:native .      # native 32-bit Linux build + upstream ctest (5 tests)
 docker build --target native-run -t ctr:native-run .
 docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-run 25   # native game under Xvfb
@@ -64,9 +66,10 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Decisions
 
 - Server: **Rust** (user's choice), axum + tower-http.
-- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), env `MAX_ROOMS` (64), SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images. Logs: one line per join/leave (with reason)/refusal in `docker logs`. Clients over 600 messages per 5 s are dropped (a flood would fill the others' queues; the window absorbs the burst after a network stall). Names stripped of control characters. Headers: strict CSP (`script-src 'self' 'wasm-unsafe-eval'`, so no inline scripts: `pad-test.js` is separate), `nosniff`, `no-referrer`, COOP. Works with `read_only`, `cap_drop: ALL`, `no-new-privileges` (README compose).
+- Server hardening: ping every 15 s, client dropped after 40 s of silence, 1 KB max message, 1024-message queue per client (full → kicked), env `MAX_ROOMS` (64), SIGTERM handled, runs as `nobody`, HEALTHCHECK, `Cargo.lock` + pinned base images. Logs: one line per join/leave (with reason)/refusal in `docker logs`. Clients over 600 messages per 5 s are dropped (a flood would fill the others' queues; the window absorbs the burst after a network stall). Names stripped of control characters. A racer that sends no input for 30 s is dropped (a frozen page still answers pings, and lockstep waits for it). Binary inputs are relayed only from players in the race. Unknown room codes: 10 tries per address and minute, then every join from it is refused (address = TCP peer, or the last `X-Forwarded-For` entry when the peer is a private/loopback address, i.e. the reverse proxy). Headers: strict CSP (`script-src 'self' 'wasm-unsafe-eval'`, so no inline scripts: `pad-test.js` is separate), `nosniff`, `no-referrer`, COOP. Works with `read_only`, `cap_drop: ALL`, `no-new-privileges` (README compose).
 - Build id: the Docker build hashes the page + wasm, writes it into `web/net.js` (`__BUILD__`) and `/app/version`; the server refuses a page from another build ("reload the page"). wasm/js are served pre-gzipped (2.4 MB → 0.8 MB).
 - Networking: **deterministic lockstep** (exchange pad inputs per frame), WebSocket relay in the Rust server for v1, 2–4 frames of input delay. Rollback (`native_savestate.c`) / WebRTC only if needed.
+- Server sockets use `TCP_NODELAY` (no Nagle): inputs are tiny messages, Nagle held each one until the previous was acknowledged. Measured with `LATENCY` (tc netem, added each way between pages and server; delay between players ≈ 2×), 3-frame input delay, frames/s before → after: 25 ms 30 → 30 (hidden tab 23 → 28), 50 ms 20 → 30, 80 ms 13 → 24, 150 ms 8 → 12. So up to ~100 ms between players the race runs at full speed; beyond, raise `INPUT_DELAY` or look at rollback. Traces stay identical at every latency (with 15 ms jitter too).
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
 - Adventure code is not deleted, only bypassed.
 - Original menus and pause will change or disappear with multiplayer; don't polish them.
@@ -75,8 +78,8 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 ## How the web build works
 
-- `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`.
-- `web/boot.js` writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`. The .bin can be picked or dropped; a copy is kept in the browser's private storage for the site (OPFS, secure origins only: https or localhost) so the next visit starts without picking it ("Forget this disc" removes it). Only a disc of the expected size (605,698,800 bytes) is remembered, and a remembered file of another size (copy cut short) is dropped at load.
+- `src/CMakeLists.txt` compiles `upstream/main.c` (unity build) with Emscripten (`emscripten/emsdk:4.0.20`): ASYNCIFY, WebGL2, `-sINVOKE_RUN=0`. No `CTR_INTERNAL` (upstream's developer build): its keys (F8 load state, F9 replay…) act on one client only and would desync an online race (`docs/online-audit.md`, "Local input outside the pads").
+- `web/boot.js` enables Start only once the engine is initialized (`onRuntimeInitialized`: `Module.FS` exists before the wasm is ready; on a slow connection a remembered disc made Start clickable too early and crashed `FS.writeFile`, found with `LATENCY=50`), then writes the chosen .bin into the virtual FS (`/assets/ctr-u.bin`, in memory, ~600 MB per tab) then calls `main()`. The .bin can be picked or dropped; a copy is kept in the browser's private storage for the site (OPFS, secure origins only: https or localhost) so the next visit starts without picking it ("Forget this disc" removes it). Only a disc of the expected size (605,698,800 bytes) is remembered, and a remembered file of another size (copy cut short) is dropped at load.
 - Tests: the Playwright container shares the server container's network (`--network container:ctr-web`, URL `http://localhost:8080`) so the page is a secure origin; `tests/smoke-web.mjs` uses a profile on disk (the temporary one's quota is too small for the disc) and checks the disc is remembered (`[test] disc remembered: yes`).
 - Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL · 010 driver → view mapping: every `pushBuffer[driverID]` / `cameraDC[driverID]` goes through `CTR_DRIVER_VIEW` / `CTR_DRIVER_CAMERA` (`src/web_view.h`, offline defaults in `include/common.h`); online the local driver gets view 0, the others a scratch view that draws nowhere; camera init and the camera's look-back pad use the mapping too; missile target from the kart online · 011 humans vs views (`src/web_humans.h`, defaults in `include/common.h`): number of humans for rules (item odds, bot targets, starting grid, rank icons), local human for sounds (engine, turbo, skid, wall, crash, terrain, bot voice lines) / results / HUD instances / visibility, look-back read from the pad, menu RNG and no pad auto-pause online. · 012 hidden tab: the vblank wait calls `WebPlatform_HiddenYield` (`src/web_platform.c`) instead of sleeping. · 013 characters online: extra model slots (3 → 8) loaded by `WebNet_LoadCharacterModels`, MEMPACK arena +2 MiB.
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
@@ -101,7 +104,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Online races (phase 3, lockstep)
 
 - Server: `/ws?room=name` in `server/src/main.rs`. JSON lobby (`welcome`, `room`, `pick`, `settings`, `lobby`, `start`, `left`, `hash`, `error`); 12-byte binary inputs `[frame][buttons][sticks]`, relayed with the sender's slot prepended. The server never simulates.
-- Page: `web/net.js` (room + lockstep buffers, input delay from the server: env `INPUT_DELAY`, default 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–15) and that everyone is in the lobby. Names 2–16 characters, room codes exactly 4 letters/digits: checked by the page (buttons disabled) and refused by the server.
+- Page: `web/net.js` (room + lockstep buffers, input delay from the server: env `INPUT_DELAY`, default 3 frames), lobby UI in `web/boot.js`: home (name, solo / host a room / join with a 4-letter code, `?room=CODE` invite link) → room (players, 4×4 character grid locked when taken, track/laps chosen by the host only). Host = lowest slot; the server checks host, distinct characters (IDs 0–15) and that everyone is in the lobby. Names 2–16 characters, room codes exactly 4 letters/digits: checked by the page (buttons disabled) and refused by the server. The first input received for a frame is kept (a second one could reach clients before and after they play it); one for a frame already played is dropped. If the engine crashes, `Module.onAbort` leaves the room (the others would wait for our inputs).
 - SDL only listens to the keyboard on the canvas (`SDL_EMSCRIPTEN_KEYBOARD_ELEMENT=canvas` set in `Module.preRun`), otherwise it swallows typing in the lobby.
 - Engine (`src/web_race.c` + patch 008): humans are drivers 0..n-1 on every client (sorted by slot), bots fill the rest. Each race frame `WebNet_InstallRemotePads` sends the local pad for frame+3 and waits (asyncify) for every human's pad, then installs them in `gamepad[0..n-1]`. Fixed 32 ms frame time, RNG reset before driver birth. Views: see patch 010 (driver → view mapping); the HUD loop starts at the local driver's thread (`WebNet_HudThread`).
 - Characters online: all 16, distinct. The 1P arcade pack of driver 0's character holds it plus 7 others; `WebNet_LoadCharacterModels` (patch 013, in `LOAD_DriverMPK`) loads the high-LOD model of each human whose character is not in the pack into the extra model slots (8 on the web instead of 3, found by name at birth), then gives humans their characters and bots the pack's leftovers. The web MEMPACK arena is 2 MiB bigger than the PSX one (`platform/native_memory.c`, and the PSX pointer window in `226_00_DrawLevelOvr1P.c`): 7 extra models on Polar Pass leave ~1.9 MB free (log `[net] free memory before driver birth`).
@@ -122,7 +125,6 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Nitros Oxide (not playable in the original) used to run out of MEMPACK memory on some tracks (Polar Pass); fine since the bigger web arena (patch 013), solo and online.
 - Canvas is fixed at 800×600 (scaling via CSS broke the viewport; do it on the SDL side).
 - Perf: "GPU stall due to ReadPixels" — the synchronous VRAM readback will be a hotspot.
-- Debug keys from upstream (`CTR_INTERNAL`: F1 wireframe, F2 textureless…) are still active.
 
 ## Upstream facts
 
@@ -136,8 +138,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 Phase 3 — multiplayer:
 1. ✅ All 16 characters online (patch 013, Oxide included).
-2. Test over the internet (real latency, 3-frame delay), then network optimizations if needed (batching, send changes only, WebRTC).
-3. Cups online (user's wish, soon): in the room, the host picks "single track" or "cup" (4 tracks, points per place, standings after each race, like the original VS/arcade cups). The engine has cup mode (`gameMode2 & CUP_ANY_KIND`, `standingsPoints`); points are counted for driver 0 only today (`docs/online-audit.md`, SIM-HUMANS 8), and the room must chain the 4 races and show standings.
+2. Cups online (user's wish, soon): in the room, the host picks "single track" or "cup" (4 tracks, points per place, standings after each race, like the original VS/arcade cups). The engine has cup mode (`gameMode2 & CUP_ANY_KIND`, `standingsPoints`); points are counted for driver 0 only today (`docs/online-audit.md`, SIM-HUMANS 8), and the room must chain the 4 races and show standings.
 
 Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
 
@@ -145,8 +146,8 @@ Releases (user's plan):
 - `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
 - `0.2.0` tagged on 2026-12-12: end of race online, patches 010/011, desync fixes.
 - `0.3.0` tagged on 2026-12-15: online race menu instead of the pause, disc drag and drop + remembered in the browser (OPFS), online audit doc.
-- `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit). The real internet test (item 2) was not done yet: do it on 0.4.0 and fix in 0.4.x.
-- `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups (item 3) not in it.
+- `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit).
+- `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups not in it.
 - Upstream updated on 2026-12-15 (after 0.5.0): `8701b4e89` → `654b71bd6` (47 cleanup refactors), patches 002/010/011/013 fixed, audit unchanged, procedure written (`docs/upstream-update.md`).
 - Tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
@@ -158,4 +159,5 @@ Later (user's ideas, not planned yet):
 - Dynamic resolution / responsive page, maybe playable on mobile (touch controls).
 - Finer rendering where cheap (internal resolution, texture filtering…), without big renderer changes.
 
-Deferred: canvas scaling (SDL side), read the remembered .bin from OPFS in chunks instead of ~600 MB in memory, disable upstream debug keys.
+Deferred: canvas scaling (SDL side), read the remembered .bin from OPFS in chunks instead of ~600 MB in memory.
+- Internet tests: done by the user as they go (not a to-do item). Simulated latency: `LATENCY=ms[,jitter]` in `scripts/smoke-web.sh`.

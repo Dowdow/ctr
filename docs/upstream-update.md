@@ -78,13 +78,16 @@ TEST=net-web FINISH=1 scripts/smoke-web.sh 60    # end of race, back to the room
 TEST=net-web FINISH=gone scripts/smoke-web.sh 60
 TEST=net-web FINISH=timeout scripts/smoke-web.sh 60
 docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
+TEST=net-web LATENCY=50 scripts/smoke-web.sh 40  # with network latency (see the numbers in CLAUDE.md)
 ```
 
-Look at a screenshot (`out/web-NN.png`), not only the logs. The hidden-tab check (needs ≥ 80 % of the
-visible frame rate) is sensitive to machine load in the heaviest case (`HUMANS=8 TRACK=12`): it once read
-23–24 frames/s right after other builds, then 28–29 on both the old and the new pin. Rerun before
-suspecting the update, and if it fails again compare with the old pin (check out the old commit and the
-committed `patches/`, run the same test). In the network logs, `[test] traces
+`[test] debug keys off` in `out/web.log` matters too: upstream may add developer keys outside `CTR_INTERNAL`
+(rerun the "Local input outside the pads" search of `docs/online-audit.md`).
+
+Look at a screenshot (`out/web-NN.png`), not only the logs. If a check fails, compare with the old pin
+(check out the old commit and the committed `patches/`, run the same test) before blaming the update. The
+hidden-tab check (≥ 80 % of the visible frame rate) used to fail now and then at 23–24 frames/s: that was
+Nagle's algorithm on the server sockets (fixed with `TCP_NODELAY`), not machine load. In the network logs, `[test] traces
 identical` and no `DESYNC` are what matter: upstream refactors are meant to keep behaviour, and a desync
 is the first sign they did not (or that a hook was lost).
 

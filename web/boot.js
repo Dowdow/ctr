@@ -1,6 +1,7 @@
 // Loads the player's ctr-u.bin into the virtual file system, then starts main().
 const $ = (id) => document.getElementById(id);
 let disc = null;
+let engineReady = false; // Module.FS exists as soon as ctr_web.js loads, but is usable only once the wasm is initialized
 
 var Module = {
   canvas: $('canvas'),
@@ -10,10 +11,12 @@ var Module = {
   preRun: [() => { Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas'; }],
   print: (t) => console.log(t),
   printErr: (t) => console.error(t),
-  onRuntimeInitialized() { if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.'; refresh(); },
+  onRuntimeInitialized() { engineReady = true; if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.'; refresh(); },
+  // the engine crashed: leave the room, or the others would wait for our inputs (a lost player becomes a bot)
+  onAbort: () => net.leave(),
 };
 
-function refresh() { $('start').disabled = !(disc && Module.FS); }
+function refresh() { $('start').disabled = !(disc && engineReady); }
 
 // The disc is picked, dropped, or remembered from a previous visit: a copy is kept in this browser's private
 // storage for this site (OPFS, https or localhost only), never sent anywhere. Removed by "Forget" or by clearing the site's data.
@@ -63,7 +66,14 @@ $('screen').addEventListener('click', (e) => { if (!$('canvas').hidden && !e.tar
 $('start').addEventListener('click', async () => {
   $('start').disabled = true;
   $('status').textContent = 'Reading the disc…';
-  const bytes = new Uint8Array(await disc.arrayBuffer());
+  let bytes;
+  try {
+    bytes = new Uint8Array(await disc.arrayBuffer());
+  } catch (e) { // not enough memory, or the file moved since it was picked
+    $('status').textContent = `Could not read the disc (${e.message}). Close other tabs or pick the file again.`;
+    refresh();
+    return;
+  }
   const FS = Module.FS;
   FS.mkdirTree('/assets');
   // shortcut: the whole disc is held in memory (~600 MB), switch to chunked reads (Blob.slice) if RAM becomes an issue
