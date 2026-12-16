@@ -38,6 +38,7 @@ browser() {
 browser solo 15
 browser solo-cup 0 CUP=1
 browser net 40 TEST=net-web
+browser net-cheats 40 TEST=net-web CHEATS=1
 browser net-8-humans 40 TEST=net-web HUMANS=8
 browser net-latency-50 40 TEST=net-web LATENCY=50
 browser finish-cup 40 TEST=net-web FINISH=1

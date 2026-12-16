@@ -18,8 +18,8 @@ const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng
 /** @typedef {{ slot: number, character: number }} RosterEntry */
 /** @typedef {{ slot: number, name: string, character: number, inLobby: boolean }} RoomPlayer */
 /** cup: 0 = single race, 1..4 = arcade cup; cupRace: cup races counted so far (4 = over); points: per character
- * @typedef {{ t: 'room', host: number, track: number, laps: number, cup: number, cupRace: number, points: number[], players: RoomPlayer[] }} RoomMessage */
-/** @typedef {{ t: 'start', track: number, laps: number, cup: number, cupRace: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
+ * @typedef {{ t: 'room', host: number, track: number, laps: number, cheats: number, difficulty: number, cup: number, cupRace: number, points: number[], players: RoomPlayer[] }} RoomMessage */
+/** @typedef {{ t: 'start', track: number, laps: number, cheats: number, difficulty: number, cup: number, cupRace: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
 /** @typedef {{ slot: number, frame: number, hash: number }} Hash */
 /** Server → page JSON messages (server/src/main.rs). @typedef {RoomMessage | StartMessage
  *   | { t: 'welcome', slot: number } | { t: 'error', message: string } | { t: 'left', slot: number, after: number }
@@ -46,7 +46,8 @@ const net = {
     }
     return [...first.values()].sort((p, q) => p.frame - q.frame);
   },
-  race: { humans: 1, me: 0, characters: [0] }, // read by the engine when the lobby resolves
+  // read by the engine when the lobby resolves; cheats: engine bits, difficulty: bots 0-3 (src/web_race.c)
+  race: { humans: 1, me: 0, characters: [0], cheats: 0, difficulty: 1 },
   slot: -1,                    // our slot in the room, -1 = offline
   /** @type {WebSocket | null} */
   ws: null,
@@ -107,7 +108,7 @@ const net = {
     if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
     else if (m.t === 'room') this.onRoom?.(m);
     else if (m.t === 'error') this.onError?.(m.message);
-    else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode); this.onStart?.(m); }
+    else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty); this.onStart?.(m); }
     else if (m.t === 'left') { const d = this.driverOf.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
     else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
     else if (m.t === 'pong' && typeof m.id === 'number') this.ping = Math.round(performance.now() - m.id);
@@ -115,12 +116,12 @@ const net = {
 
   // --- lockstep -----------------------------------------------------------------
   /** @param {RosterEntry[]} roster */
-  begin(roster, delay = 3, testMode = false) {
+  begin(roster, delay = 3, testMode = false, cheats = 0, difficulty = 1) {
     this.delay = delay;
     this.testItems = testMode && URL_PARAMS.has('testitems');
     this.testFinish = testMode ? Number(URL_PARAMS.get('testfinish')) || 0 : 0;
     this.traces.clear();
-    this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character) };
+    this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character), cheats, difficulty };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
     this.inputs = new Map();
     this.left = new Map();
@@ -136,9 +137,9 @@ const net = {
     for (const d of this.driverOf.values()) if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? this.delay - 1);
     this.waiter?.();
   },
-  /** @param {number} character */
   // ?testfinish works in solo without the server's test mode: nobody else's race to desync
-  solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; this.testFinish = Number(URL_PARAMS.get('testfinish')) || 0; },
+  /** @param {number} character @param {number} cheats @param {number} difficulty */
+  solo(character, cheats = 0, difficulty = 1) { this.race = { humans: 1, me: 0, characters: [character], cheats, difficulty }; this.testFinish = Number(URL_PARAMS.get('testfinish')) || 0; },
 
   /** @param {DataView} dv slot (u8), frame, buttons, sticks (u32 little endian) */
   onInput(dv) {

@@ -84,6 +84,24 @@ for (const ws of [host, guest]) ws.send(JSON.stringify({ t: 'lobby' }));
 await until('both back in the lobby', () => host.msgs.at(-1)?.t === 'room' && host.msgs.at(-1).players.every((p) => p.inLobby), 3000);
 ok('race rules: host only, distinct characters, not while racing; inputs relayed only from racers');
 
+// race options: cheats limited to the allowed bits (no invisibility 0x8000), one starting item at most, laps 1-7,
+// bot difficulty 0-3 (medium by default), sent to everyone in "start"
+{
+  const optRoom = code();
+  const h = await join(optRoom, 'OptHost', true);
+  await until('options host welcome', () => h.msgs.some((m) => m.t === 'welcome'), 3000);
+  const lastRoom = () => h.msgs.findLast((m) => m.t === 'room');
+  if (lastRoom().difficulty !== 1 || lastRoom().cheats !== 0) fail('default options');
+  h.send(JSON.stringify({ t: 'settings', track: 3, laps: 1, cheats: 0x200 | 0x80000 | 0x8000 | 0x1, difficulty: 9 }));
+  await until('options set', () => lastRoom().laps === 1 && lastRoom().cheats === (0x200 | 0x80000) && lastRoom().difficulty === 3, 3000);
+  h.send(JSON.stringify({ t: 'settings', track: 3, laps: 3, cheats: 0x400 | 0x400000 | 0x10000 }));
+  await until('two starting items dropped', () => lastRoom().cheats === 0x10000 && lastRoom().difficulty === 1, 3000);
+  h.send(JSON.stringify({ t: 'start' }));
+  await until('options in start', () => h.msgs.some((m) => m.t === 'start' && m.cheats === 0x10000 && m.difficulty === 1), 3000);
+  h.close();
+  ok('race options: allowed cheats only, one starting item, 1 lap, bot difficulty');
+}
+
 // cups: the server picks the cup's tracks, counts the host's result once per race (9/6/3/1 by character),
 // locks characters until the cup is over, starts a new cup after the 4th race
 {

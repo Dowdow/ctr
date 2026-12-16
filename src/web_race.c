@@ -34,6 +34,9 @@ global_variable u32 g_netHudSeed = 1, g_netSimSeed;
 global_variable int g_netHudSeedActive;
 
 EM_JS(int, WebNet_JsHumans, (void), { return Module.ctrNet.race.humans; });
+// race options picked in the lobby (web/boot.js), solo and online: engine cheat bits, bot difficulty 0-3
+EM_JS(u32, WebRace_JsCheats, (void), { return Module.ctrNet.race.cheats >>> 0; });
+EM_JS(int, WebRace_JsDifficulty, (void), { return Module.ctrNet.race.difficulty; });
 EM_JS(int, WebNet_JsMe, (void), { return Module.ctrNet.race.me; });
 EM_JS(int, WebNet_JsCharacter, (int i), { return Module.ctrNet.race.characters[i]; });
 // both write buttons, sticks of every human driver into out[] (2 u32 each)
@@ -611,7 +614,7 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	int track = cfg & 0xff, character = (cfg >> 8) & 0xff, laps = (cfg >> 16) & 0xff, cup = (cfg >> 24) & 0xff;
 	if (track > TURBO_TRACK) track = CRASH_COVE;
 	if (character > NITROS_OXIDE) character = CRASH_BANDICOOT;
-	if (laps != 3 && laps != 5 && laps != 7) laps = 3;
+	if (laps != 1 && laps != 3 && laps != 5 && laps != 7) laps = 3;
 
 	struct GameTracker *gt = GAME_TRACKER;
 	// loading the main menu used to close the "Quit? yes/no" box; we skip that menu, so close it here
@@ -622,6 +625,17 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	gt->boolDemoMode = 0;
 	gt->numPlyrNextGame = 1; // 1 human: the loader fills the other 7 slots with bots (LOAD_Robots1P)
 	gt->numLaps = (u8)laps;
+	// cheats for everyone (same bits on every client: they are read by the simulation), the main menu's ones are
+	// unreachable. Permanent invisibility is left out on purpose (docs/online-audit.md).
+	const u32 cheats = CHEAT_WUMPA | CHEAT_MASK | CHEAT_TURBO | CHEAT_BOMBS | CHEAT_ENGINE | CHEAT_ICY | CHEAT_TURBOPAD | CHEAT_TURBOCOUNT;
+	gt->gameMode2 = (gt->gameMode2 & ~CHEAT_ALL) | (WebRace_JsCheats() & cheats);
+	// bot difficulty as the original's arcade menu sets it (MM_MenuFlow.c: easy, medium, hard); extreme = its
+	// "super hard" cheat on top of hard. Never set before: the skipped menu left 0, easier than easy.
+	static const int difficulties[4] = {80, 160, 240, 240};
+	const int difficulty = WebRace_JsDifficulty();
+	gt->arcadeDifficulty = difficulties[difficulty >= 0 && difficulty <= 3 ? difficulty : 1];
+	if (difficulty == 3)
+		gt->gameMode2 |= CHEAT_SUPERHARD;
 	g_characterIDs[0] = (s16)character;
 	WebNet_ReadRace(character);
 	// solo cup: the engine's own arcade cup (as the original cup menu sets it up, MM_CupSelect.c); its standings

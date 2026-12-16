@@ -87,6 +87,14 @@ if (process.env.FINISH === '1') await a.selectOption('#mode', '1');
 else await a.selectOption('#track', track);
 await b.waitForFunction((t) => document.getElementById('track').value === t, track, { timeout: 5000 });
 log.push('[test] guest sees the host track');
+// CHEATS=1: every cheat on (infinite bombs as the starting item) and extreme bots: the race must stay in sync
+if (process.env.CHEATS) {
+  await a.selectOption('#item', '4194304');
+  for (const box of await a.$$('#cheats input')) await box.check();
+  await a.selectOption('#difficulty', '3');
+  await b.waitForFunction(() => document.getElementById('difficulty').value === '3' && [...document.querySelectorAll('#cheats input')].every((i) => i.checked), null, { timeout: 5000 });
+  log.push('[test] guest sees the host cheats');
+}
 log.push(`[test] ${humans} players in the room, guest page is driver ${B}`);
 await a.screenshot({ path: `${out}/net-lobby.png` });
 await a.click('#go');
@@ -145,6 +153,11 @@ log.push(`[test] finished: ${await b.evaluate((B) => {
   const first = (field, bit) => [...net.traces].find(([, v]) => v[TRACE_FIELDS.indexOf(field)] & bit)?.[0] ?? 'no';
   return `driver0 ${first('driver0.actions', 0x2000000)}, driver${B} ${first(`driver${B}.actions`, 0x2000000)}, race end ${first('gameMode1', 0x200000)}`;
 }, B)}`);
+if (process.env.CHEATS) {
+  // Max Wumpa: every kart, bots included, has 99 fruit from the start (read from the guest's traces)
+  const wumpa = await b.evaluate(() => { const v = net.traces.get(Math.max(...net.traces.keys())); return Array.from({ length: 8 }, (_, d) => v[TRACE_FIELDS.indexOf(`driver${d}.wumpa`)]); });
+  log.push(`[test] cheats applied: ${wumpa.every((w) => w === 99) ? 'OK' : `FAILED (wumpa ${wumpa})`}`);
+}
 log.push(diff.length ? `[test] TRACE DIFF (first frame per field): ${diff.slice(0, 15).map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`).join(', ')}` : '[test] traces identical');
 if (finish === 'gone') {
   // the host left: the guest's race ends without it and the guest goes back to the room

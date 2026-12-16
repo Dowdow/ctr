@@ -101,6 +101,32 @@ const CUPS = [['Wumpa Cup', [3, 4, 2, 14]], ['Crystal Cup', [6, 0, 1, 8]], ['Nit
 const modeSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('mode')));
 CUPS.forEach(([name], i) => modeSelect.add(new Option(String(name), String(i + 1))));
 const CUP_COUNTDOWN = 10; // seconds in the room between two cup races
+// Cheats: engine gameMode2 bits (values of #item and the #cheats checkboxes, src/web_race.c), for everyone
+const cheatBoxes = () => /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('#cheats input')]);
+const cheatsValue = () => Number($('item').value) | cheatBoxes().reduce((m, b) => m | (b.checked ? Number(b.value) : 0), 0);
+/** @param {number} cheats */
+function showCheats(cheats) {
+  $('item').value = String([...$('item').querySelectorAll('option')].map((o) => Number(o.value)).find((v) => v && cheats & v) ?? 0);
+  cheatBoxes().forEach((b) => { b.checked = (cheats & Number(b.value)) !== 0; });
+}
+/** @param {boolean} disabled */
+function lockOptions(disabled) { for (const e of [$('laps'), $('difficulty'), $('item'), ...cheatBoxes()]) e.disabled = disabled; }
+// short list for the room banner, e.g. "icy tracks, infinite bombs"
+/** @param {number} cheats */
+const cheatNames = (cheats) => [...$('item').querySelectorAll('option'), ...cheatBoxes().map((b) => b.parentElement)]
+  .filter((e) => { const v = Number(/** @type {HTMLInputElement} */ (e.querySelector('input') ?? e).value); return v && cheats & v; })
+  .map((e) => e.textContent.trim().toLowerCase()).join(', ');
+// solo options are remembered in this browser
+const SOLO_OPTIONS = 'ctr-solo-options';
+function saveSoloOptions() { localStorage.setItem(SOLO_OPTIONS, JSON.stringify({ laps: $('laps').value, difficulty: $('difficulty').value, cheats: cheatsValue() })); }
+function loadSoloOptions() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SOLO_OPTIONS) || '{}');
+    if (o.laps) $('laps').value = o.laps;
+    if (o.difficulty) $('difficulty').value = o.difficulty;
+    showCheats(Number(o.cheats) || 0);
+  } catch { /* nothing remembered */ }
+}
 // listed alphabetically, each option keeps the engine ID as value
 const trackSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('track')));
 TRACKS.map((n, i) => /** @type {[string, number]} */ ([n, i])).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => trackSelect.add(new Option(n, String(i))));
@@ -162,7 +188,9 @@ $('solo').onclick = () => {
   $('room-title').textContent = 'Solo race';
   $('room-share').hidden = true;
   $('players').replaceChildren();
-  $('mode').disabled = $('laps').disabled = $('go').disabled = false;
+  $('mode').disabled = $('go').disabled = false;
+  lockOptions(false);
+  loadSoloOptions();
   $('standings').hidden = $('room-status').hidden = true;
   soloMode();
   $('host-only').textContent = '';
@@ -220,7 +248,7 @@ net.onRoom = (room) => {
   const racing = room.players.filter((p) => !p.inLobby);
   $('room-status').hidden = !racing.length;
   $('room-status').textContent = `${room.cup ? `${CUPS[room.cup - 1][0]} in progress, race ${Math.min(room.cupRace + 1, 4)}/4` : 'A race is in progress'}`
-    + ` (${racing.map((p) => p.name).join(', ')}): you will join the next one.`;
+    + `${room.cheats ? ` with ${cheatNames(room.cheats)}` : ''} (${racing.map((p) => p.name).join(', ')}): you will join the next one.`;
   const others = room.players.filter((p) => p.slot !== net.slot);
   renderCharacters(room.players.find((p) => p.slot === net.slot)?.character, new Map(others.map((p) => [p.character, p.name])));
   const cup = CUPS[room.cup - 1], over = room.cupRace >= 4, running = cup && room.cupRace > 0 && !over;
@@ -228,7 +256,10 @@ net.onRoom = (room) => {
   // in a cup the track is the cup's next one (the server picks it)
   $('track').value = String(cup ? cup[1][over ? 0 : room.cupRace] : room.track);
   $('laps').value = String(room.laps);
-  $('mode').disabled = $('laps').disabled = !host;
+  $('difficulty').value = String(room.difficulty);
+  showCheats(room.cheats);
+  $('mode').disabled = !host;
+  lockOptions(!host);
   $('go').disabled = !host || racing.length > 0;
   $('track').disabled = !host || !!cup;
   $('host-only').textContent = host ? '' : '(chosen by the host)';
@@ -291,8 +322,9 @@ net.onClose = () => {
 };
 net.onStart = (m) => { stopCountdown(); startRace(m.track, net.race.characters[net.race.me], m.laps); };
 
-const sendSettings = () => net.send({ t: 'settings', track: Number($('track').value), laps: Number($('laps').value), cup: Number($('mode').value) });
-$('track').onchange = $('laps').onchange = () => online && sendSettings();
+const sendSettings = () => net.send({ t: 'settings', track: Number($('track').value), laps: Number($('laps').value), cup: Number($('mode').value),
+  cheats: cheatsValue(), difficulty: Number($('difficulty').value) });
+for (const e of [$('track'), $('laps'), $('difficulty'), $('item'), ...cheatBoxes()]) e.onchange = () => online ? sendSettings() : saveSoloOptions();
 $('mode').onchange = () => online ? sendSettings() : soloMode();
 // solo cup: the engine's own cup (standings screen between races, like the original), it starts on the cup's first track
 function soloMode() {
@@ -303,7 +335,7 @@ function soloMode() {
 }
 $('go').onclick = () => {
   if (online) return net.send({ t: 'start' });
-  net.solo(soloCharacter);
+  net.solo(soloCharacter, cheatsValue(), Number($('difficulty').value));
   startRace(Number($('track').value), soloCharacter, Number($('laps').value), Number($('mode').value));
 };
 function leaveRoom() { stopCountdown(); online = false; net.leave(); history.replaceState(null, '', location.pathname); }

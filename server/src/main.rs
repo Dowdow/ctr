@@ -42,6 +42,11 @@ const CHARACTERS: u8 = 16;
 /// Arcade cups (engine table `ArcadeCups`, upstream game/LOAD/LOAD_Level.c), same list in web/boot.js: Wumpa, Crystal,
 /// Nitro, Crash. Room setting `cup` = 1..4 (0 = single race).
 const CUPS: [[u8; 4]; 4] = [[3, 4, 2, 14], [6, 0, 1, 8], [9, 5, 10, 15], [12, 11, 7, 16]];
+/// Cheats the host may pick (engine `gameMode2` bits, include/namespace_Main.h): Max Wumpa, infinite masks /
+/// turbos / bombs (one of the three: the engine gives only one starting item), super engine, icy tracks, super turbo
+/// pads, turbo counter. Everyone gets them, bots included. Permanent invisibility is left out on purpose.
+const CHEATS: u32 = 0x200 | 0x400 | 0x800 | 0x400000 | 0x10000 | 0x80000 | 0x100000 | 0x8000000;
+const CHEAT_ITEMS: u32 = 0x400 | 0x800 | 0x400000;
 /// Cup points of the first four places, as in the original (`cupPointsPerPosition`, game/UI/UI_CupStandings.c).
 const CUP_POINTS: [u16; 4] = [9, 6, 3, 1];
 /// Limits for a public server: rooms (env MAX_ROOMS), message size, messages queued for a slow client (~10 s of race inputs).
@@ -87,6 +92,10 @@ struct Room {
     players: BTreeMap<u8, Player>,
     track: u8,
     laps: u8,
+    /// engine cheat bits (CHEATS), the same for every player
+    cheats: u32,
+    /// bots: 0 easy, 1 medium, 2 hard, 3 extreme (the engine's "super hard" cheat)
+    difficulty: u8,
     /// 0 = single race, 1..4 = arcade cup (CUPS)
     cup: u8,
     /// cup races counted so far (4 = cup over, the next start begins a new one)
@@ -99,7 +108,7 @@ struct Room {
 
 impl Default for Room {
     fn default() -> Self {
-        Room { players: BTreeMap::new(), track: 3, laps: 3, cup: 0, cup_race: 0, points: [0; CHARACTERS as usize], awaiting_result: false } // Crash Cove, 3 laps
+        Room { players: BTreeMap::new(), track: 3, laps: 3, cheats: 0, difficulty: 1, cup: 0, cup_race: 0, points: [0; CHARACTERS as usize], awaiting_result: false } // Crash Cove, 3 laps
     }
 }
 
@@ -141,7 +150,7 @@ impl Room {
             .map(|(slot, p)| json!({"slot": slot, "name": p.name, "character": p.character, "inLobby": p.in_lobby}))
             .collect();
         self.send_all(text(json!({"t": "room", "host": self.host(), "track": self.track, "laps": self.laps,
-            "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players})), None);
+            "cheats": self.cheats, "difficulty": self.difficulty, "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players})), None);
     }
 
     /// Host asked to start: everyone must be in the lobby with a distinct character.
@@ -170,7 +179,7 @@ impl Room {
             p.last_frame = 0;
             p.last_input = Instant::now();
         }
-        self.send_all(text(json!({"t": "start", "track": track, "laps": self.laps, "cup": self.cup, "cupRace": self.cup_race, "delay": *INPUT_DELAY, "testMode": *TEST_MODE, "roster": roster})), None);
+        self.send_all(text(json!({"t": "start", "track": track, "laps": self.laps, "cheats": self.cheats, "difficulty": self.difficulty, "cup": self.cup, "cupRace": self.cup_race, "delay": *INPUT_DELAY, "testMode": *TEST_MODE, "roster": roster})), None);
         Ok(())
     }
 }
@@ -399,7 +408,11 @@ async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String,
                     }
                     Some("settings") if room.host() == Some(slot) => {
                         room.track = v["track"].as_u64().unwrap_or(3).min(17) as u8;
-                        room.laps = match v["laps"].as_u64() { Some(l @ (3 | 5 | 7)) => l as u8, _ => 3 };
+                        room.laps = match v["laps"].as_u64() { Some(l @ (1 | 3 | 5 | 7)) => l as u8, _ => 3 };
+                        let cheats = v["cheats"].as_u64().unwrap_or(0) as u32 & CHEATS;
+                        // two starting items: the engine would give only one, keep none rather than guess
+                        room.cheats = if (cheats & CHEAT_ITEMS).count_ones() > 1 { cheats & !CHEAT_ITEMS } else { cheats };
+                        room.difficulty = v["difficulty"].as_u64().unwrap_or(1).min(3) as u8;
                         let cup = v["cup"].as_u64().unwrap_or(0).min(CUPS.len() as u64) as u8;
                         if cup != room.cup {
                             room.cup = cup;
