@@ -21,7 +21,7 @@ web/        HTML/JS page (plain JavaScript with JSDoc types, types.d.ts: Emscrip
 docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver 0 = me", with status
             upstream-update.md: how to update upstream (steps, fixing patches, audit, tests)
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
-scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh, typecheck.sh, hooks/pre-commit
+scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh, test-all.sh, typecheck.sh, hooks/pre-commit
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node, no browser/disc)
 .github/    workflows/image.yml: on push to main, type check, build the prod image, run tests/server-web.mjs + net-unit.mjs, push to ghcr.io
 package.json, tsconfig.json  type check only (TypeScript pinned by package-lock.json), see "Type check"
@@ -45,8 +45,9 @@ git submodule update --init                       # after a clone
 git config core.hooksPath scripts/hooks           # after a clone: type check before each commit
 scripts/typecheck.sh                              # JSDoc type check of web/*.js (tsc in Docker, ~2 s)
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
-scripts/smoke-web.sh 60                           # headless Chromium test (lobby → race) → out/web-NN.png + out/web.log
-CHROME_GL=gl scripts/smoke-web.sh 60              # same, rendered through Mesa instead of SwiftShader
+scripts/test-all.sh                               # every test below with a pass/fail summary (~10 min, logs in out/all/): run before a release
+scripts/smoke-web.sh                              # headless Chromium test (lobby → race, 15 s of racing after loading) → out/web-NN.png + out/web.log
+CHROME_GL=gl scripts/smoke-web.sh                 # same, rendered through Mesa instead of SwiftShader
 docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080   # server rules/limits/timeouts (container ctr-web running, ~50 s)
 docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js        # lockstep buffers of web/net.js (no browser)
 TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # online test with 50 ms added to every packet each way (tc netem)
@@ -57,7 +58,8 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 - Dev machine: WSL2 on **Arch Linux** (no apt). Nothing is built on the host, everything goes through Docker.
 - In the user's shell `cat` is a broken `bat` alias: use `/bin/cat`.
-- `scripts/smoke-web.sh` rebuilds the `ctr:web` image and restarts the `ctr-web` container (it runs `docker compose down` first to free port 8080).
+- `scripts/smoke-web.sh` rebuilds the `ctr:web` image and restarts the `ctr-web` container (it runs `docker compose down` first to free port 8080). It fails when the test logs a failed check (`FAIL_MARKERS`: `[test] … FAILED/WRONG/DIFFER/TRACE DIFF/NOT SILENT/ACTIVE/: NO`, `DESYNC`, `[crash]`, `[pageerror]`): tests log every check and go on, so a new check must word its failure with one of these.
+- `scripts/test-all.sh`: builds once, runs type check + `net-unit` + server test in the background (own server container `ctr-web-srv`, the browser tests restart `ctr-web`) while the browser tests run one at a time (solo, solo cup, net, `HUMANS=8`, `LATENCY=50`, the three `FINISH`): each page holds the disc in memory, two browser tests at once don't fit WSL's 7 GB and would skew the frame rate checks. Not in it: `CHROME_GL=gl` (installs Mesa each run) and the native build.
 
 ## Disc image `assets/ctr-u.bin` (strict rules)
 
@@ -164,7 +166,7 @@ Releases (user's plan):
 - `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit).
 - `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups not in it.
 - `0.6.0` tagged on 2026-12-16: upstream updated `8701b4e89` → `654b71bd6` (47 cleanup refactors, patches 002/010/011/013 fixed, procedure in `docs/upstream-update.md`), whole-project audit fixes (stalled racer dropped, crashed engine leaves the room, no developer keys, first input wins, room code guessing limited, Start only once the engine is ready), `TCP_NODELAY` (full speed up to ~100 ms between players), only the focused page reads gamepads, `LATENCY` test option.
-- Since 0.7.0 (not tagged): cups online.
+- `0.8.0` tagged on 2026-12-16: cups (the 4 arcade cups: online run by the room with standings and automatic next race, solo by the engine's cup mode), race-in-progress banner in the room, a host racing alone is no longer dropped ("connection lost"), `scripts/test-all.sh` (every test, fails on any logged failure), shorter solo test.
 - `0.7.0` tagged on 2026-12-16: keyboard read by the page (common racing layout, driving / menu keys, down arrow reverses, Kenney icons following the keyboard layout), frame rate and ping counter, silent lobby (stop sent to the sound chip at once) and muted hidden solo tab, JSDoc types checked by `tsc` (CI + pre-commit hook). Cups postponed.
 - Tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.

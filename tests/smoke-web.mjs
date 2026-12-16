@@ -65,6 +65,9 @@ if (process.env.CUP) {
   process.exit(0);
 }
 await page.click('#go');
+// the race is loaded (the page's loading screen goes away, web/boot.js), then <seconds> of racing (flyover included)
+await page.waitForSelector('#loading', { state: 'hidden', timeout: 90000 });
+log.push('[test] race loaded');
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
 for (let t = 5; t <= Number(secs); t += 5) {
   await page.waitForTimeout(5000);

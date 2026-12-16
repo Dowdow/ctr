@@ -9,8 +9,12 @@
 # container's loopback, both ways): ping page<->server = 2x, input from one player to another = 2x
 set -eu
 cd "$(dirname "$0")/.."
-SECS="${1:-40}"
+# lines of a test log that mean a check failed (also used by scripts/test-all.sh)
+FAIL_MARKERS='\[test\].*(FAILED|WRONG|DIFFER|TRACE DIFF|NOT SILENT|ACTIVE|: NO\b)|DESYNC|\[crash\]|\[pageerror\]'
+
 TEST="${TEST:-smoke-web}"
+# seconds of racing: solo counts from the end of loading (15 s covers the flyover), net-web from the start
+SECS="${1:-$([ "$TEST" = smoke-web ] && echo 15 || echo 40)}"
 docker build -q --target prod -t ctr:web . >/dev/null
 docker network create ctrnet >/dev/null 2>&1 || true
 docker compose down >/dev/null 2>&1 || true  # frees port 8080
@@ -25,3 +29,6 @@ fi
 docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e FINISH="${FINISH:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
   mcr.microsoft.com/playwright:v1.57.0-noble \
   sh -c "{ [ -z \"\$CHROME_GL\" ] || { apt-get update -qq && apt-get install -y -qq libgl1-mesa-dri libegl1 libgles2; } >/dev/null 2>&1; } && npm i -s playwright@1.57.0 >/dev/null 2>&1 && cp /t/$TEST.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
+# a check that logged a failure fails the run (the tests write it to their log and go on, to report every check)
+LOG="out/$([ "$TEST" = smoke-web ] && echo web || echo net).log"
+if grep -E "$FAIL_MARKERS" "$LOG"; then echo "FAILED: see $LOG"; exit 1; fi
