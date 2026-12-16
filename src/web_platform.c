@@ -1,4 +1,4 @@
-#pragma once // included by platform/native_platform.c (patch 012), called at every vblank wait
+#pragma once // included by platform/native_platform.c (patch 012), called from the vblank wait
 // Hidden tab during an online race. Every frame the engine waits for the next vblank with SDL_DelayPrecise
 // (→ emscripten_sleep → setTimeout), and browsers run timers at most about once a second in hidden tabs: this
 // client would slow down to ~1 frame/s and, in lockstep, everyone would wait for it. While hidden the wait yields
@@ -19,6 +19,13 @@ EM_ASYNC_JS(void, WebPlatform_JsYield, (void), {
 extern SDL_Window *g_window; // defined just after the #include of this file
 extern int g_windowWidth, g_windowHeight;
 void NativeRenderer_ResetDevice(void);
+// Internal resolution (src/web_render.h): enough multiples of the PSX display height (216 lines in a race) to cover
+// the 4:3 picture's height in canvas pixels (CSS pixels: the window is not high-DPI), at most the page's limit
+// (Module.ctrRenderScale, 1 = original; 8 by default: 1728 lines, a 4K screen's picture is still enlarged a little).
+int g_webRenderScale = 1;
+static void WebRender_PresentMainTarget(void); // src/web_render.h, included later by platform/native_renderer.c
+EMSCRIPTEN_KEEPALIVE int WebPlatform_RenderScale(void) { return g_webRenderScale; } // for tests/smoke-web.mjs
+EM_JS(int, WebPlatform_JsMaxScale, (void), { return Module.ctrRenderScale ?? 8; });
 internal void WebPlatform_SyncWindowSize(void)
 {
 	int w, h;
@@ -28,6 +35,11 @@ internal void WebPlatform_SyncWindowSize(void)
 		g_windowHeight = h;
 		NativeRenderer_ResetDevice();
 	}
+	const int picture = g_windowHeight < g_windowWidth * 3 / 4 ? g_windowHeight : g_windowWidth * 3 / 4;
+	const int max = WebPlatform_JsMaxScale();
+	const int lines = activeDispEnv.disp.h > 0 ? activeDispEnv.disp.h : 240;
+	int scale = (picture + lines - 1) / lines;
+	g_webRenderScale = scale < 1 ? 1 : scale > max ? max : scale;
 }
 
 // Called instead of sleeping in the vblank wait: returns 1 if it yielded (hidden tab), 0 to sleep as usual.
@@ -35,7 +47,6 @@ internal void WebPlatform_SyncWindowSize(void)
 // throttled) could sleep instead if that matters.
 internal int WebPlatform_HiddenYield(void)
 {
-	WebPlatform_SyncWindowSize();
 	static int s_hidden;
 	const int hidden = WebPlatform_JsHiddenRace();
 	if (hidden != s_hidden)

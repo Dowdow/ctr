@@ -2,7 +2,8 @@
 // Usage: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
 import { chromium } from 'playwright';
 import fs from 'fs';
-const [url, bin, secs = '30', out = '/out'] = process.argv.slice(2);
+const [baseUrl, bin, secs = '30', out = '/out'] = process.argv.slice(2);
+const url = baseUrl + (process.env.SCALE ? `?scale=${process.env.SCALE}` : ''); // SCALE: internal resolution limit
 // CHROME_GL=gl -> ANGLE on OpenGL (Mesa llvmpipe), closer to a real GPU than SwiftShader (default)
 const gl = process.env.CHROME_GL === 'gl' ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 // a profile on disk: the temporary one has a storage quota too small to remember the disc (OPFS)
@@ -21,7 +22,18 @@ await tab.goto(url);
 const remembered = await tab.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 })
   .then(async () => (await tab.evaluate(() => disc.size)) === (await page.evaluate(() => disc.size)), () => false); // whole file
 log.push(`[test] disc remembered: ${remembered ? 'yes' : 'NO'}`);
+// forgotten by another tab before Start: Start says so instead of launching an engine without a disc
+await page.click('#forget');
+await page.waitForFunction(() => navigator.storage.getDirectory().then((d) => d.getFileHandle('ctr-u.bin')).then(() => false, () => true));
+await tab.click('#start');
+const unreadable = await tab.waitForFunction(() => /Could not read the disc/.test(document.getElementById('status').textContent), null, { timeout: 30000 }).then(() => true, () => false);
+log.push(`[test] forgotten disc at Start: ${unreadable && await tab.isVisible('#setup') ? 'OK' : 'FAILED'}`);
 await tab.close();
+await page.setInputFiles('#disc', bin); // remembered again
+await page.waitForSelector('#forget:not([hidden])', { timeout: 60000 });
+// start from the remembered copy, like a returning player: the engine reads it from the browser's storage all along
+await page.reload();
+await page.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 await page.click('#start');
 // race-only mode: the lobby must open, start the default race
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
@@ -75,6 +87,32 @@ await page.click('#go');
 // the race is loaded (the page's loading screen goes away, web/boot.js), then <seconds> of racing (flyover included)
 await page.waitForSelector('#loading', { state: 'hidden', timeout: 90000 });
 log.push('[test] race loaded');
+// internal resolution: 3 times the PSX one for the ~570 px high picture of this window (src/web_platform.c)
+// and the frames reach the window at that resolution (they used to go through the PSX-sized VRAM copy)
+const sharp0 = await page.evaluate(() => Module._WebRender_SharpFrames());
+await page.waitForTimeout(500);
+const [renderScale, sharp] = await page.evaluate(() => [Module._WebPlatform_RenderScale(), Module._WebRender_SharpFrames()]);
+const expectScale = process.env.SCALE ? Math.min(3, Number(process.env.SCALE)) : 3;
+log.push(`[test] render scale: ${renderScale}, ${sharp - sharp0} sharp frames in 0.5 s${renderScale === expectScale && (expectScale === 1 ? sharp === sharp0 : sharp - sharp0 >= 5) ? ' OK' : ' WRONG'}`);
+// the original resolution for the rest: the frame rate check measures the engine, and software rendering
+// (SwiftShader, no GPU in the test container) slows down at higher resolutions
+await page.screenshot({ path: `${out}/web-sharp.png` }); // compare with web-original.png
+await page.evaluate(() => { Module.ctrRenderScale = 1; });
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${out}/web-original.png` });
+// the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (~600 MB before)
+const mem = await page.evaluate(() => ({ heap: Math.round(performance.memory.usedJSHeapSize / 1048576), reads: Module.ctrDisc.reads }));
+// another tab can't forget the copy this race reads from (lock 'ctr-disc'), nor rewrite it
+const other = await browser.newPage();
+await other.goto(url);
+await other.waitForSelector('#forget:not([hidden])', { timeout: 60000 });
+await other.click('#forget');
+await other.waitForTimeout(500);
+const kept = await other.evaluate(() => navigator.storage.getDirectory().then((d) => d.getFileHandle('ctr-u.bin')).then((h) => h.getFile()).then((f) => f.size, () => 0));
+const refused = /Another tab/.test(await other.textContent('#status'));
+await other.close();
+log.push(`[test] disc kept while racing: ${refused && kept === 605698800 ? 'OK' : `FAILED (refused ${refused}, size ${kept})`}`);
+log.push(`[test] disc in chunks: ${mem.reads} MB read, JS heap ${mem.heap} MB${mem.heap < 200 && mem.reads > 0 ? '' : ' FAILED'}`);
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
 for (let t = 5; t <= Number(secs); t += 5) {
   await page.waitForTimeout(5000);

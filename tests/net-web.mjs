@@ -20,7 +20,8 @@ async function player(name, code) {
   // FINISH=1|gone: humans finish at their first line crossing (end of race test)
   // both humans on their last lap for FINISH=1, only the guest otherwise (the idle host must not be pushed over the line)
   const fin = process.env.FINISH;
-  await page.goto(`${url}?trace&testitems${fin ? `&testfinish=${fin === '1' ? 2 : 1}` : ''}`);
+  // scale=1: this test measures the lockstep's speed, and software rendering (SwiftShader) slows down at higher resolutions
+  await page.goto(`${url}?scale=1&trace&testitems${fin ? `&testfinish=${fin === '1' ? 2 : 1}` : ''}`);
   await page.setInputFiles('#disc', bin);
   await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 60000 });
   await page.click('#start');

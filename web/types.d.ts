@@ -15,6 +15,10 @@ interface CtrModule {
   ctrLobby?: () => Promise<number>;
   /** set by the page, called by the engine with the local pad's taps during an online race (WebNet_JsMenu) */
   ctrPauseMenu?: (tapped: number) => void;
+  /** set by the page at Start, read by the engine for every disc sector (src/web_disc.c) */
+  ctrDisc?: ReturnType<typeof discReader>;
+  /** most times the PSX resolution the engine draws at (src/web_platform.c), 8 when unset */
+  ctrRenderScale?: number;
   // filled in by Emscripten
   ENV?: Record<string, string>;
   FS?: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array, opts?: { canOwn?: boolean }): void };
@@ -27,6 +31,8 @@ interface CtrModule {
   _WebRace_IsLoading?: () => number;
   /** engine window size, width << 16 | height (tests) */
   _WebRace_WindowSize?: () => number;
+  _WebPlatform_RenderScale?: () => number;
+  _WebRender_SharpFrames?: () => number;
 }
 
 /** Chrome only: the label of each key code on the player's keyboard layout (web/boot.js, controls panel). */
