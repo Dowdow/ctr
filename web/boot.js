@@ -1,8 +1,12 @@
 // Loads the player's ctr-u.bin into the virtual file system, then starts main().
-const $ = (id) => document.getElementById(id);
+// The page's elements (web/index.html), typed as inputs so that .value / .disabled are checked (scripts/typecheck.sh)
+/** @param {string} id @returns {HTMLInputElement} */
+const $ = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
+/** @type {File | null} */
 let disc = null;
 let engineReady = false; // Module.FS exists as soon as ctr_web.js loads, but is usable only once the wasm is initialized
 
+/** @type {CtrModule} (web/types.d.ts) */
 var Module = {
   canvas: $('canvas'),
   ctrNet: net, // web/net.js
@@ -23,6 +27,7 @@ function refresh() { $('start').disabled = !(disc && engineReady); }
 const DISC_FILE = 'ctr-u.bin';
 const DISC_SIZE = 605698800; // NTSC-U raw BIN (upstream/match.sh): anything else is not remembered
 const storage = () => navigator.storage?.getDirectory?.() ?? Promise.reject(new Error('no OPFS'));
+/** @param {File} file */
 async function rememberDisc(file) {
   try {
     const out = await (await (await storage()).getFileHandle(DISC_FILE, { create: true })).createWritable();
@@ -33,6 +38,7 @@ async function rememberDisc(file) {
     storage().then((dir) => dir.removeEntry(DISC_FILE)).catch(() => {});
   }
 }
+/** @param {File | null} file */
 function setDisc(file, remembered = false) {
   disc = file;
   $('status').textContent = file ? `${remembered ? 'Remembered disc' : file.name} — ${(file.size / 1048576).toFixed(0)} MB` : '';
@@ -40,7 +46,7 @@ function setDisc(file, remembered = false) {
   if (file && !remembered && file.size === DISC_SIZE) rememberDisc(file);
   refresh();
 }
-$('disc').addEventListener('change', (e) => setDisc(e.target.files[0] || null));
+$('disc').addEventListener('change', (e) => setDisc(/** @type {HTMLInputElement} */ (e.target).files[0] || null));
 // a copy cut short (tab closed mid-write) or of another size is dropped
 storage().then((dir) => dir.getFileHandle(DISC_FILE)).then((h) => h.getFile()).then((f) => {
   if (f.size !== DISC_SIZE) return storage().then((dir) => dir.removeEntry(DISC_FILE));
@@ -49,7 +55,7 @@ storage().then((dir) => dir.getFileHandle(DISC_FILE)).then((h) => h.getFile()).t
 $('forget').onclick = () => { storage().then((dir) => dir.removeEntry(DISC_FILE)).catch(() => {}); $('disc').value = ''; setDisc(null); };
 // drag and drop on the disc panel
 $('setup').addEventListener('dragover', (e) => { e.preventDefault(); $('setup').classList.add('drag'); });
-$('setup').addEventListener('dragleave', (e) => { if (!$('setup').contains(e.relatedTarget)) $('setup').classList.remove('drag'); });
+$('setup').addEventListener('dragleave', (e) => { if (!$('setup').contains(/** @type {Node} */ (e.relatedTarget))) $('setup').classList.remove('drag'); });
 $('setup').addEventListener('drop', (e) => {
   e.preventDefault();
   $('setup').classList.remove('drag');
@@ -61,7 +67,7 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => e.preventDefault());
 
 // keyboard goes to the canvas: clicking the game screen gives it focus back (but not the lobby's selects)
-$('screen').addEventListener('click', (e) => { if (!$('canvas').hidden && !e.target.closest('#lobby')) $('canvas').focus(); });
+$('screen').addEventListener('click', (e) => { if (!$('canvas').hidden && !/** @type {Element} */ (e.target).closest('#lobby')) $('canvas').focus(); });
 
 $('start').addEventListener('click', async () => {
   $('start').disabled = true;
@@ -91,11 +97,16 @@ const TRACKS = ['Dingo Canyon', 'Dragon Mines', 'Blizzard Bluff', 'Crash Cove', 
 const CHARACTERS = ['Crash', 'Cortex', 'Tiny', 'Coco', 'N. Gin', 'Dingodile', 'Polar', 'Pura', 'Pinstripe',
   'Papu Papu', 'Ripper Roo', 'Komodo Joe', 'N. Tropy', 'Penta Penguin', 'Fake Crash', 'Nitros Oxide'];
 // listed alphabetically, each option keeps the engine ID as value
-TRACKS.map((n, i) => [n, i]).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => $('track').add(new Option(n, i)));
-$('track').value = 3; // Crash Cove
-let online = false, soloCharacter = 0, engineWaiting = null;
+const trackSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('track')));
+TRACKS.map((n, i) => /** @type {[string, number]} */ ([n, i])).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => trackSelect.add(new Option(n, String(i))));
+$('track').value = '3'; // Crash Cove
+let online = false, soloCharacter = 0;
+/** @type {((config: number) => void) | null} resolves Module.ctrLobby() */
+let engineWaiting = null;
 
+/** @param {'home' | 'room'} id */
 const show = (id) => { $('home').hidden = id !== 'home'; $('room').hidden = id !== 'room'; };
+/** @param {string} id @param {string} text */
 const note = (id, text, error = false) => { $(id).textContent = text; $(id).classList.toggle('error', error); };
 
 // Called by the engine (src/web_race.c) whenever it would go to a menu; resolves when a race starts.
@@ -105,6 +116,7 @@ Module.ctrLobby = () => new Promise((resolve) => {
   $('pause').hidden = true;
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
 });
+/** @param {number} track @param {number} character @param {number} laps */
 function startRace(track, character, laps) {
   if (!engineWaiting) return;
   $('lobby').hidden = true;
@@ -116,6 +128,7 @@ function startRace(track, character, laps) {
 }
 
 // characters: 4×4 buttons; online, characters taken by someone else are locked
+/** @param {number | undefined} mine @param {Map<number, string>} takenBy character -> name of the player who took it */
 function renderCharacters(mine, takenBy = new Map()) {
   $('characters').replaceChildren(...CHARACTERS.map((name, i) => {
     const b = document.createElement('button');
@@ -161,6 +174,7 @@ const refreshHome = () => {
 $('name').addEventListener('input', () => { note('home-note', ''); refreshHome(); });
 $('code').addEventListener('input', refreshHome);
 refreshHome();
+/** @param {string} code @param {boolean} create */
 function connect(code, create) {
   note('home-note', 'Connecting…');
   $('host').disabled = $('join').disabled = true;
@@ -197,8 +211,8 @@ net.onRoom = (room) => {
   }));
   const others = room.players.filter((p) => p.slot !== net.slot);
   renderCharacters(room.players.find((p) => p.slot === net.slot)?.character, new Map(others.map((p) => [p.character, p.name])));
-  $('track').value = room.track;
-  $('laps').value = room.laps;
+  $('track').value = String(room.track);
+  $('laps').value = String(room.laps);
   $('track').disabled = $('laps').disabled = $('go').disabled = !host;
   $('host-only').textContent = host ? '' : '(chosen by the host)';
   note('room-note', host
@@ -207,7 +221,9 @@ net.onRoom = (room) => {
 };
 net.onError = (message) => note(online ? 'room-note' : 'home-note', message, true);
 // shown over the game for a few seconds (connection lost, desync)
+/** @type {ReturnType<typeof setTimeout> | undefined} */
 let toastTimer;
+/** @param {string} text */
 const toast = (text) => { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').hidden = true), 6000); };
 net.onDesync = () => toast('Out of sync with another player: positions may differ between screens.');
 net.onClose = () => {
@@ -255,6 +271,7 @@ const BTN = { up: 0x1, down: 0x2, cross: 0x4010, start: 0x1000, triangle: 0x4000
 const MENU_ITEMS = ['resume', 'quit'];
 let menuItem = 0, menuClick = -1;
 function renderMenu() { MENU_ITEMS.forEach((id, i) => { $(id).className = i === menuItem ? '' : 'secondary'; }); }
+/** @param {boolean} open */
 function showMenu(open) {
   $('pause').hidden = !open;
   if (open) { menuItem = 0; renderMenu(); } else $('canvas').focus();
@@ -282,6 +299,7 @@ Module.ctrPauseMenu = (tapped) => {
   return 2;
 };
 // navigator.clipboard only exists on https or localhost: fall back to a temporary text field
+/** @param {string} text */
 function copyText(text) {
   const fallback = () => {
     const t = Object.assign(document.createElement('textarea'), { value: text });
@@ -306,6 +324,7 @@ function hideLoadingWhenReady() {
 
 // --- Controls panel --------------------------------------------------------------
 // Icons: Kenney "Input Prompts" (CC0, web/icons/LICENSE-kenney.txt). Buttons by position (bottom face button = ✕).
+/** @type {Record<'playstation' | 'switch' | 'xbox', Record<string, string>>} */
 const ICONS = {
   playstation: { cross: 'playstation_button_color_cross', circle: 'playstation_button_color_circle', square: 'playstation_button_color_square',
     triangle: 'playstation_button_color_triangle', l1: 'playstation_trigger_l1', r1: 'playstation_trigger_r1', l2: 'playstation_trigger_l2',
@@ -318,9 +337,11 @@ const ICONS = {
     l1: 'xbox_lb', r1: 'xbox_rb', l2: 'xbox_lt', r2: 'xbox_rt', select: 'xbox_button_view', start: 'xbox_button_menu', dpad: 'xbox_dpad',
     stick: 'xbox_stick_l_horizontal' },
 };
+/** @type {Record<string, string>} */
 const ACTION_NAMES = { cross: 'Accelerate', square: 'Brake', circle: 'Item', triangle: 'Back', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2',
   select: 'Select', start: 'Start', up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right' };
 // [action, gamepad buttons, keyboard: layout:action of pads.KEYS (web/pads.js), or key codes]; a string starts a section
+/** @type {(string | [string, string[], string[]])[]} */
 const CONTROLS = ['Driving',
   ['Accelerate', ['cross'], ['race:cross']],
   ['Brake / reverse', ['square'], ['race:down']],
@@ -339,9 +360,11 @@ const CONTROLS = ['Driving',
   ['Fullscreen', [], ['F11']]];
 // key code -> Kenney icon (web/icons/keyboard_*.svg, only the keys used); letters by the browser's keyboard layout when
 // it gives it (Chrome): KeyW shows Z on an AZERTY keyboard. Letters without an icon fall back to the QWERTY one.
+/** @type {Record<string, string>} */
 const KEY_ICONS = { ArrowUp: 'arrow_up', ArrowDown: 'arrow_down', ArrowLeft: 'arrow_left', ArrowRight: 'arrow_right', Escape: 'escape',
   Backspace: 'backspace', Enter: 'enter', Space: 'space', ShiftLeft: 'shift', F11: 'f11' };
 const LETTER_ICONS = new Set(['w', 'a', 's', 'd', 'c', 'v', 'x', 'z', 'q']);
+/** @type {Map<string, string> | null} key code -> label on the player's layout */
 let keyLabels = null;
 navigator.keyboard?.getLayoutMap?.().then((m) => { keyLabels = m; $('azerty').hidden = true; renderControls(); }).catch(() => {});
 // Firefox has no layout map: learn it from the letters typed anywhere in the page (the player's name, driving keys)
@@ -352,20 +375,25 @@ addEventListener('keydown', (e) => {
   keyLabels.set(e.code, letter);
   if (letter !== e.code.slice(3).toLowerCase()) { $('azerty').hidden = true; renderControls(); } // a layout other than QWERTY
 }, true);
+/** @param {string} code */
 function keyIcon(code) {
   const label = keyLabels?.get(code);
   const name = KEY_ICONS[code] ?? (LETTER_ICONS.has(label) ? label : code.replace(/^Key/, '').toLowerCase());
   return icon('keyboard_' + name, label?.toUpperCase() ?? code);
 }
+/** @param {string} spec */
 function keyIcons(spec) {
-  const [layout, action] = spec.split(':');
+  const [layout, action] = /** @type {['race' | 'menu', Action]} */ (spec.split(':'));
   // the right Shift is the same action as the left one: not shown
   return (action ? pads.KEYS[layout][action].filter((k) => k !== 'ShiftRight') : [spec]).map(keyIcon);
 }
 
+/** @param {string} name @param {string} alt */
 const icon = (name, alt) => Object.assign(document.createElement('img'), { src: `icons/${name}.svg`, alt, title: alt, className: 'icon' });
+/** @param {string} text @param {(e: MouseEvent) => void} onclick */
 const button = (text, onclick) => Object.assign(document.createElement('button'), { className: 'secondary', textContent: text, onclick });
 
+/** @type {{ cancel(): void, skip(): void } | null} */
 let remapper = null;
 function renderControls() {
   const pad = pads.connected()[0];
@@ -385,7 +413,7 @@ function renderControls() {
     row.append(button('Remap buttons', () => startRemap(pad)));
     if (src === 'custom') {
       row.append(button('Default layout', () => { pads.reset(pad); renderControls(); }));
-      row.append(button('Copy as profile', (e) => copyText(pads.profileText(pad)).then(() => { e.target.textContent = 'Copied'; })));
+      row.append(button('Copy as profile', (e) => copyText(pads.profileText(pad)).then(() => { /** @type {HTMLElement} */ (e.target).textContent = 'Copied'; })));
     }
     info.append(row);
   }
@@ -408,6 +436,7 @@ function renderControls() {
   }
   $('controls').replaceChildren(...rows);
 }
+/** @param {Gamepad} pad */
 function startRemap(pad) {
   $('remap').hidden = false;
   remapper = pads.remap(pad, (action, step) => {

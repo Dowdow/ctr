@@ -127,6 +127,9 @@ TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # same with 50 ms added to eve
 docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
 # lockstep buffers of web/net.js (no browser, no server)
 docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
+# JSDoc types of the page (tsc, nothing is compiled); also run by CI and before each commit once hooks are enabled:
+scripts/typecheck.sh
+git config core.hooksPath scripts/hooks
 ```
 
 More options (characters, tracks, 8 players, end of race) are listed at the top of `scripts/smoke-web.sh` and in `CLAUDE.md`.
@@ -142,9 +145,10 @@ at which upstream commit, then update in small steps, fix the patches, check the
 upstream/  ctr-native (submodule, never edited)
 patches/   our changes to upstream
 src/       our C code + web CMake build
-web/       page (pads.js: gamepads, pad-profiles.js: pad layouts, icons/: Kenney Input Prompts, CC0)
+web/       page, plain JavaScript with JSDoc types (pads.js: gamepads and keyboard, pad-profiles.js: pad layouts,
+           types.d.ts: engine types, icons/: Kenney Input Prompts, CC0)
 server/    Rust server (page + WebSocket room relay)
-scripts/   build/test helpers: smoke tests, patch editing, upstream update check
+scripts/   build/test helpers: smoke tests, type check, patch editing, upstream update check, git hooks
 tests/     browser tests (Playwright), server and net.js tests (Node)
 docs/      online-audit.md (engine sites that assume one local player), upstream-update.md
 ```

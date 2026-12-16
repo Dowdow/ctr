@@ -3,7 +3,9 @@
 const STANDARD = ['bottom face → ✕ accelerate', 'right face → ○ item', 'left face → □ brake', 'top face → △ back',
   'L/LB → L1', 'R/RB → R1', 'ZL/LT → L2', 'ZR/RT → R2', 'minus/back → Select', 'plus/start → Start',
   'left stick click → L3', 'right stick click → R3', 'd-pad up', 'd-pad down', 'd-pad left', 'd-pad right', 'home'];
-const state = {}; // per gamepad index: seen buttons, axis min/max, press order
+/** @type {Record<number, { seen: Set<number>, down: Set<number>, min: number[], max: number[] }>} per gamepad index: seen buttons, axis min/max */
+const state = {};
+/** @type {string[]} press order */
 const log = [];
 
 function frame() {

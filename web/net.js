@@ -3,8 +3,8 @@
 // for frame + delay and plays frame N only once it has every human's pad for N.
 // The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
 const URL_PARAMS = new URLSearchParams(location.search); // read at load: the page then rewrites its URL (invite link)
-const NEUTRAL = [0, 0x8080];   // no button, sticks centred
-const GONE = [0x80000000, 0x8080]; // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
+const NEUTRAL = /** @type {Pad} */ ([0, 0x8080]);   // no button, sticks centred
+const GONE = /** @type {Pad} */ ([0x80000000, 0x8080]); // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
 const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
 
 // ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
@@ -14,17 +14,30 @@ const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng
   ...Array.from({ length: 8 }, (_, d) => ['x', 'y', 'z', 'speed', 'item', 'numItems', 'wumpa', 'reserves', 'kartState', 'noItemTimer', 'itemRollTimer',
     'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped'].map((f) => `driver${d}.${f}`)).flat()];
 
+/** @typedef {[number, number]} Pad  buttons, sticks (lx | ly << 8 | rx << 16 | ry << 24) */
+/** @typedef {{ slot: number, character: number }} RosterEntry */
+/** @typedef {{ slot: number, name: string, character: number, inLobby: boolean }} RoomPlayer */
+/** @typedef {{ t: 'room', host: number, track: number, laps: number, players: RoomPlayer[] }} RoomMessage */
+/** @typedef {{ t: 'start', track: number, laps: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
+/** @typedef {{ slot: number, frame: number, hash: number }} Hash */
+/** Server → page JSON messages (server/src/main.rs). @typedef {RoomMessage | StartMessage
+ *   | { t: 'welcome', slot: number } | { t: 'error', message: string } | { t: 'left', slot: number, after: number }
+ *   | ({ t: 'hash' } & Hash) | { t: 'pong', id: unknown }} ServerMessage */
+
 const net = {
   tracing: URL_PARAMS.has('trace'),
   // tests only, and only when the server runs with CTR_TEST_MODE=1 (src/web_race.c): humans get items every 5 s /
   // the last N humans finish at their first line crossing (end of race timeout 10 s)
   testItems: false,
   testFinish: 0,
-  traces: new Map(),           // frame -> snapshot (Uint32Array), only with ?trace
+  /** @type {Map<number, Uint32Array>} frame -> snapshot, only with ?trace */
+  traces: new Map(),
+  /** @param {number} frame @param {Uint32Array} values */
   trace(frame, values) { this.traces.set(frame, values); },
   // For each field, the first frame where it differs from the other player's traces, earliest first:
-  // [{ field, frame, mine, theirs }]
+  /** @param {Map<number, Uint32Array>} other */
   traceDiff(other) {
+    /** @type {Map<string, { field: string, frame: number, mine: number, theirs: number }>} */
     const first = new Map();
     for (const [f, mine] of [...this.traces].sort((p, q) => p[0] - q[0])) {
       const theirs = other.get(f);
@@ -34,12 +47,41 @@ const net = {
   },
   race: { humans: 1, me: 0, characters: [0] }, // read by the engine when the lobby resolves
   slot: -1,                    // our slot in the room, -1 = offline
+  /** @type {WebSocket | null} */
   ws: null,
-  ping: null,                  // last round trip to the server in ms, null = offline or not measured yet
+  /** @type {number | null} last round trip to the server in ms, null = offline or not measured yet */
+  ping: null,
+  /** @type {ReturnType<typeof setInterval> | undefined} */
+  pinger: undefined,
   code: '',
-  onWelcome: null, onRoom: null, onStart: null, onError: null, onClose: null, onDesync: null, // set by boot.js
+  // set by boot.js
+  /** @type {((code: string) => void) | null} */ onWelcome: null,
+  /** @type {((room: RoomMessage) => void) | null} */ onRoom: null,
+  /** @type {((start: StartMessage) => void) | null} */ onStart: null,
+  /** @type {((message: string) => void) | null} */ onError: null,
+  /** @type {(() => void) | null} */ onClose: null,
+  /** @type {((slot: number) => void) | null} */ onDesync: null,
+  // lockstep state, set by begin()
+  delay: 3,
+  /** @type {Map<number, number> | null} room slot -> driver */
+  driverOf: null,
+  /** @type {Map<number, Pad[]>} frame -> pad per driver */
+  inputs: new Map(),
+  /** @type {Map<number, number>} driver -> last frame it sent before leaving */
+  left: new Map(),
+  /** @type {Map<number, number>} driver -> last frame received from it */
+  lastFrom: new Map(),
+  lastSent: 0,
+  played: -1,                  // last frame handed to the engine
+  /** @type {Map<number, number>} */
+  myHashes: new Map(),
+  /** @type {Hash[]} */
+  theirHashes: [],
+  /** @type {(() => void) | null} wakes waitFrame() when an input or a departure arrives */
+  waiter: null,
 
   // create = host a new room with this code, otherwise join an existing one
+  /** @param {string} name @param {string} code @param {boolean} create */
   connect(name, code, create) {
     const q = new URLSearchParams({ room: code, name, v: BUILD, ...(create ? { create: '1' } : {}) });
     this.code = code;
@@ -56,8 +98,10 @@ const net = {
   stopPing() { clearInterval(this.pinger); this.ping = null; },
   // src/web_platform.c: hidden during an online race with another human still in it (alone, nobody waits for us)
   hiddenRace() { return document.hidden && !!this.ws && !!this.driverOf && [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d)); },
+  /** @param {object} msg */
   send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
 
+  /** @param {ServerMessage} m */
   onText(m) {
     if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
     else if (m.t === 'room') this.onRoom?.(m);
@@ -69,6 +113,7 @@ const net = {
   },
 
   // --- lockstep -----------------------------------------------------------------
+  /** @param {RosterEntry[]} roster */
   begin(roster, delay = 3, testMode = false) {
     this.delay = delay;
     this.testItems = testMode && URL_PARAMS.has('testitems');
@@ -76,11 +121,11 @@ const net = {
     this.traces.clear();
     this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character) };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
-    this.inputs = new Map();     // frame -> [[buttons, sticks] per driver]
-    this.left = new Map();       // driver -> last frame it sent before leaving
-    this.lastFrom = new Map();   // driver -> last frame received from it
+    this.inputs = new Map();
+    this.left = new Map();
+    this.lastFrom = new Map();
     this.lastSent = delay - 1;
-    this.played = -1;            // last frame handed to the engine
+    this.played = -1;
     this.myHashes = new Map(); this.theirHashes = [];
     for (let f = 0; f < delay; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
   },
@@ -90,8 +135,10 @@ const net = {
     for (const d of this.driverOf.values()) if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? this.delay - 1);
     this.waiter?.();
   },
+  /** @param {number} character */
   solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; },
 
+  /** @param {DataView} dv slot (u8), frame, buttons, sticks (u32 little endian) */
   onInput(dv) {
     const d = this.driverOf?.get(dv.getUint8(0));
     if (d === undefined) return;
@@ -106,6 +153,7 @@ const net = {
   },
 
   // Returns the flat [buttons, sticks, ...] of every human for this frame, or null if one is missing.
+  /** @param {number} f @param {number} buttons @param {number} sticks @returns {Uint32Array | null} */
   frame(f, buttons, sticks) {
     const target = f + this.delay;
     if (target > this.lastSent) {
@@ -118,6 +166,7 @@ const net = {
     }
     return this.collect(f);
   },
+  /** @param {number} f @returns {Uint32Array | null} */
   collect(f) {
     const row = this.inputs.get(f) || [];
     const flat = new Uint32Array(this.race.humans * 2);
@@ -131,6 +180,7 @@ const net = {
     this.played = f;
     return flat;
   },
+  /** @param {number} f @returns {Promise<Uint32Array>} */
   waitFrame(f) {
     return new Promise((resolve) => {
       this.waiter = () => { const v = this.collect(f); if (v) { this.waiter = null; resolve(v); } };
@@ -139,16 +189,19 @@ const net = {
   },
 
   // --- desync detection: every client hashes the karts' positions every 30 frames ---
+  /** @param {number} f @param {number} h */
   hash(f, h) {
     h >>>= 0;
     this.myHashes.set(f, h);
     this.send({ t: 'hash', frame: f, hash: h });
     this.theirHashes = this.theirHashes.filter((x) => !this.compare(x));
   },
+  /** @param {number} slot @param {number} frame @param {number} hash */
   checkHash(slot, frame, hash) {
     const x = { slot, frame, hash };
     if (!this.compare(x)) this.theirHashes.push(x);
   },
+  /** @param {Hash} x */
   compare({ slot, frame, hash }) {
     if (!this.myHashes.has(frame)) return false;
     if (this.myHashes.get(frame) !== hash) { console.error(`[net] DESYNC at frame ${frame} with slot ${slot}`); this.onDesync?.(slot); }

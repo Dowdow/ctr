@@ -2,44 +2,57 @@
 // Browser Gamepad API → PSX buttons, by position: bottom face button = ✕ (accelerate).
 // Layouts use the format of web/pad-profiles.js ("b1", "a6+", "h9").
 // The keyboard drives the first pad, with a layout common in racing games (KEYS below).
+/** @typedef {'select'|'l3'|'r3'|'start'|'up'|'right'|'down'|'left'|'l2'|'r2'|'l1'|'r1'|'triangle'|'circle'|'cross'|'square'} Action */
+/** Where each action comes from: "b1" button, "a6+" / "a6-" axis direction, "h9" hat axis; sticks = axes lx, ly, rx, ry.
+ * @typedef {Partial<Record<Action, string>> & { sticks?: number[], name?: string }} Layout */
 const pads = (() => {
+  /** @type {Record<Action, number>} */
   const PSX = { select: 0x1, l3: 0x2, r3: 0x4, start: 0x8, up: 0x10, right: 0x20, down: 0x40, left: 0x80,
     l2: 0x100, r2: 0x200, l1: 0x400, r1: 0x800, triangle: 0x1000, circle: 0x2000, cross: 0x4000, square: 0x8000 };
   const CONNECTED = 0x80000000;
 
   // W3C "standard" layout: the browser already knows the pad.
+  /** @type {Layout} */
   const STANDARD = { cross: 'b0', circle: 'b1', square: 'b2', triangle: 'b3', l1: 'b4', r1: 'b5', l2: 'b6', r2: 'b7',
     select: 'b8', start: 'b9', l3: 'b10', r3: 'b11', up: 'b12', down: 'b13', left: 'b14', right: 'b15', sticks: [0, 1, 2, 3] };
 
   // Chrome: "Name (Vendor: 20d6 Product: a713)", Firefox: "20d6-a713-Name"
+  /** @param {string} id */
   function usbId(id) {
     const m = id.match(/Vendor: ([0-9a-f]{4}) Product: ([0-9a-f]{4})/i) || id.match(/^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i);
     return m ? `${m[1].padStart(4, '0')}:${m[2].padStart(4, '0')}`.toLowerCase() : '';
   }
   // Button labels / icons to show: by name, then by vendor (054c Sony, 057e Nintendo)
+  /** @param {Gamepad} pad @returns {'switch' | 'playstation' | 'xbox'} */
   function family(pad) {
     const id = pad.id.toLowerCase(), vendor = usbId(pad.id).slice(0, 4);
     if (/switch|nsw|pro controller|joy-con/.test(id) || vendor === '057e') return 'switch';
     if (/dualshock|dualsense|playstation|wireless controller/.test(id) || vendor === '054c') return 'playstation';
     return 'xbox';
   }
+  /** @type {() => Record<string, Layout>} */
   const profiles = () => (typeof PAD_PROFILES === 'object' ? PAD_PROFILES : {});
+  /** @param {Gamepad} pad @returns {Layout | null} */
   const saved = (pad) => { try { return JSON.parse(localStorage.getItem('ctr-pad:' + pad.id)); } catch { return null; } };
+  /** @param {Gamepad} pad */
   const source = (pad) => saved(pad) ? 'custom' : pad.mapping === 'standard' ? 'standard' : profiles()[usbId(pad.id)] ? 'profile' : 'guess';
+  /** @param {Gamepad} pad @returns {Layout} */
   const layout = (pad) => saved(pad) || (pad.mapping === 'standard' ? STANDARD : profiles()[usbId(pad.id)]) || STANDARD;
 
   // DirectInput hat on one axis: -1 = up, then 8 steps of 2/7 clockwise; > 1 = centered.
+  /** @param {number} v */
   function hatDir(v) {
     if (v > 1.05 || v < -1.05) return null;
     const k = Math.round((v + 1) * 3.5) % 8;
     return { up: k === 7 || k <= 1, right: k >= 1 && k <= 3, down: k >= 3 && k <= 5, left: k >= 5 && k <= 7 };
   }
+  /** @param {Gamepad} pad @param {string | undefined} src @param {Action} action */
   function active(pad, src, action) {
     if (typeof src !== 'string') return false;
     const i = parseInt(src.slice(1), 10);
     if (src[0] === 'b') { const btn = pad.buttons[i]; return !!btn && (btn.pressed || btn.value > 0.5); }
     if (src[0] === 'a') return (pad.axes[i] ?? 0) * (src.endsWith('-') ? -1 : 1) > 0.5;
-    if (src[0] === 'h') { const d = hatDir(pad.axes[i] ?? 9); return !!d && d[action]; }
+    if (src[0] === 'h') { const d = hatDir(pad.axes[i] ?? 9); return !!d && !!d[/** @type {'up'|'right'|'down'|'left'} */ (action)]; }
     return false;
   }
   const DEADZONE = 0.15; // cheap sticks drift a little at rest
@@ -55,6 +68,7 @@ const pads = (() => {
   // Two layouts: driving, and menus (original pause and end menus, the page's online menu), where the arrows
   // navigate and Enter confirms instead of accelerating and pausing. No Select (unused by the game) and no Tab:
   // keys here are taken from the browser, Tab must still move the focus out of the game screen. web/boot.js lists them in the controls panel.
+  /** @type {Record<'race' | 'menu', Partial<Record<Action, string[]>>>} */
   const KEYS = {
     race: { cross: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
       r1: ['Space'], l1: ['ShiftLeft', 'ShiftRight'], circle: ['KeyX'], r2: ['KeyC'], l2: ['KeyV'], start: ['Escape', 'Enter'] },
@@ -62,9 +76,12 @@ const pads = (() => {
       cross: ['Enter', 'Space'], triangle: ['Escape', 'Backspace'] },
   };
   const GAME_KEYS = new Set(Object.values(KEYS).flatMap((m) => Object.values(m).flat()));
-  const keysDown = new Set(); // codes held on the game screen
+  /** @type {Set<string>} codes held on the game screen */
+  const keysDown = new Set();
+  /** @type {Set<string>} */
   const stale = new Set();    // held when the layout changed: ignored until released (Enter that paused must not confirm)
   let keyMode = 'race';
+  /** @param {HTMLElement} el */
   function listenKeys(el) {
     el.addEventListener('keydown', (e) => { if (GAME_KEYS.has(e.code)) { e.preventDefault(); keysDown.add(e.code); } });
     el.addEventListener('keyup', (e) => { keysDown.delete(e.code); stale.delete(e.code); });
@@ -74,15 +91,16 @@ const pads = (() => {
     const mode = api.inMenu?.() ? 'menu' : 'race';
     if (mode !== keyMode) { keyMode = mode; keysDown.forEach((k) => stale.add(k)); }
     let bits = 0;
-    for (const [action, codes] of Object.entries(KEYS[mode])) if (codes.some((k) => keysDown.has(k) && !stale.has(k))) bits |= PSX[action];
+    for (const [action, codes] of Object.entries(KEYS[mode])) if (codes.some((k) => keysDown.has(k) && !stale.has(k))) bits |= PSX[/** @type {Action} */ (action)];
     return bits;
   }
 
-  const connected = () => [...navigator.getGamepads()].filter((p) => p && p.connected);
+  const connected = () => /** @type {Gamepad[]} */ ([...navigator.getGamepads()].filter((p) => p && p.connected));
   let remapping = false; // while remapping, the game gets no gamepad input
   let lastIds = '';
 
   // Called by the engine every frame: [held | CONNECTED, sticks] for each slot.
+  /** @param {number} count @returns {number[]} */
   function read(count) {
     const out = new Array(count * 2).fill(0);
     const list = connected();
@@ -97,7 +115,7 @@ const pads = (() => {
       if (!focused) { out[slot * 2] |= CONNECTED; out[slot * 2 + 1] = 0x80808080; return; }
       const map = layout(pad);
       let held = CONNECTED;
-      for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[action], action)) held |= bit;
+      for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[/** @type {Action} */ (action)], /** @type {Action} */ (action))) held |= bit;
       const [lx, ly, rx, ry] = (map.sticks || STANDARD.sticks).map((i) => stickByte(pad.axes[i]));
       out[slot * 2] |= held;
       out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
@@ -106,12 +124,16 @@ const pads = (() => {
   }
 
   // Remap: ask for each action in turn, record the first button / axis / hat that moves.
+  /** @type {Action[]} */
   const REMAP_ORDER = ['cross', 'square', 'circle', 'triangle', 'l1', 'r1', 'l2', 'r2', 'select', 'start', 'up', 'down', 'left', 'right'];
+  /** @param {Gamepad} pad @param {(action: Action, step: number) => void} onStep @param {() => void} onDone */
   function remap(pad, onStep, onDone) {
     const rest = pad.axes.slice();
+    /** @type {Layout} */
     const map = { sticks: layout(pad).sticks || STANDARD.sticks };
     let step = 0, waitRelease = true;
     remapping = true;
+    /** @param {boolean} save */
     const finish = (save) => {
       remapping = false;
       if (save) localStorage.setItem('ctr-pad:' + pad.id, JSON.stringify(map));
@@ -137,12 +159,18 @@ const pads = (() => {
     tick();
     return { cancel: () => finish(false), skip: () => { if (++step === REMAP_ORDER.length) finish(true); } };
   }
+  /** @param {Gamepad} pad */
   const reset = (pad) => localStorage.removeItem('ctr-pad:' + pad.id);
   // One entry for web/pad-profiles.js, from the player's saved layout.
+  /** @param {Gamepad} pad */
   const profileText = (pad) => `  // ${pad.id}. Checked: ${navigator.userAgent.match(/(Firefox|Chrome)\/\d+/)?.[0] ?? 'browser?'}\n` +
     `  '${usbId(pad.id)}': ${JSON.stringify({ name: pad.id.replace(/\s*\(.*\)\s*$/, ''), ...layout(pad) })},`;
 
   // inMenu: set by web/boot.js (an engine or page menu is open: menu keys)
-  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys, onChange: null, inMenu: null };
+  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys,
+    /** @type {(() => void) | null} */
+    onChange: null,
+    /** @type {(() => boolean) | null} */
+    inMenu: null };
   return api;
 })();

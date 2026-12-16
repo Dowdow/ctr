@@ -5,9 +5,14 @@
 /debug/
 /out/
 node_modules/
+/package.json
+/package-lock.json
+/tsconfig.json
+# type check only, not served
 /server/target/
 /.git
 /upstream/.git
 /.patch-work/
 # asset packs dropped at the root to pick icons from (web/icons keeps only the files used)
 /*.zip
+/web/types.d.ts

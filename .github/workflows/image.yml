@@ -1,4 +1,4 @@
-# Build the prod image, run the server and net.js tests, then push it to the GitHub registry (ghcr.io/<owner>/<repo>).
+# Type check the page, build the prod image, run the server and net.js tests, then push it to the GitHub registry (ghcr.io/<owner>/<repo>).
 # Two channels: push to main -> :edge + :sha-<commit> (testing); tag X.Y.Z (no "v") -> :X.Y.Z, :X.Y, :latest (releases).
 # No game data is involved (the image never contains any).
 name: Image
@@ -24,6 +24,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
+
+      # JSDoc types of the page (tsconfig.json): no build step, the page is served as written
+      - name: Type check
+        run: scripts/typecheck.sh
 
       - uses: docker/setup-buildx-action@v4
 

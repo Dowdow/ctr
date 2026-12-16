@@ -1,0 +1,33 @@
+// Types for scripts/typecheck.sh (tsc reads the JSDoc of web/*.js; nothing is compiled, this file is not served).
+// What tsc cannot see: the Emscripten module object and the wasm exports (src/*.c, EMSCRIPTEN_KEEPALIVE).
+
+/** The page's Module (web/boot.js) once ctr_web.js has filled it in. Only the members the page uses. */
+interface CtrModule {
+  canvas: HTMLElement;
+  ctrNet: unknown;
+  ctrPads: unknown;
+  preRun: (() => void)[];
+  print: (text: string) => void;
+  printErr: (text: string) => void;
+  onRuntimeInitialized: () => void;
+  onAbort: () => void;
+  /** set by the page, awaited by the engine (src/web_race.c, WebRace_WaitLobby): track | character << 8 | laps << 16 */
+  ctrLobby?: () => Promise<number>;
+  /** set by the page, called by the engine with the local pad's taps during an online race (WebNet_JsMenu) */
+  ctrPauseMenu?: (tapped: number) => void;
+  // filled in by Emscripten
+  ENV?: Record<string, string>;
+  FS?: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array, opts?: { canOwn?: boolean }): void };
+  callMain?: (args: string[]) => void;
+  /** SDL3's own state (internal: tests/smoke-web.mjs checks audioContext still exists after an SDL update) */
+  SDL3?: { audioContext?: AudioContext };
+  // wasm exports (src/web_race.c)
+  _WebRace_MenuOpen?: () => number;
+  _WebRace_Frames?: () => number;
+  _WebRace_IsLoading?: () => number;
+}
+
+/** Chrome only: the label of each key code on the player's keyboard layout (web/boot.js, controls panel). */
+interface Navigator {
+  keyboard?: { getLayoutMap(): Promise<Map<string, string>> };
+}

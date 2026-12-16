@@ -17,13 +17,14 @@ Layer (composition, not a fork) on top of https://github.com/CTR-tools/ctr-nativ
 upstream/   ctr-native submodule, pinned to a commit. NEVER EDIT.
 patches/    changes to upstream as .patch files, applied in alphabetical order at build time
 src/        our C code (web platform, race-only mode, later networking) + web CMakeLists
-web/        HTML/JS page
+web/        HTML/JS page (plain JavaScript with JSDoc types, types.d.ts: Emscripten Module + wasm exports)
 docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver 0 = me", with status
             upstream-update.md: how to update upstream (steps, fixing patches, audit, tests)
 server/     Rust server (axum): static files with no-cache + WebSocket room relay
-scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh
+scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh, typecheck.sh, hooks/pre-commit
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node, no browser/disc)
-.github/    workflows/image.yml: on push to main, build the prod image, run tests/server-web.mjs, push to ghcr.io
+.github/    workflows/image.yml: on push to main, type check, build the prod image, run tests/server-web.mjs + net-unit.mjs, push to ghcr.io
+package.json, tsconfig.json  type check only (TypeScript pinned by package-lock.json), see "Type check"
 Dockerfile  stages: sources → native → native-run, web-build, server-build → prod
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
@@ -41,6 +42,8 @@ out/        local outputs (logs, screenshots), ignored
 
 ```sh
 git submodule update --init                       # after a clone
+git config core.hooksPath scripts/hooks           # after a clone: type check before each commit
+scripts/typecheck.sh                              # JSDoc type check of web/*.js (tsc in Docker, ~2 s)
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
 scripts/smoke-web.sh 60                           # headless Chromium test (lobby → race) → out/web-NN.png + out/web.log
 CHROME_GL=gl scripts/smoke-web.sh 60              # same, rendered through Mesa instead of SwiftShader
@@ -75,6 +78,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Original menus and pause will change or disappear with multiplayer; don't polish them.
 - Phases: 0 native baseline ✅ → 1 web port ✅ → 2 race-only ✅ → 3 multiplayer (2–4 players tested by the user in Firefox, up to 8 in the automated tests) → 4 home server hosting.
 - Commits: only at working milestones, not for spikes or WIP (user's request).
+- Page language: plain JavaScript with JSDoc types, checked by `tsc` (no TypeScript sources, no build step, the page is served as written; user's choice, TypeScript was considered and dropped).
 
 ## How the web build works
 
@@ -83,6 +87,14 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Tests: the Playwright container shares the server container's network (`--network container:ctr-web`, URL `http://localhost:8080`) so the page is a secure origin; `tests/smoke-web.mjs` uses a profile on disk (the temporary one's quota is too small for the disc) and checks the disc is remembered (`[test] disc remembered: yes`).
 - Patches: 001 WebGL2 context/glad/GLSL ES · 002 thread callback signatures · 003 VRAM readback in RGBA + highp ints · 004 no dynamic vector indexing in shaders · 005 race-only hook in `MainRaceTrack_StartLoad` · 006 same hook for the boot level · 007 skip publisher/legal boot screens · 008 online humans (driver birth, pad install, fixed frame time, HUD) · 009 gamepads read by the page instead of SDL · 010 driver → view mapping: every `pushBuffer[driverID]` / `cameraDC[driverID]` goes through `CTR_DRIVER_VIEW` / `CTR_DRIVER_CAMERA` (`src/web_view.h`, offline defaults in `include/common.h`); online the local driver gets view 0, the others a scratch view that draws nowhere; camera init and the camera's look-back pad use the mapping too; missile target from the kart online · 011 humans vs views (`src/web_humans.h`, defaults in `include/common.h`): number of humans for rules (item odds, bot targets, starting grid, rank icons), local human for sounds (engine, turbo, skid, wall, crash, terrain, bot voice lines) / results / HUD instances / visibility, look-back read from the pad, menu RNG and no pad auto-pause online. · 012 hidden tab: the vblank wait calls `WebPlatform_HiddenYield` (`src/web_platform.c`) instead of sleeping. · 013 characters online: extra model slots (3 → 8) loaded by `WebNet_LoadCharacterModels`, MEMPACK arena +2 MiB.
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
+
+## Type check
+
+- `scripts/typecheck.sh`: `tsc -p tsconfig.json` (TypeScript 7, pinned in `package.json` / `package-lock.json`) in `node:22-alpine`, `node_modules` in the Docker volume `ctr-typecheck-modules` (nothing on the host, files mounted read-only). Covers `web/*.js` + `web/types.d.ts`; not `tests/` (Playwright is only installed in the test container).
+- Settings: `checkJs`, `noImplicitAny` (every parameter, empty array/Map and `null`-initialized variable needs a JSDoc type), not `strict` (null checks would need a cast on every `$('id')`, ~300 errors for little gain).
+- Required: CI step before the image build (`.github/workflows/image.yml`), and `scripts/hooks/pre-commit` (enable once per clone: `git config core.hooksPath scripts/hooks`; runs only when a `web/*.js`, `*.d.ts`, `tsconfig.json` or `package*.json` is staged).
+- Shared types: server messages, pads and lockstep state in `web/net.js` (`ServerMessage`, `Pad`…), pad layouts in `web/pads.js` (`Action`, `Layout`), the Emscripten `Module` and the wasm exports in `web/types.d.ts` (add a new `EMSCRIPTEN_KEEPALIVE` export there). The scripts are classic `<script>` files sharing globals (`net`, `pads`, `PAD_PROFILES`, `Module`), so a typedef in one is visible in the others.
+- `$(id)` is typed `HTMLInputElement` (checks `.value` / `.disabled` names), a `<select>` needs a cast (`trackSelect`).
 
 ## Race-only mode
 
