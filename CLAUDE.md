@@ -105,6 +105,8 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Returning to the lobby clears `ptrActiveMenu` (the skipped main menu used to close the "Quit?" box) and stops all audio with `howl_StopAudio(1, 1, 1)` (the skipped menu used to replace the race music), then `Channel_UpdateChannels()`: the stop only marks the voices, the engine sends it to the sound chip at the next vblank, which never comes while the lobby waits, and SDL keeps rendering voices on its own (pull model: the browser asks for samples). Without it the last race's engine and music voices droned on in the lobby (measured: peak 0.10, `[test] lobby silent` in the `FINISH=1` test). The page no longer suspends the AudioContext for the lobby.
 - Audio: SDL renders on the main thread (`ScriptProcessorNode`, ~46 ms buffer): a frame longer than that crackles, no cheap fix. A hidden tab outside an online race drops to ~1 frame/s and the music (ticked per frame) would hang on held notes: the page suspends SDL's AudioContext (`Module.SDL3.audioContext`, SDL internal: `[test] hidden tab sound` in the solo test catches a rename) while hidden. Online with other humans it keeps playing (real-time speed).
 - Counter top right of the game screen (`#stats`, web/boot.js, once a second): game frames per second from `WebRace_Frames()` (incremented in `WebNet_InstallRemotePads`, once per game frame, solo too; the pads are read per vblank, 60 Hz, so they can't be the count) and, online, the round trip to the server (`ping` every 2 s in `web/net.js`, answered by `pong` to the sender only: WebSocket pings are invisible to JavaScript). Hidden in the lobby and while loading. Checked by the solo test (`[test] stats`), the network test (with `LATENCY=50` it reads ~100 ms) and the server test.
+- Responsive page (`web/index.html`): the canvas fills `#screen` by CSS; SDL sees an "external size" (it reads the canvas CSS size when the engine creates its window, `SDL_emscriptenvideo.c`) and on each window `resize` event sizes the canvas pixels to it, then the engine recomputes its 4:3 picture with black bars (`NativeRenderer_UpdatePresentationViewport`). SDL only listens to the window's resize, so `web/boot.js` dispatches one whenever `#screen` changes size (`ResizeObserver`: layout, fullscreen) once the window exists (first lobby). SDL also drops a resize to the size it already has: at window creation it took the CSS size while the engine kept its 800×600 (picture in the bottom left corner until the first real resize), so `WebPlatform_SyncWindowSize` (`src/web_platform.c`, every vblank wait) copies SDL's window size into the engine's. The engine still draws at the PSX resolution and scales the picture up (internal resolution: roadmap 0.11). Wide: game | panel; under 1000 px: game at 4:3 on top, panel below, the page scrolls, and while the lobby or the disc picker is shown the screen grows to their height (a 4:3 phone-sized screen can't hold them), the lobby kept positioned above the absolute canvas (it took the clicks: `[test] narrow lobby clicks`). Fullscreen button on the game screen (`#screen.requestFullscreen`). Checked by `[test] responsive` in the solo test (canvas pixels = CSS size = engine window, `WebRace_WindowSize`, at the load size and 4 others).
+- Page style (`web/index.html`): late-90s console menus (beveled boxes, hard shadows, checkered strip on top of each `.card`, yellow italic outlined titles) in softened colours (`:root` variables): the user found a modern flat style "too modern" and pure saturated colours tiring, then a faded palette too dull.
 - The page shows its own loading screen (with a short attribution notice we wrote) and hides it when `WebRace_IsLoading()` (wasm export, polled every 250 ms) goes back to 0 after being 1.
 - Tested by the user: lobby, race, quit from pause and from the end of a race.
 
@@ -116,7 +118,8 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Only the focused page drives: Chromium gives pads to every visible window, so an unfocused page reports them connected but at rest (two test windows side by side no longer both move).
 - Sticks: inner dead zone 0.15, outer 0.85 (past it = fully pushed: the engine only steers fully at 127 from the centre, and real sticks stop short, e.g. DualShock 4 at -0.90 / +0.94).
 - `/pad-test.html`: raw Gamepad API viewer + report, to add new pads.
-- Icons: Kenney Input Prompts (CC0) in `web/icons/`, only the files used.
+- Icons: Kenney Input Prompts (CC0) in `web/icons/`, only the files used (the user can provide the full pack zip in `out/` when more are needed).
+- Touch controls (`#touch` in `web/index.html`, `pads.listenTouch` in `web/pads.js`, Pointer Events, no library): only on touch screens (`pointer: coarse` or after a first touch: `body.touch`), only during a race (hidden in the lobby, loading, disc picker and online menu). Merged into the first pad like the keyboard. Left half: a stick appears under the thumb, steering = left stick X (analog, like a gamepad); in menus it is the d-pad. Right: Gas ✕, Brake (d-pad down: brakes then reverses), Hop R1, Boost L1, Item ○, Back △ (menus only); top: Camera L2, Pause START, Look back R2. Shown clearly, faded to 18% 4 s after they appear except the button under a finger. The panel's Keyboard column becomes Touch. Desktop browsers' device mode emulates one finger only (multi-touch needs a real device). Checked by `[test] touch controls` and `touch controls fade` in the solo test (synthetic touch pointer events).
 
 ## Online races (phase 3, lockstep)
 
@@ -142,7 +145,6 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 ## Known issues
 
 - Nitros Oxide (not playable in the original) used to run out of MEMPACK memory on some tracks (Polar Pass); fine since the bigger web arena (patch 013), solo and online.
-- Canvas is fixed at 800×600 (scaling via CSS broke the viewport; do it on the SDL side).
 - Perf: "GPU stall due to ReadPixels" — the synchronous VRAM readback will be a hotspot.
 
 ## Upstream facts
@@ -155,8 +157,10 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 ## To do (agreed with the user, in order)
 
-Phase 3 — multiplayer:
-1. ✅ All 16 characters online (patch 013, Oxide included).
+Roadmap (agreed with the user on 2026-12-16, in order; tags `X.Y.Z`):
+1. `0.11.0` read the disc in chunks / extract assets into the browser's private storage (OPFS, never served) instead of ~600 MB in memory per tab, maybe use them in the page (character/track icons); finer rendering and internal resolution. Phone play (memory check; touch controls are done) once memory is down: in 0.11 if it goes well, else in the beta. Maybe an auto-accelerate option for touch (the right thumb must leave Gas to hop or fire).
+2. Upstream update, then `0.12.0` final security and performance pass (maybe bundle the page): the official beta.
+3. The user brings new ideas; `1.0.0` decided from their tests.
 
 Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
 
@@ -167,17 +171,11 @@ Releases (user's plan):
 - `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit).
 - `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups not in it.
 - `0.6.0` tagged on 2026-12-16: upstream updated `8701b4e89` → `654b71bd6` (47 cleanup refactors, patches 002/010/011/013 fixed, procedure in `docs/upstream-update.md`), whole-project audit fixes (stalled racer dropped, crashed engine leaves the room, no developer keys, first input wins, room code guessing limited, Start only once the engine is ready), `TCP_NODELAY` (full speed up to ~100 ms between players), only the focused page reads gamepads, `LATENCY` test option.
+- `0.10.0` tagged on 2026-12-16: responsive page (the game follows the window, narrow layout, fullscreen), late-90s console style, touch controls.
 - `0.9.0` tagged on 2026-12-16: race options: cheats for everyone (starting item, Max Wumpa, super engine, icy tracks, super turbo pads, turbo counter), bot difficulty (Medium by default, bots used to run easier than Easy), one-lap races; `CHEATS=1` network test.
 - `0.8.0` tagged on 2026-12-16: cups (the 4 arcade cups: online run by the room with standings and automatic next race, solo by the engine's cup mode), race-in-progress banner in the room, a host racing alone is no longer dropped ("connection lost"), `scripts/test-all.sh` (every test, fails on any logged failure), shorter solo test.
 - `0.7.0` tagged on 2026-12-16: keyboard read by the page (common racing layout, driving / menu keys, down arrow reverses, Kenney icons following the keyboard layout), frame rate and ping counter, silent lobby (stop sent to the sound chip at once) and muted hidden solo tab, JSDoc types checked by `tsc` (CI + pre-commit hook). Cups postponed.
 - Tag only when the user says so.
-- Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
 
-Later (user's ideas, not planned yet):
-- Real character and track icons in the page, read at runtime from the player's own disc (the engine already loads them into VRAM); never extracted to files, never served.
-- Dynamic resolution / responsive page, maybe playable on mobile (touch controls).
-- Finer rendering where cheap (internal resolution, texture filtering…), without big renderer changes.
-
-Deferred: canvas scaling (SDL side), read the remembered .bin from OPFS in chunks instead of ~600 MB in memory.
 - Internet tests: done by the user as they go (not a to-do item). Simulated latency: `LATENCY=ms[,jitter]` in `scripts/smoke-web.sh`.

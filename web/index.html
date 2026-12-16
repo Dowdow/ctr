@@ -6,104 +6,169 @@
 <title>CTR Web</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏎️</text></svg>">
 <style>
-  /* palette inspired by the game: night blue, orange, yellow, red */
-  :root { --bg: #0a1640; --panel: #12245e; --line: #2c4596; --text: #fff6e0; --muted: #b9c4ec; --orange: #ff7a00; --yellow: #ffd21f; --red: #e0201b; }
+  /* late-90s console menus, like the game's own: chunky italic type with a black outline, beveled boxes, hard
+     shadows without blur, a checkered strip on top of each box, no transparency */
+  /* softened PS1-era colours: royal blue, warm yellow and orange, cream text (pure saturated ones tired the eyes) */
+  :root { --bg: #121a3e; --box: #2c3d92; --box-2: #213074; --hi: #6b82d8; --lo: #111838; --text: #f4eedc; --muted: #b0bbe0;
+    --orange: #ec8226; --yellow: #f2c94a; --red: #c03a2c; --ink: #0a0c18; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; overflow: hidden; background: radial-gradient(circle at 30% 20%, #1b3a9c 0%, var(--bg) 65%); color: var(--text); font: 15px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(806px, 1fr) minmax(380px, 520px); gap: 1.5rem; padding: 1.5rem; } /* game 800 + borders; the panel gets what is left, up to 520px */
-  #screen { min-height: 0; background: #000; border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange), 0 10px 30px #0008; display: grid; place-items: center; overflow: hidden; }
-  canvas { display: block; outline: none; } /* size is managed by SDL: don't set it in CSS */
-  #setup { max-width: 440px; padding: 2rem; text-align: center; }
-  #setup h2 { margin-top: 0; font-size: 1.2rem; color: var(--yellow); font-style: italic; }
+  body { margin: 0; overflow: hidden; color: var(--text); font: 600 15px/1.5 "Trebuchet MS", Verdana, system-ui, sans-serif; display: flex; flex-direction: column;
+    background: repeating-linear-gradient(135deg, transparent 0 22px, rgba(255, 255, 255, .025) 22px 44px), radial-gradient(circle at 30% 15%, #26368a 0%, var(--bg) 70%); }
+  /* boxes: beveled (light top-left edge, dark bottom-right), hard shadow, checkered flag strip along the top */
+  .card { position: relative; background: linear-gradient(180deg, var(--box), var(--box-2)); border: 3px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi);
+    border-radius: 4px; box-shadow: 0 0 0 2px var(--ink), 6px 6px 0 2px rgba(0, 0, 0, .55); padding-top: 2.4rem !important; }
+  .card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 24px;
+    background: repeating-conic-gradient(#e8e2d0 0 25%, #1a1c26 0 50%) 0 0 / 24px 24px; border-bottom: 2px solid var(--ink); }
+  /* headings: yellow italic with a black outline, like the game's menu titles */
+  h1, h2, #controls th:not(.col), #lobby h3 { font-family: "Arial Black", "Trebuchet MS", sans-serif; font-style: italic; font-weight: 900; letter-spacing: .02em;
+    color: var(--yellow); -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; text-shadow: 2px 2px 0 var(--ink); text-transform: uppercase; }
+  h2 { font-size: 1.35rem; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 1.5rem; padding: 1.5rem; } /* the game gets what the panel leaves */
+  #screen { position: relative; min-height: 0; background: #000; border: 3px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); border-radius: 4px;
+    box-shadow: 0 0 0 2px var(--ink), 6px 6px 0 2px rgba(0, 0, 0, .55); display: grid; place-items: center; overflow: hidden; }
+  /* before the game starts there is no game picture yet: only the disc box, on the page background */
+  #screen:has(#setup:not([hidden])) { background: none; border-color: transparent; box-shadow: none; overflow: visible; }
+  /* the canvas fills the game screen: SDL reads this CSS size and sizes the canvas pixels to it (an "external size",
+     SDL_emscriptenvideo.c), the engine draws its 4:3 picture in the middle with black bars (web/boot.js sends the resizes) */
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #screen:fullscreen { border: 0; border-radius: 0; box-shadow: none; }
+  #fullscreen { position: absolute; right: .7rem; bottom: .7rem; z-index: 4; padding: .1rem .5rem; font-size: 1.1rem; line-height: 1.3; opacity: .6; }
+  #fullscreen:hover, #fullscreen:focus-visible { opacity: 1; }
+  #setup { width: min(440px, 100%); padding: 2rem; text-align: center; }
+  #setup h2 { margin-top: 0; }
   #setup p { color: var(--muted); }
-  .file { display: block; margin: 1.2rem 0; padding: 1rem; border: 2px dashed var(--line); border-radius: 8px; cursor: pointer; }
-  .file:hover, #setup.drag .file { border-color: var(--orange); }
+  .file { display: block; margin: 1.2rem 0; padding: 1rem; background: var(--lo); border: 2px dashed var(--hi); border-radius: 3px; cursor: pointer; }
+  .file:hover, #setup.drag .file { border-color: var(--yellow); }
   .file input { display: block; margin: .5rem auto 0; color: var(--muted); }
-  button { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border: 2px solid var(--red); border-radius: 8px; padding: .6rem 1.8rem; font-weight: 900; font-style: italic; font-size: 1.05rem; cursor: pointer; }
-  button:disabled { opacity: .35; cursor: default; }
+  /* buttons: yellow-orange with a black outline and a hard shadow that the press pushes in; others in blue */
+  button { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border: 2px solid var(--ink); border-radius: 4px; padding: .55rem 1.6rem;
+    font: italic 900 1rem "Arial Black", "Trebuchet MS", sans-serif; text-transform: uppercase; letter-spacing: .02em; cursor: pointer; box-shadow: 3px 3px 0 var(--ink); }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.secondary { background: linear-gradient(var(--hi), #3e52ad); color: var(--text); }
+  :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
   #status { min-height: 1.5em; font-size: .9rem; }
   [hidden] { display: none !important; } /* classes like .row must not show hidden elements */
-  #screen { position: relative; }
   #loading { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
-  /* online race menu: the race goes on behind it */
-  #pause { position: absolute; inset: 0; background: #0009; display: grid; place-items: center; z-index: 5; }
-  #pause > div { display: flex; flex-direction: column; gap: .7rem; width: 300px; padding: 1.4rem 1.8rem; background: var(--panel); border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange); text-align: center; }
-  #pause h2 { margin: 0; color: var(--yellow); font-style: italic; }
-  #stats { position: absolute; top: .5rem; right: .7rem; z-index: 4; font: .8rem ui-monospace, monospace; color: var(--muted); pointer-events: none; }
-  #toast { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); background: #000c; color: #fff; border: 2px solid var(--orange); border-radius: 8px; padding: .5rem 1rem; z-index: 10; }
-  #loading .loading-title { font-size: 1.6rem; font-weight: 900; font-style: italic; color: var(--yellow); animation: blink 1s ease-in-out infinite alternate; }
+  #loading .loading-title { font: italic 900 1.8rem "Arial Black", sans-serif; text-transform: uppercase; color: var(--yellow); -webkit-text-stroke: 1px var(--ink); text-shadow: 3px 3px 0 var(--red); animation: blink 1s ease-in-out infinite alternate; }
   @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
+  /* online race menu: the race goes on behind it */
+  #pause { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: grid; place-items: center; z-index: 5; }
+  #pause > div { display: flex; flex-direction: column; gap: .7rem; width: 300px; padding: 1.4rem 1.8rem; text-align: center; }
+  #pause h2 { margin: 0; }
+  #stats { position: absolute; top: .5rem; right: .7rem; z-index: 4; font: .8rem ui-monospace, monospace; color: var(--muted); pointer-events: none; }
+  #toast { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); background: #000; color: #fff; border: 2px solid var(--yellow); border-radius: 3px; padding: .5rem 1rem; z-index: 10; }
   /* lobby: home (name + solo / host / join) then the room (players, characters, race settings) */
-  #lobby { position: absolute; inset: 0; margin: auto; width: 540px; max-width: 95%; height: fit-content; max-height: 95%; overflow-y: auto; padding: 1.4rem 1.8rem; background: var(--panel); border: 3px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 3px var(--orange), 0 10px 40px #000c; }
+  #lobby { position: absolute; inset: 0; margin: auto; width: 540px; max-width: 95%; height: fit-content; max-height: 95%; overflow-y: auto; padding: 1.4rem 1.8rem; }
   #lobby[hidden], #lobby section[hidden] { display: none; }
   #lobby section { display: flex; flex-direction: column; gap: .8rem; }
-  #lobby h2 { margin: 0; color: var(--yellow); font-style: italic; text-align: center; }
-  #lobby h3 { margin: .3rem 0 0; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  #lobby h2 { margin: 0; text-align: center; }
+  #lobby h3 { margin: .4rem 0 0; font-size: .85rem; -webkit-text-stroke: 0; text-shadow: 1px 1px 0 var(--ink); }
   #lobby label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; }
   #room label { display: grid; grid-template-columns: 4rem 1fr; } /* same width for every select */
-  #lobby input, #lobby select { flex: 1; min-width: 0; padding: .4rem .6rem; background: var(--bg); color: var(--text); border: 1px solid var(--orange); border-radius: 6px; font: inherit; }
-  #lobby select:disabled { opacity: .7; }
+  #lobby input, #lobby select { flex: 1; min-width: 0; padding: .4rem .6rem; background: var(--lo); color: var(--text); border: 2px solid; border-color: var(--ink) var(--hi) var(--hi) var(--ink); border-radius: 3px; font: inherit; }
+  #lobby input:focus, #lobby select:focus { border-color: var(--yellow); outline: none; }
+  #lobby select option { background: var(--box-2); }
+  #lobby select:disabled { opacity: .65; }
   #lobby .note { text-align: center; margin: 0; }
   #lobby .error { color: #ff8a80; }
   .row { display: flex; gap: .6rem; align-items: stretch; }
   .row > * { flex: 1; }
-  button.secondary { background: none; color: var(--text); border-color: var(--line); }
-  #lobby hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: .2rem 0; }
+  #lobby hr { width: 100%; border: 0; border-top: 2px solid var(--lo); border-bottom: 1px solid var(--hi); margin: .2rem 0; }
   .or { text-align: center; color: var(--muted); font-size: .85rem; }
   #code { text-transform: uppercase; letter-spacing: .2em; text-align: center; }
-  #room-code { font: 900 1.6rem ui-monospace, monospace; letter-spacing: .25em; color: var(--yellow); }
-  #players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; }
-  #players li { padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 6px; display: flex; justify-content: space-between; gap: .5rem; font-size: .9rem; }
+  #room-code { font: 900 1.6rem ui-monospace, monospace; letter-spacing: .25em; color: var(--yellow); text-shadow: 2px 2px 0 var(--ink); }
+  #players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; }
+  #players li { padding: .3rem .6rem; background: var(--lo); border: 2px solid var(--box); border-radius: 3px; display: flex; justify-content: space-between; gap: .5rem; font-size: .9rem; }
   #players li.me { border-color: var(--yellow); }
   #players .char { color: var(--muted); }
-  #room-status { margin: 0; padding: .4rem .6rem; border: 1px solid var(--orange); border-radius: 6px; text-align: center; font-size: .9rem; }
+  #room-status { margin: 0; padding: .4rem .6rem; background: var(--lo); border: 2px solid var(--orange); border-radius: 3px; text-align: center; font-size: .9rem; }
   #room-status[hidden] { display: none; }
-  #cheats { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1rem; }
+  #cheats { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1rem; }
   #cheats label { display: flex; justify-content: flex-start; gap: .5rem; font-weight: 400; }
   #cheats input { flex: none; padding: 0; accent-color: var(--orange); }
-  .muted { color: var(--muted); text-transform: none; letter-spacing: 0; }
+  .muted { color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 400; }
   #standings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.8rem; font-size: .9rem; }
   #standings li { display: flex; justify-content: space-between; }
   #standings .me { color: var(--yellow); }
   #characters { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; }
-  #characters button { padding: .35rem .2rem; font-size: .8rem; font-style: normal; font-weight: 700; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
-  #characters button.mine { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border-color: var(--red); }
-  #characters button.taken { opacity: .55; cursor: not-allowed; }
+  #characters button { padding: .35rem .2rem; font: 700 .8rem "Trebuchet MS", Verdana, sans-serif; text-transform: none; background: var(--lo); color: var(--text); border: 2px solid var(--box); border-radius: 3px; box-shadow: none; }
+  #characters button:hover:not(:disabled) { border-color: var(--yellow); filter: none; }
+  #characters button.mine { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+  #characters button.taken { opacity: .45; cursor: not-allowed; }
   #characters button.taken::before { content: "🔒 "; }
-  aside { min-height: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; }
+  /* controls panel */
+  aside { min-height: 0; overflow-y: auto; padding: 1rem 1.2rem; }
+  #title { margin: 0 0 .6rem; line-height: 1; font-size: 1.7rem; text-shadow: 3px 3px 0 var(--red); }
   aside a { color: var(--yellow); }
-  #title { margin: 0 0 .4rem; line-height: 1; color: var(--yellow); font-size: 1.5rem; font-style: italic; }
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-  td { padding: .25rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td { padding: .25rem 0; border-bottom: 1px solid var(--lo); vertical-align: top; }
   td:last-child { text-align: right; white-space: nowrap; }
-  /* controls panel: action | gamepad | keyboard */
   #pad-info { display: flex; flex-direction: column; gap: .4rem; margin-bottom: .8rem; }
   #pad-info .pad-name { font-weight: 700; }
   #pad-info .ok { color: #5fe07a; font-weight: 900; cursor: help; }
   #pad-info .row button { padding: .3rem .6rem; font-size: .85rem; }
-  #remap { margin-bottom: .8rem; padding: .6rem; border: 2px solid var(--orange); border-radius: 8px; }
+  #remap { margin-bottom: .8rem; padding: .6rem; border: 2px solid var(--yellow); border-radius: 3px; }
   #remap p { margin: 0 0 .5rem; }
   #remap b { color: var(--yellow); }
-  #controls th { text-align: left; padding: 1rem 0 .3rem; color: var(--yellow); font-style: italic; text-transform: uppercase; letter-spacing: .05em; font-size: .9rem; }
+  #controls th { text-align: left; padding: 1rem 0 .3rem; font-size: .85rem; }
   #controls tr:first-child th { padding-top: 0; }
   #controls td { padding: .35rem .3rem; vertical-align: middle; font-size: .95rem; }
   #controls td:first-child { padding-left: 0; white-space: nowrap; }
   #controls td:nth-child(2), #controls td:nth-child(3) { white-space: nowrap; }
   #controls td:nth-child(3) { text-align: right; }
-  #controls th.col { color: var(--muted); font-size: .75rem; font-style: normal; font-weight: 400; letter-spacing: .08em; }
+  #controls th.col { color: var(--muted); font-weight: 400; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
   #controls th.col:last-child { text-align: right; }
   #controls img.icon { width: 28px; height: 28px; vertical-align: middle; }
   .note { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
-  /* narrow screen: the key list goes below the game, the page stays fixed */
-  @media (max-width: 1260px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 35%; } }
+  /* narrow screen: the game on top at 4:3 (no taller than the window), the panel below, the page scrolls */
+  /* touch controls (web/pads.js): touch screens only, during a race; a steering zone on the left (the stick appears
+     under the thumb), the buttons on the right, small ones on top; the game shows through */
+  #touch { display: none; position: absolute; inset: 0; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.touch #screen:not(:has(#canvas[hidden], #lobby:not([hidden]), #loading:not([hidden]), #setup:not([hidden]), #pause:not([hidden]))) #touch { display: block; }
+  body.touch #fullscreen { right: auto; left: .7rem; top: .7rem; bottom: auto; }
+  body.touch .keyboard-only { display: none; }
+  /* shown clearly when the race starts, then faded out (web/boot.js adds .faded) except the button under a finger */
+  #touch [data-action], #touch-steer .base { transition: opacity .6s; }
+  #touch.faded [data-action]:not(.down), #touch.faded #touch-steer:not(.active) .base { opacity: .18; }
+  #touch [data-action] { --size: clamp(40px, 10.5vmin, 70px); width: var(--size); height: var(--size); display: grid; place-items: center; position: relative;
+    background: rgba(33, 48, 116, .45); border: 2px solid rgba(0, 0, 0, .7); border-radius: 50%; box-shadow: inset 2px 2px 0 rgba(107, 130, 216, .6); }
+  #touch [data-action] img { width: 58%; height: 58%; pointer-events: none; }
+  #touch [data-action] span { position: absolute; bottom: -1.15em; font: italic 900 .62rem "Arial Black", sans-serif; text-transform: uppercase; color: var(--yellow);
+    -webkit-text-stroke: .5px var(--ink); paint-order: stroke fill; text-shadow: 1px 1px 0 var(--ink); white-space: nowrap; pointer-events: none; }
+  #touch [data-action].down { background: rgba(242, 201, 74, .55); transform: scale(.94); }
+  #touch [data-action][data-action="cross"] { --size: clamp(52px, 14.5vmin, 92px); }
+  #touch [data-action][data-action="triangle"] { visibility: hidden; }
+  #touch.menu [data-action][data-action="triangle"] { visibility: visible; }
+  #touch-steer { position: absolute; left: 0; bottom: 0; width: 45%; height: 70%; }
+  #touch-steer .base { position: absolute; left: 22%; top: 62%; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .25); opacity: .55; display: grid; place-items: center; }
+  #touch-steer.active .base { opacity: 1; }
+  #touch-steer .knob { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(var(--yellow), var(--orange)); border: 2px solid var(--ink); }
+  #touch-buttons { position: absolute; right: 3%; bottom: 7%; display: grid; grid-template-columns: auto auto; gap: 1.1rem .8rem; align-items: center; justify-items: center; }
+  #touch-top { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); display: flex; gap: 1rem; }
+  #touch-top [data-action] { --size: clamp(32px, 7.5vmin, 46px); }
+  @media (max-width: 1000px) {
+    body { overflow: auto; }
+    main { flex: none; grid-template-columns: 1fr; gap: 1rem; padding: .8rem; }
+    #screen { aspect-ratio: 4 / 3; max-height: calc(100svh - 1.6rem); width: min(100%, calc((100svh - 1.6rem) * 4 / 3)); justify-self: center; }
+    aside { overflow: visible; }
+    /* the lobby and the disc picker don't fit a small 4:3 screen: it grows to their height while they are shown;
+       the lobby stays positioned (relative + z-index), or the absolute canvas would cover it and take its clicks */
+    #screen:has(#lobby:not([hidden]), #setup:not([hidden])) { aspect-ratio: auto; max-height: none; width: 100%; }
+    #lobby { position: relative; z-index: 1; width: 100%; max-width: none; max-height: none; margin: 0; }
+  }
+  /* phones: the wide uppercase button type would wrap to two lines */
+  @media (max-width: 600px) { button { font-size: .78rem; padding: .5rem .7rem; letter-spacing: 0; } #lobby { padding: 1rem; } #characters { grid-template-columns: repeat(2, 1fr); } #standings, #cheats { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 
 <main>
   <section id="screen">
-    <div id="setup">
+    <div id="setup" class="card">
       <h2>Disc image</h2>
       <p>Pick or drop your <code>ctr-u.bin</code> (NTSC-U, raw 2352 BIN). It stays in this browser, remembered for next time: nothing is sent to the server.</p>
       <label class="file">Choose or drop the file
@@ -116,8 +181,25 @@
     <canvas id="canvas" tabindex="-1" hidden></canvas>
     <div id="toast" hidden role="status"></div>
     <div id="stats" hidden></div>
+    <button id="fullscreen" class="secondary" type="button" title="Fullscreen" aria-label="Fullscreen" hidden>⛶</button>
+    <div id="touch" aria-hidden="true">
+      <div id="touch-steer"><div class="base"><div class="knob"></div></div></div>
+      <div id="touch-top">
+        <div data-action="l2"><img src="icons/playstation_trigger_l2.svg" alt=""><span>Camera</span></div>
+        <div data-action="start"><img src="icons/playstation3_button_start.svg" alt=""><span>Pause</span></div>
+        <div data-action="r2"><img src="icons/playstation_trigger_r2.svg" alt=""><span>Look back</span></div>
+      </div>
+      <div id="touch-buttons">
+        <div data-action="l1"><img src="icons/playstation_trigger_l1.svg" alt=""><span>Boost</span></div>
+        <div data-action="r1"><img src="icons/playstation_trigger_r1.svg" alt=""><span>Hop</span></div>
+        <div data-action="circle"><img src="icons/playstation_button_color_circle.svg" alt=""><span>Item</span></div>
+        <div data-action="triangle"><img src="icons/playstation_button_color_triangle.svg" alt=""><span>Back</span></div>
+        <div data-action="down"><img src="icons/playstation_button_color_square.svg" alt=""><span>Brake</span></div>
+        <div data-action="cross"><img src="icons/playstation_button_color_cross.svg" alt=""><span>Gas</span></div>
+      </div>
+    </div>
     <div id="pause" hidden>
-      <div role="dialog" aria-labelledby="pause-title">
+      <div class="card" role="dialog" aria-labelledby="pause-title">
         <h2 id="pause-title">Menu</h2>
         <button id="resume">Resume</button>
         <button id="quit" class="secondary">Quit race</button>
@@ -127,7 +209,7 @@
       <p class="loading-title">Loading…</p>
       <p class="note">Crash Team Racing is a trademark of its respective owners.<br>Unofficial fan project, not affiliated with or endorsed by them. Requires your own copy of the game.</p>
     </div>
-    <div id="lobby" hidden>
+    <div id="lobby" class="card" hidden>
       <section id="home">
         <h2>Race online</h2>
         <div class="row"><input id="name" minlength="2" maxlength="16" required placeholder="Your name" aria-label="Your name (2 to 16 characters)" autocomplete="nickname"><button id="host">Host a room</button></div>
@@ -169,7 +251,7 @@
     </div>
   </section>
 
-  <aside>
+  <aside class="card">
     <h1 id="title">CTR Web</h1>
     <div id="pad-info"></div>
     <div id="remap" hidden>
@@ -178,8 +260,8 @@
     </div>
     <table id="controls"></table>
 
-    <p class="note" id="azerty">Keys go by position: on AZERTY, Z is W and Q is A.</p>
-    <p class="note">Click the game screen if the keyboard stops responding.</p>
+    <p class="note keyboard-only" id="azerty">Keys go by position: on AZERTY, Z is W and Q is A.</p>
+    <p class="note keyboard-only">Click the game screen if the keyboard stops responding.</p>
     <p class="note">Unofficial fan project, not affiliated with the owners of Crash Team Racing. No game data is included: you play with your own disc.
       <a href="https://github.com/Dowdow/ctr">Source code</a> (GPL-3.0) · <a href="licenses/">Licenses</a></p>
   </aside>

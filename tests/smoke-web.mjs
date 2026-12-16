@@ -35,6 +35,13 @@ const azerty = await icons();
 log.push(`[test] keyboard layout: ${qwerty.includes('w') && azerty.includes('z') && azerty.includes('q') && !azerty.includes('w') ? 'AZERTY learned (W→Z, A→Q)' : `FAILED (${qwerty} / ${azerty})`}`);
 await page.screenshot({ path: `${out}/web-lobby.png` });
 await page.click('#solo');
+// narrow window: the room's controls must take clicks (the absolute canvas used to cover the lobby there);
+// a trial click fails if another element would receive it
+await page.setViewportSize({ width: 500, height: 900 });
+const narrowClicks = await Promise.all(['#go', '#leave', '#characters button', '#difficulty'].map((sel) =>
+  page.click(sel, { trial: true, timeout: 3000 }).then(() => 'ok', () => sel)));
+log.push(`[test] narrow lobby clicks: ${narrowClicks.every((r) => r === 'ok') ? 'OK' : `FAILED (covered: ${narrowClicks.filter((r) => r !== 'ok').join(', ')})`}`);
+await page.setViewportSize({ width: 1280, height: 960 });
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
 if (process.env.TRACK) await page.selectOption('#track', process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
@@ -74,6 +81,22 @@ for (let t = 5; t <= Number(secs); t += 5) {
   await page.screenshot({ path: `${out}/web-${String(t).padStart(2, '0')}.png` });
 }
 await page.screenshot({ path: `${out}/web.png` });
+// responsive page: at each window size the canvas pixels match its CSS size and the engine draws into that size
+// (SDL resize events sent by web/boot.js); narrow windows put the panel below the 4:3 game screen
+const sizes = [];
+// first at the size the page loaded with: SDL ignores a resize to the size it already has (src/web_platform.c)
+for (const size of [null, [1600, 900], [900, 1200], [500, 900], [1280, 960]]) {
+  if (size) await page.setViewportSize({ width: size[0], height: size[1] });
+  await page.waitForTimeout(600);
+  sizes.push(await page.evaluate(() => {
+    const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), v = Module._WebRace_WindowSize();
+    const below = document.querySelector('aside').getBoundingClientRect().top >= document.getElementById('screen').getBoundingClientRect().bottom;
+    return { css: `${Math.round(r.width)}x${Math.round(r.height)}`, pixels: `${c.width}x${c.height}`, engine: `${v >>> 16}x${v & 0xffff}`, below };
+  }));
+}
+const sized = sizes.every((s) => s.css === s.pixels && s.css === s.engine) && sizes.map((s) => s.below).join() === 'false,false,true,true,false';
+log.push(`[test] responsive: ${sized ? 'OK' : 'FAILED'} (${sizes.map((s) => `css ${s.css} canvas ${s.pixels} engine ${s.engine}${s.below ? ' panel below' : ''}`).join('; ')})`);
+await page.screenshot({ path: `${out}/web-responsive.png` });
 // frame rate counter over the game (web/boot.js): the engine at full speed runs 30 frames/s
 const stats = await page.textContent('#stats');
 log.push(`[test] stats "${stats}": ${await page.isVisible('#stats') && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`);
@@ -104,6 +127,32 @@ const hiddenSound = await audioState();
 await setHidden(false); await page.waitForTimeout(500);
 const shownSound = await audioState();
 log.push(`[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`);
+// touch controls: hidden without a touch screen, shown after a touch, buttons and steering reach the first pad
+const touch = await page.evaluate(() => {
+  const shown = () => getComputedStyle(document.getElementById('touch')).display !== 'none';
+  const before = shown();
+  /** @param {Element} el @param {string} type @param {number} x @param {number} y */
+  const ev = (el, type, x, y, id) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  ev(document.body, 'pointerdown', 0, 0, 1); ev(document.body, 'pointerup', 0, 0, 1);
+  const after = shown();
+  const column = document.querySelector('#controls th.col:last-child')?.textContent;
+  const gas = document.querySelector('#touch [data-action="cross"]');
+  const zone = document.getElementById('touch-steer'), r = zone.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  ev(gas, 'pointerdown', 0, 0, 2); ev(zone, 'pointerdown', x, y, 3); ev(zone, 'pointermove', x - 80, y, 3);
+  const [held, sticks] = pads.read(1);
+  ev(gas, 'pointerup', 0, 0, 2); ev(zone, 'pointerup', x - 80, y, 3);
+  const [rest, restSticks] = pads.read(1);
+  return { before, after, column, gas: !!(held & 0x4000), left: (sticks & 0xff) < 0x20, released: (rest & 0xffff) === 0 && restSticks === 0x80808080 };
+});
+await page.setViewportSize({ width: 900, height: 700 }); // a landscape tablet
+await page.waitForTimeout(800);
+await page.screenshot({ path: `${out}/web-touch.png` });
+await page.waitForTimeout(4500); // then they fade out
+const faded = await page.evaluate(() => document.getElementById('touch').classList.contains('faded'));
+await page.screenshot({ path: `${out}/web-touch-faded.png` });
+log.push(`[test] touch controls fade: ${faded ? 'OK' : 'FAILED'}`);
+log.push(`[test] touch controls: ${!touch.before && touch.after && touch.column === 'Touch' && touch.gas && touch.left && touch.released ? 'OK' : `FAILED (${JSON.stringify(touch)})`}`);
 log.push(`[test] debug keys ${log.slice(before).some((l) => /wireframe|state|replay/i.test(l)) ? 'ACTIVE' : 'off'}`);
 fs.writeFileSync(`${out}/web.log`, log.join('\n'));
 await browser.close();

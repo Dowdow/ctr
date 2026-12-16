@@ -1,7 +1,7 @@
 // Gamepads and keyboard for the engine (src/web_input.c reads them once per vblank through pads.read()).
 // Browser Gamepad API → PSX buttons, by position: bottom face button = ✕ (accelerate).
 // Layouts use the format of web/pad-profiles.js ("b1", "a6+", "h9").
-// The keyboard drives the first pad, with a layout common in racing games (KEYS below).
+// The keyboard drives the first pad, with a layout common in racing games (KEYS below), and so do the touch controls.
 /** @typedef {'select'|'l3'|'r3'|'start'|'up'|'right'|'down'|'left'|'l2'|'r2'|'l1'|'r1'|'triangle'|'circle'|'cross'|'square'} Action */
 /** Where each action comes from: "b1" button, "a6+" / "a6-" axis direction, "h9" hat axis; sticks = axes lx, ly, rx, ry.
  * @typedef {Partial<Record<Action, string>> & { sticks?: number[], name?: string }} Layout */
@@ -95,6 +95,68 @@ const pads = (() => {
     return bits;
   }
 
+  // Touch controls (#touch in web/index.html, shown on touch screens only): buttons hold PSX actions (data-action), the
+  // steering zone is a stick that appears where the thumb lands. Pointer Events, so several fingers at once.
+  /** @type {Map<number, Action>} pointer -> action held */
+  const touchHeld = new Map();
+  /** @type {{ id: number, x0: number, y0: number, x: number, y: number } | null} */
+  let touchStick = null;
+  const STICK_RADIUS = 42; // CSS px from the centre for a full push
+  /** @param {HTMLElement} root */
+  function listenTouch(root) {
+    /** @param {PointerEvent} e */
+    const capture = (e) => { try { /** @type {HTMLElement} */ (e.currentTarget).setPointerCapture(e.pointerId); } catch { /* synthetic event */ } };
+    const refresh = () => root.querySelectorAll('[data-action]').forEach((b) =>
+      b.classList.toggle('down', [...touchHeld.values()].includes(/** @type {Action} */ (/** @type {HTMLElement} */ (b).dataset.action))));
+    root.querySelectorAll('[data-action]').forEach((el) => {
+      const b = /** @type {HTMLElement} */ (el);
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); capture(e); touchHeld.set(e.pointerId, /** @type {Action} */ (b.dataset.action)); refresh(); });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, (e) => { touchHeld.delete(/** @type {PointerEvent} */ (e).pointerId); refresh(); });
+    });
+    const zone = /** @type {HTMLElement} */ (root.querySelector('#touch-steer'));
+    const knob = /** @type {HTMLElement} */ (zone.querySelector('.knob'));
+    const base = /** @type {HTMLElement} */ (zone.querySelector('.base'));
+    /** @param {number} x @param {number} y */
+    const place = (x, y) => { const r = zone.getBoundingClientRect(); base.style.left = `${x - r.left}px`; base.style.top = `${y - r.top}px`; };
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (touchStick) return;
+      capture(e);
+      touchStick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+      place(e.clientX, e.clientY); zone.classList.add('active');
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (touchStick?.id !== e.pointerId) return;
+      touchStick.x = e.clientX; touchStick.y = e.clientY;
+      const [dx, dy] = touchStickXY();
+      knob.style.transform = `translate(${dx * STICK_RADIUS}px, ${dy * STICK_RADIUS}px)`;
+    });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(t, (e) => {
+      if (touchStick?.id !== /** @type {PointerEvent} */ (e).pointerId) return;
+      touchStick = null; zone.classList.remove('active'); knob.style.transform = '';
+    });
+  }
+  /** @returns {[number, number]} stick position, -1..1 each */
+  function touchStickXY() {
+    if (!touchStick) return [0, 0];
+    const dx = touchStick.x - touchStick.x0, dy = touchStick.y - touchStick.y0, len = Math.hypot(dx, dy);
+    const k = len > STICK_RADIUS ? STICK_RADIUS / len : 1;
+    return [dx * k / STICK_RADIUS, dy * k / STICK_RADIUS];
+  }
+  // In a race the stick steers (left stick X, like a gamepad; braking is its own button); in menus it is the d-pad.
+  /** @returns {[number, number]} [buttons, sticks] */
+  function touchPad() {
+    let bits = 0;
+    for (const a of touchHeld.values()) bits |= PSX[a];
+    const [x, y] = touchStickXY();
+    if (keyMode === 'menu') {
+      if (y < -0.5) bits |= PSX.up; if (y > 0.5) bits |= PSX.down;
+      if (x < -0.5) bits |= PSX.left; if (x > 0.5) bits |= PSX.right;
+      return [bits, 0x80808080];
+    }
+    return [bits, touchStick ? stickByte(x) | 0x80808000 : 0x80808080];
+  }
+
   const connected = () => /** @type {Gamepad[]} */ ([...navigator.getGamepads()].filter((p) => p && p.connected));
   let remapping = false; // while remapping, the game gets no gamepad input
   let lastIds = '';
@@ -107,7 +169,9 @@ const pads = (() => {
     const ids = list.map((p) => p.id).join('|');
     if (ids !== lastIds) { lastIds = ids; api.onChange?.(); }
     if (remapping) return out;
-    out[0] = CONNECTED | keyboardBits(); out[1] = 0x80808080; // the keyboard is the first pad (merged with a gamepad there)
+    const [touchBits, touchSticks] = touchPad();
+    // the keyboard and the touch controls are the first pad (merged with a gamepad there)
+    out[0] = CONNECTED | keyboardBits() | touchBits; out[1] = touchSticks;
     // Chromium gives gamepads to every visible window, not just the focused one: only the focused page drives
     // (the others see the pad connected but at rest, so the engine does not take it as unplugged)
     const focused = document.hasFocus();
@@ -118,7 +182,7 @@ const pads = (() => {
       for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[/** @type {Action} */ (action)], /** @type {Action} */ (action))) held |= bit;
       const [lx, ly, rx, ry] = (map.sticks || STANDARD.sticks).map((i) => stickByte(pad.axes[i]));
       out[slot * 2] |= held;
-      out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
+      if (slot > 0 || !touchStick) out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
     });
     return out;
   }
@@ -167,7 +231,7 @@ const pads = (() => {
     `  '${usbId(pad.id)}': ${JSON.stringify({ name: pad.id.replace(/\s*\(.*\)\s*$/, ''), ...layout(pad) })},`;
 
   // inMenu: set by web/boot.js (an engine or page menu is open: menu keys)
-  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys,
+  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys, listenTouch,
     /** @type {(() => void) | null} */
     onChange: null,
     /** @type {(() => boolean) | null} */

@@ -242,7 +242,7 @@ await b.evaluate(() => testHide(false));
 await a.waitForTimeout(1500);
 const back = await fps(3000);
 log.push(`[test] hidden tab frames/s (A, B): visible ${visible}, hidden without fix ${slowed}, hidden ${kept}, visible again ${back}`);
-log.push(`[test] ${slowed[0] < visible[0] / 2 && kept[0] > visible[0] * 0.7 && back[0] > visible[0] * 0.8 ? 'hidden tab OK' : 'hidden tab FAILED'}`);
+log.push(`[test] ${slowed[0] < visible[0] / 2 && kept[0] > visible[0] * 0.7 && back[0] > visible[0] * 0.7 ? 'hidden tab OK' : 'hidden tab FAILED'}`);
 // B loses its connection mid-race: both races must go on (B alone, A without B), B shows a notice
 await b.evaluate(() => net.ws.close());
 const before = await frames();

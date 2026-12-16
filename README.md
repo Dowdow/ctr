@@ -110,6 +110,10 @@ Keyboard: arrows or WASD (ZQSD on AZERTY, keys go by position) to drive, Space t
 powerslide boost, X for items, Esc or Enter to pause; in menus Enter confirms and Esc goes back.
 The side panel lists every key with the letters of your keyboard.
 
+Touch screens (tablet, phone): on-screen controls appear during a race. Put your left thumb anywhere on the left half
+to steer; the buttons on the right accelerate, brake, hop, boost and fire items. They fade out after a few seconds and
+light up under your finger.
+
 
 Plug in a gamepad and press a button: the side panel shows its buttons. Buttons go by position
 (bottom face button = accelerate). If a pad is not recognized, use "Remap buttons" in the panel.
@@ -145,7 +149,7 @@ at which upstream commit, then update in small steps, fix the patches, check the
 upstream/  ctr-native (submodule, never edited)
 patches/   our changes to upstream
 src/       our C code + web CMake build
-web/       page, plain JavaScript with JSDoc types (pads.js: gamepads and keyboard, pad-profiles.js: pad layouts,
+web/       page, plain JavaScript with JSDoc types (pads.js: gamepads, keyboard and touch controls, pad-profiles.js: pad layouts,
            types.d.ts: engine types, icons/: Kenney Input Prompts, CC0)
 server/    Rust server (page + WebSocket room relay)
 scripts/   build/test helpers: smoke tests, type check, patch editing, upstream update check, git hooks

@@ -25,6 +25,8 @@ interface CtrModule {
   _WebRace_MenuOpen?: () => number;
   _WebRace_Frames?: () => number;
   _WebRace_IsLoading?: () => number;
+  /** engine window size, width << 16 | height (tests) */
+  _WebRace_WindowSize?: () => number;
 }
 
 /** Chrome only: the label of each key code on the player's keyboard layout (web/boot.js, controls panel). */

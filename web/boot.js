@@ -140,8 +140,20 @@ const show = (id) => { $('home').hidden = id !== 'home'; $('room').hidden = id !
 /** @param {string} id @param {string} text */
 const note = (id, text, error = false) => { $(id).textContent = text; $(id).classList.toggle('error', error); };
 
+// The canvas fills #screen (CSS). SDL resizes the canvas pixels and the engine its picture only on the window's
+// "resize" event (SDL_emscriptenevents.c), so send one whenever #screen changes size: layout, fullscreen, panel.
+// Not before the engine has its window (first lobby): SDL reads the canvas CSS size when it creates it.
+let windowReady = false;
+const resizeGame = () => { if (windowReady) dispatchEvent(new Event('resize')); };
+new ResizeObserver(resizeGame).observe($('screen'));
+$('fullscreen').onclick = () => {
+  (document.fullscreenElement ? document.exitFullscreen() : $('screen').requestFullscreen()).catch(() => {});
+  $('canvas').focus();
+};
+
 // Called by the engine (src/web_race.c) whenever it would go to a menu; resolves when a race starts.
 Module.ctrLobby = () => new Promise((resolve) => {
+  if (!windowReady) { windowReady = true; resizeGame(); $('fullscreen').hidden = !document.fullscreenEnabled; }
   engineWaiting = resolve;
   $('lobby').hidden = false;
   $('pause').hidden = true;
@@ -452,6 +464,20 @@ const CONTROLS = ['Driving',
   ['Back', ['triangle'], ['menu:triangle']],
   'Window',
   ['Fullscreen', [], ['F11']]];
+// touch column: icons of the on-screen buttons (#touch), by row label
+/** @type {Record<string, string[]>} */
+const TOUCH_ICONS = { Accelerate: ['cross'], 'Brake / reverse': ['square'], Steer: ['touch_swipe_horizontal'], 'Hop / powerslide': ['r1'],
+  'Powerslide boost': ['l1'], 'Use item': ['circle'], 'Look back': ['r2'], 'Camera distance': ['l2'], 'Pause (online: menu)': ['start'],
+  Navigate: ['touch_swipe_move'], Confirm: ['cross'], Back: ['triangle'] };
+// touch screens: the on-screen controls and their column in the panel instead of the keyboard's
+const isTouch = () => document.body.classList.contains('touch');
+function enableTouch() {
+  if (isTouch()) return;
+  document.body.classList.add('touch');
+  renderControls();
+}
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') enableTouch(); }, true);
 // key code -> Kenney icon (web/icons/keyboard_*.svg, only the keys used); letters by the browser's keyboard layout when
 // it gives it (Chrome): KeyW shows Z on an AZERTY keyboard. Letters without an icon fall back to the QWERTY one.
 /** @type {Record<string, string>} */
@@ -516,7 +542,7 @@ function renderControls() {
     const tr = document.createElement('tr');
     if (typeof c === 'string') {
       // column titles share the first section's row
-      tr.innerHTML = rows.length ? `<th colspan="3">${c}</th>` : `<th>${c}</th><th class="col">${pad ? 'Gamepad' : ''}</th><th class="col">Keyboard</th>`;
+      tr.innerHTML = rows.length ? `<th colspan="3">${c}</th>` : `<th>${c}</th><th class="col">${pad ? 'Gamepad' : ''}</th><th class="col">${isTouch() ? 'Touch' : 'Keyboard'}</th>`;
       rows.push(tr);
       continue;
     }
@@ -524,7 +550,9 @@ function renderControls() {
     const cells = [document.createElement('td'), document.createElement('td'), document.createElement('td')];
     cells[0].textContent = label;
     if (pad) cells[1].append(...gp.map((a) => icon(ICONS[fam][a], a)));
-    cells[2].append(...keys.flatMap(keyIcons));
+    if (!isTouch()) cells[2].append(...keys.flatMap(keyIcons));
+    else if (label === 'Fullscreen') cells[2].textContent = '⛶';
+    else cells[2].append(...(TOUCH_ICONS[label] ?? []).map((a) => icon(ICONS.playstation[a] ?? a, a)));
     tr.append(...cells);
     rows.push(tr);
   }
@@ -542,6 +570,18 @@ $('remap-skip').onclick = () => remapper?.skip();
 $('remap-cancel').onclick = () => remapper?.cancel();
 pads.onChange = renderControls;
 pads.listenKeys($('canvas'));
+pads.listenTouch($('touch'));
+// the touch Back button (△) only matters in menus; the controls fade out 4 s after they appear (race start, back from a menu)
+let touchShown = false, touchFade = 0;
+setInterval(() => {
+  const el = $('touch'), shown = getComputedStyle(el).display !== 'none';
+  el.classList.toggle('menu', !!pads.inMenu?.());
+  if (shown === touchShown) return;
+  touchShown = shown;
+  clearTimeout(touchFade);
+  el.classList.remove('faded');
+  if (shown) touchFade = setTimeout(() => el.classList.add('faded'), 4000);
+}, 200);
 // menu keys while the engine shows a menu (src/web_race.c) or the page's online menu is open
 pads.inMenu = () => !$('pause').hidden || !!Module._WebRace_MenuOpen?.();
 addEventListener('gamepadconnected', renderControls);

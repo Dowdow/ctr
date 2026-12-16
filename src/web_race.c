@@ -670,3 +670,10 @@ EMSCRIPTEN_KEEPALIVE int WebRace_IsLoading(void)
 	return (GAME_TRACKER->gameMode1 & LOADING) != 0;
 }
 
+// Read by the tests (tests/smoke-web.mjs): the window size the engine draws into, width << 16 | height. It follows
+// the canvas CSS size through SDL's resize events (web/boot.js).
+extern int g_windowWidth, g_windowHeight; // platform/native_renderer.c, included after this file
+EMSCRIPTEN_KEEPALIVE u32 WebRace_WindowSize(void)
+{
+	return ((u32)g_windowWidth << 16) | ((u32)g_windowHeight & 0xffff);
+}
