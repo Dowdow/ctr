@@ -104,7 +104,12 @@ server {
 }
 ```
 
-## Gamepads
+## Controls
+
+Keyboard: arrows or WASD (ZQSD on AZERTY, keys go by position) to drive, Space to hop and powerslide, Shift for the
+powerslide boost, X for items, Esc or Enter to pause; in menus Enter confirms and Esc goes back.
+The side panel lists every key with the letters of your keyboard.
+
 
 Plug in a gamepad and press a button: the side panel shows its buttons. Buttons go by position
 (bottom face button = accelerate). If a pad is not recognized, use "Remap buttons" in the panel.

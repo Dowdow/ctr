@@ -10,9 +10,11 @@ EM_JS(void, WebInput_JsRead, (u32 *out, int count), {
 	for (let i = 0; i < count * 2; i++) HEAPU32[(out >> 2) + i] = pads[i] >>> 0;
 });
 
-// Replaces NativeInput_ApplyController for every slot (the keyboard is applied after, on its own slot).
+// Replaces NativeInput_ApplyController for every slot. The keyboard is read by the page too (web/pads.js, two layouts:
+// driving and menus), so upstream's keyboard mapping, applied after this on its own slot, is emptied: no key matches.
 internal void WebInput_ApplyPads(void)
 {
+	memset(&s_keyboardMapping, 0, sizeof(s_keyboardMapping)); // SDL_SCANCODE_UNKNOWN (0) is never pressed
 	u32 pads[NATIVE_INPUT_MAX_CONTROLLERS * 2] = {0};
 	WebInput_JsRead(pads, NATIVE_INPUT_MAX_CONTROLLERS);
 	for (s32 slot = 0; slot < NATIVE_INPUT_MAX_CONTROLLERS; slot++)

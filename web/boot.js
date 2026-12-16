@@ -320,22 +320,48 @@ const ICONS = {
 };
 const ACTION_NAMES = { cross: 'Accelerate', square: 'Brake', circle: 'Item', triangle: 'Back', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2',
   select: 'Select', start: 'Start', up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right' };
-// [action, gamepad buttons, keyboard keys (icon names)]; a string alone starts a section
+// [action, gamepad buttons, keyboard: layout:action of pads.KEYS (web/pads.js), or key codes]; a string starts a section
 const CONTROLS = ['Driving',
-  ['Accelerate', ['cross'], ['c']],
-  ['Brake / reverse', ['square'], ['x']],
-  ['Use item', ['circle'], ['v']],
-  ['Hop / powerslide', ['r1', 'l1'], ['shift']],
-  ['L2 / R2', ['l2', 'r2'], ['ctrl']],
-  ['Steer', ['stick', 'dpad'], ['arrow_left', 'arrow_right']],
+  ['Accelerate', ['cross'], ['race:cross']],
+  ['Brake / reverse', ['square'], ['race:down']],
+  ['Steer', ['stick', 'dpad'], ['race:left', 'race:right']],
+  ['Hop / powerslide', ['r1'], ['race:r1']],
+  ['Powerslide boost', ['l1'], ['race:l1']],
+  ['Use item', ['circle'], ['race:circle']],
+  ['Look back', ['r2'], ['race:r2']],
+  ['Camera distance', ['l2'], ['race:l2']],
+  ['Pause (online: menu)', ['start'], ['race:start']],
   'Menus',
-  ['Navigate', ['dpad'], ['arrow_up', 'arrow_down', 'arrow_left', 'arrow_right']],
-  ['Confirm', ['cross'], ['c']],
-  ['Back', ['triangle'], ['z']],
-  ['Pause (online: menu)', ['start'], ['enter']],
-  ['Select', ['select'], ['space']],
+  ['Navigate', ['dpad'], ['menu:up', 'menu:down']],
+  ['Confirm', ['cross'], ['menu:cross']],
+  ['Back', ['triangle'], ['menu:triangle']],
   'Window',
-  ['Fullscreen', [], ['f11']]];
+  ['Fullscreen', [], ['F11']]];
+// key code -> Kenney icon (web/icons/keyboard_*.svg, only the keys used); letters by the browser's keyboard layout when
+// it gives it (Chrome): KeyW shows Z on an AZERTY keyboard. Letters without an icon fall back to the QWERTY one.
+const KEY_ICONS = { ArrowUp: 'arrow_up', ArrowDown: 'arrow_down', ArrowLeft: 'arrow_left', ArrowRight: 'arrow_right', Escape: 'escape',
+  Backspace: 'backspace', Enter: 'enter', Space: 'space', ShiftLeft: 'shift', F11: 'f11' };
+const LETTER_ICONS = new Set(['w', 'a', 's', 'd', 'c', 'v', 'x', 'z', 'q']);
+let keyLabels = null;
+navigator.keyboard?.getLayoutMap?.().then((m) => { keyLabels = m; $('azerty').hidden = true; renderControls(); }).catch(() => {});
+// Firefox has no layout map: learn it from the letters typed anywhere in the page (the player's name, driving keys)
+addEventListener('keydown', (e) => {
+  const letter = e.key.toLowerCase();
+  if (!/^Key[A-Z]$/.test(e.code) || !/^[a-z]$/.test(letter) || keyLabels?.get(e.code) === letter) return;
+  if (!(keyLabels instanceof Map)) keyLabels = new Map(keyLabels ?? []);
+  keyLabels.set(e.code, letter);
+  if (letter !== e.code.slice(3).toLowerCase()) { $('azerty').hidden = true; renderControls(); } // a layout other than QWERTY
+}, true);
+function keyIcon(code) {
+  const label = keyLabels?.get(code);
+  const name = KEY_ICONS[code] ?? (LETTER_ICONS.has(label) ? label : code.replace(/^Key/, '').toLowerCase());
+  return icon('keyboard_' + name, label?.toUpperCase() ?? code);
+}
+function keyIcons(spec) {
+  const [layout, action] = spec.split(':');
+  // the right Shift is the same action as the left one: not shown
+  return (action ? pads.KEYS[layout][action].filter((k) => k !== 'ShiftRight') : [spec]).map(keyIcon);
+}
 
 const icon = (name, alt) => Object.assign(document.createElement('img'), { src: `icons/${name}.svg`, alt, title: alt, className: 'icon' });
 const button = (text, onclick) => Object.assign(document.createElement('button'), { className: 'secondary', textContent: text, onclick });
@@ -376,7 +402,7 @@ function renderControls() {
     const cells = [document.createElement('td'), document.createElement('td'), document.createElement('td')];
     cells[0].textContent = label;
     if (pad) cells[1].append(...gp.map((a) => icon(ICONS[fam][a], a)));
-    cells[2].append(...keys.map((k) => icon('keyboard_' + k, k)));
+    cells[2].append(...keys.flatMap(keyIcons));
     tr.append(...cells);
     rows.push(tr);
   }
@@ -392,6 +418,9 @@ function startRemap(pad) {
 $('remap-skip').onclick = () => remapper?.skip();
 $('remap-cancel').onclick = () => remapper?.cancel();
 pads.onChange = renderControls;
+pads.listenKeys($('canvas'));
+// menu keys while the engine shows a menu (src/web_race.c) or the page's online menu is open
+pads.inMenu = () => !$('pause').hidden || !!Module._WebRace_MenuOpen?.();
 addEventListener('gamepadconnected', renderControls);
 addEventListener('gamepaddisconnected', renderControls);
 renderControls();

@@ -134,6 +134,7 @@ Searched in `upstream/platform`: `SDL_SCANCODE_*`, `SDL_EVENT_WINDOW*`, `SDL_Get
 | `native_platform.c:534` `NikoGetEnterKey` (raw Return key) | Read by `SubmitName.c:497` (high-score name entry) and `233/CS_Garage.c:491` (adventure garage): never in an online race. | OK |
 | `native_platform.c:454` window close → `exit(0)` | Ends this client: the page's `Module.onAbort` / socket close make it leave the room, the others go on (its kart becomes a bot). | OK |
 | Page: pads read only by the focused page (`web/pads.js`), the online menu and a hidden tab send neutral inputs | Through the lockstep pads, same on every client. | OK |
+| `platform/native_input.c` SDL keyboard mapping (`s_keyboardMapping`) | Replaced: the page reads the keyboard into the first pad (`web/pads.js`, driving / menu layouts switched by `WebRace_MenuOpen()` or the page's menu), the SDL table is emptied in `WebInput_ApplyPads`. The menu layout only depends on local state but only changes the local pad, which goes through the lockstep like any input. | OK |
 
 ## Desync fixes found by tests (not from this audit)
 

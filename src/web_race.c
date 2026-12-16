@@ -597,6 +597,12 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	return (s16)track;
 }
 
+// Read by the page's keyboard (web/pads.js) every vblank: an engine menu is open (pause, end of race), menu keys apply.
+EMSCRIPTEN_KEEPALIVE int WebRace_MenuOpen(void)
+{
+	return ptrActiveMenu != NULL;
+}
+
 // Polled by the page (web/boot.js) once a second for its frame rate counter.
 EMSCRIPTEN_KEEPALIVE u32 WebRace_Frames(void)
 {

@@ -7,3 +7,5 @@
 node_modules/
 /server/target/
 /.patch-work/
+# asset packs dropped at the root to pick icons from (web/icons keeps only the files used)
+/*.zip

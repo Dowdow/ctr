@@ -1,6 +1,7 @@
-// Gamepads for the engine (src/web_input.c reads them once per frame through pads.read()).
+// Gamepads and keyboard for the engine (src/web_input.c reads them once per vblank through pads.read()).
 // Browser Gamepad API → PSX buttons, by position: bottom face button = ✕ (accelerate).
 // Layouts use the format of web/pad-profiles.js ("b1", "a6+", "h9").
+// The keyboard drives the first pad, with a layout common in racing games (KEYS below).
 const pads = (() => {
   const PSX = { select: 0x1, l3: 0x2, r3: 0x4, start: 0x8, up: 0x10, right: 0x20, down: 0x40, left: 0x80,
     l2: 0x100, r2: 0x200, l1: 0x400, r1: 0x800, triangle: 0x1000, circle: 0x2000, cross: 0x4000, square: 0x8000 };
@@ -47,6 +48,36 @@ const pads = (() => {
   const OUTER = 0.85;
   const stickByte = (v = 0) => Math.abs(v) < DEADZONE ? 0x80 : Math.max(0, Math.min(255, Math.round((v / OUTER + 1) * 127.5)));
 
+  // Keyboard, by key position (KeyboardEvent.code: "KeyW" is the key left of E, Z on an AZERTY keyboard).
+  // Brake / reverse is down, not ◻: in the engine down alone (stick or d-pad) brakes then reverses at full speed,
+  // ◻ only brakes (◻ + down reverses slowly).
+  // Powerslide: hold one shoulder button to slide, tap the other for a boost (R1 Space, L1 Shift).
+  // Two layouts: driving, and menus (original pause and end menus, the page's online menu), where the arrows
+  // navigate and Enter confirms instead of accelerating and pausing. No Select (unused by the game) and no Tab:
+  // keys here are taken from the browser, Tab must still move the focus out of the game screen. web/boot.js lists them in the controls panel.
+  const KEYS = {
+    race: { cross: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
+      r1: ['Space'], l1: ['ShiftLeft', 'ShiftRight'], circle: ['KeyX'], r2: ['KeyC'], l2: ['KeyV'], start: ['Escape', 'Enter'] },
+    menu: { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
+      cross: ['Enter', 'Space'], triangle: ['Escape', 'Backspace'] },
+  };
+  const GAME_KEYS = new Set(Object.values(KEYS).flatMap((m) => Object.values(m).flat()));
+  const keysDown = new Set(); // codes held on the game screen
+  const stale = new Set();    // held when the layout changed: ignored until released (Enter that paused must not confirm)
+  let keyMode = 'race';
+  function listenKeys(el) {
+    el.addEventListener('keydown', (e) => { if (GAME_KEYS.has(e.code)) { e.preventDefault(); keysDown.add(e.code); } });
+    el.addEventListener('keyup', (e) => { keysDown.delete(e.code); stale.delete(e.code); });
+    el.addEventListener('blur', () => { keysDown.clear(); stale.clear(); }); // keys released elsewhere never send keyup here
+  }
+  function keyboardBits() {
+    const mode = api.inMenu?.() ? 'menu' : 'race';
+    if (mode !== keyMode) { keyMode = mode; keysDown.forEach((k) => stale.add(k)); }
+    let bits = 0;
+    for (const [action, codes] of Object.entries(KEYS[mode])) if (codes.some((k) => keysDown.has(k) && !stale.has(k))) bits |= PSX[action];
+    return bits;
+  }
+
   const connected = () => [...navigator.getGamepads()].filter((p) => p && p.connected);
   let remapping = false; // while remapping, the game gets no gamepad input
   let lastIds = '';
@@ -58,16 +89,17 @@ const pads = (() => {
     const ids = list.map((p) => p.id).join('|');
     if (ids !== lastIds) { lastIds = ids; api.onChange?.(); }
     if (remapping) return out;
+    out[0] = CONNECTED | keyboardBits(); out[1] = 0x80808080; // the keyboard is the first pad (merged with a gamepad there)
     // Chromium gives gamepads to every visible window, not just the focused one: only the focused page drives
     // (the others see the pad connected but at rest, so the engine does not take it as unplugged)
     const focused = document.hasFocus();
     list.slice(0, count).forEach((pad, slot) => {
-      if (!focused) { out[slot * 2] = CONNECTED; out[slot * 2 + 1] = 0x80808080; return; }
+      if (!focused) { out[slot * 2] |= CONNECTED; out[slot * 2 + 1] = 0x80808080; return; }
       const map = layout(pad);
       let held = CONNECTED;
       for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[action], action)) held |= bit;
       const [lx, ly, rx, ry] = (map.sticks || STANDARD.sticks).map((i) => stickByte(pad.axes[i]));
-      out[slot * 2] = held;
+      out[slot * 2] |= held;
       out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
     });
     return out;
@@ -110,6 +142,7 @@ const pads = (() => {
   const profileText = (pad) => `  // ${pad.id}. Checked: ${navigator.userAgent.match(/(Firefox|Chrome)\/\d+/)?.[0] ?? 'browser?'}\n` +
     `  '${usbId(pad.id)}': ${JSON.stringify({ name: pad.id.replace(/\s*\(.*\)\s*$/, ''), ...layout(pad) })},`;
 
-  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, onChange: null };
+  // inMenu: set by web/boot.js (an engine or page menu is open: menu keys)
+  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys, onChange: null, inMenu: null };
   return api;
 })();

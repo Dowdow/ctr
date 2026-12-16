@@ -96,7 +96,17 @@ await a.waitForTimeout(8000); // loading + flyover
 // FINISH=gone: the host never drives and leaves once the guest has finished (it no longer counts);
 // FINISH=timeout: the host never drives, the race ends when the time is up (10 s in tests instead of 60)
 const finish = process.env.FINISH;
-await b.keyboard.down('c');
+if (!finish) {
+  // ↓ (down: brakes, then reverses) puts the engine in reverse (ACTION_REVERSING_ENGINE = 0x20000), from a standstill
+  // after the countdown (kartState KS_NORMAL = 0). Not measured by position: the bots behind push the kart at the start.
+  const last = () => b.evaluate(() => Math.max(-1, ...net.traces.keys()));
+  await b.waitForFunction(() => { const f = Math.max(-1, ...net.traces.keys()); return f > 100 && net.traces.get(f)[TRACE_FIELDS.indexOf(`driver${net.race.me}.kartState`)] === 0; }, null, { timeout: 20000, polling: 100 });
+  const f0 = await last();
+  await b.keyboard.down('ArrowDown'); await b.waitForTimeout(3000); await b.keyboard.up('ArrowDown');
+  const reversing = await b.evaluate((f0) => [...net.traces].filter(([f, v]) => f > f0 && v[TRACE_FIELDS.indexOf(`driver${net.race.me}.actions`)] & 0x20000).length, f0);
+  log.push(`[test] reverse: ${reversing > 30 ? 'OK' : 'FAILED'} (reversing during ${reversing} of ${(await last()) - f0} frames)`);
+}
+await b.keyboard.down('ArrowUp');
 let hostLeftAt; // last frame the host sent before leaving: after it the host races alone, its traces diverge
 if (finish === 'gone') {
   // the host leaves 1 s after the guest finished (before the 10 s timeout)
@@ -106,10 +116,10 @@ if (finish === 'gone') {
     .then((f) => { hostLeftAt = f; log.push(`[test] host left at frame ${f}`); }).catch(() => {});
 }
 else if (finish === 'timeout') { /* host stays still */ }
-else if (finish) setTimeout(() => a.keyboard.down('c').catch(() => {}), 5000);
-else await a.keyboard.down('c');
-// the guest uses its items (key V) twice a second: desyncs were reported when a guest fires items
-const fire = setInterval(() => b.keyboard.press('v').catch(() => {}), 500);
+else if (finish) setTimeout(() => a.keyboard.down('ArrowUp').catch(() => {}), 5000);
+else await a.keyboard.down('ArrowUp');
+// the guest uses its items (X) twice a second: desyncs were reported when a guest fires items
+const fire = setInterval(() => b.keyboard.press('x').catch(() => {}), 500);
 for (let t = 5; t <= Number(secs); t += 5) {
   await a.waitForTimeout(5000);
   await a.screenshot({ path: `${out}/net-a-${String(t).padStart(2, '0')}.png` });
@@ -143,7 +153,7 @@ if (finish === 'gone') {
 if (finish) {
   // end of race: both pages go back to the room together, then the host starts another race
   await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
-  await Promise.all([a, b].map((p) => p.keyboard.up('c')));
+  await Promise.all([a, b].map((p) => p.keyboard.up('ArrowUp')));
   log.push('[test] both back in the room');
   // the lobby must be silent: the engine waits there before the vblank that would send its "stop all sounds" to the
   // sound chip (src/web_race.c sends it at once), so the last race's engine and music voices used to keep playing
@@ -224,10 +234,10 @@ const botKart = await a.evaluate((B) => {
 log.push(`[test] ${botKart.bot && botKart.moved > 100 ? 'bot took over OK' : 'bot took over FAILED'} (bot ${botKart.bot}, speed ${botKart.speed}, moved ${botKart.moved} in 2 s)`);
 await a.screenshot({ path: `${out}/net-a-bot.png` });
 // A quits from the menu (down, then accelerate = ✕): back to the home screen
-await a.keyboard.up('c');
+await a.keyboard.up('ArrowUp');
 await tap(a, 'Enter');
 await tap(a, 'ArrowDown');
-await tap(a, 'c');
+await tap(a, 'Enter'); // menu keys: Enter confirms
 const quit = await a.waitForSelector('#home:not([hidden])', { timeout: 30000 }).then(() => true, () => false);
 log.push(`[test] ${quit && (await a.isVisible('#lobby')) ? 'quit OK' : 'quit FAILED'}`);
 await a.screenshot({ path: `${out}/net-a-quit.png` });

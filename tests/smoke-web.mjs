@@ -26,6 +26,13 @@ await page.click('#start');
 // race-only mode: the lobby must open, start the default race
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
+// keyboard layout learned from typed letters (Firefox has no layout map): an AZERTY "z" on the W key, "q" on the A key
+// shows Z and Q in the controls panel instead of W and A
+const icons = () => page.evaluate(() => [...document.querySelectorAll('#controls img')].map((i) => i.src.match(/keyboard_(\w+)\.svg/)?.[1]).filter(Boolean));
+const qwerty = await icons();
+await page.evaluate(() => { for (const [code, key] of [['KeyW', 'z'], ['KeyA', 'q']]) document.dispatchEvent(new KeyboardEvent('keydown', { code, key })); });
+const azerty = await icons();
+log.push(`[test] keyboard layout: ${qwerty.includes('w') && azerty.includes('z') && azerty.includes('q') && !azerty.includes('w') ? 'AZERTY learned (W→Z, A→Q)' : `FAILED (${qwerty} / ${azerty})`}`);
 await page.screenshot({ path: `${out}/web-lobby.png` });
 await page.click('#solo');
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
@@ -43,6 +50,20 @@ await page.screenshot({ path: `${out}/web.png` });
 // frame rate counter over the game (web/boot.js): the engine at full speed runs 30 frames/s
 const stats = await page.textContent('#stats');
 log.push(`[test] stats "${stats}": ${await page.isVisible('#stats') && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`);
+// keyboard (web/pads.js): Esc pauses (driving keys), then Enter confirms "Resume" (menu keys). The Esc that opened the
+// menu is still held when the keys switch to the menu layout: it must not act there.
+const hold = async (key) => { await page.keyboard.down(key); await page.waitForTimeout(250); await page.keyboard.up(key); await page.waitForTimeout(300); };
+const menuOpen = () => page.evaluate(() => Module._WebRace_MenuOpen());
+await hold('Escape');
+const paused = await menuOpen();
+await hold('Enter');
+const resumed = await menuOpen();
+log.push(`[test] keyboard pause: ${paused === 1 && resumed === 0 ? 'Esc opened it, Enter resumed' : `FAILED (open after Esc ${paused}, after Enter ${resumed})`}`);
+// driving keys reach the engine as PSX buttons: powerslide (R1 Space) + boost (L1 Shift), accelerate (✕ ↑)
+await page.keyboard.down('Space'); await page.keyboard.down('Shift'); await page.keyboard.down('ArrowUp');
+const held = await page.evaluate(() => pads.read(1)[0]);
+for (const k of ['Space', 'Shift', 'ArrowUp']) await page.keyboard.up(k);
+log.push(`[test] driving keys: ${(held & 0x4c00) === 0x4c00 ? 'OK' : `FAILED (buttons ${(held >>> 0).toString(16)})`}`);
 // upstream's developer keys are off in the web build (src/CMakeLists.txt): F1 wireframe, F8 load state (one client only: desync)
 const before = log.length;
 for (const key of ['F1', 'F8']) await page.keyboard.press(key);
