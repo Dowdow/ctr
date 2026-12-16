@@ -4,6 +4,8 @@
 //! Lobby messages are JSON text (`ping` is answered with `pong` to the sender only, for the page's counter). During a race each client sends a 12-byte binary input
 //! [frame u32][buttons u32][sticks u32] (little endian); the server prepends the sender's slot and relays it
 //! to the other players of the room. The server never simulates anything: clients run the game in lockstep.
+//! Cups (room setting `cup`): the server picks each race's track and adds up the points from the finish order the
+//! host's page reports (`result`) at the end of each race.
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -37,6 +39,11 @@ const MAX_PLAYERS: u8 = 8;
 const INPUT_LEN: usize = 12;
 /// Characters 0..15, any of them online (the web engine loads each human's model).
 const CHARACTERS: u8 = 16;
+/// Arcade cups (engine table `ArcadeCups`, upstream game/LOAD/LOAD_Level.c), same list in web/boot.js: Wumpa, Crystal,
+/// Nitro, Crash. Room setting `cup` = 1..4 (0 = single race).
+const CUPS: [[u8; 4]; 4] = [[3, 4, 2, 14], [6, 0, 1, 8], [9, 5, 10, 15], [12, 11, 7, 16]];
+/// Cup points of the first four places, as in the original (`cupPointsPerPosition`, game/UI/UI_CupStandings.c).
+const CUP_POINTS: [u16; 4] = [9, 6, 3, 1];
 /// Limits for a public server: rooms (env MAX_ROOMS), message size, messages queued for a slow client (~10 s of race inputs).
 static MAX_ROOMS: LazyLock<usize> = LazyLock::new(|| env_number("MAX_ROOMS", 64, 1, 10_000));
 /// Lockstep input delay in frames (env INPUT_DELAY): more hides more latency but makes steering feel later (1 frame ≈ 33 ms).
@@ -79,11 +86,19 @@ struct Room {
     players: BTreeMap<u8, Player>,
     track: u8,
     laps: u8,
+    /// 0 = single race, 1..4 = arcade cup (CUPS)
+    cup: u8,
+    /// cup races counted so far (4 = cup over, the next start begins a new one)
+    cup_race: u8,
+    /// cup points per character (humans and bots alike: every kart has a distinct character)
+    points: [u16; CHARACTERS as usize],
+    /// a cup race started and its result (finish order from the host's page) has not come yet
+    awaiting_result: bool,
 }
 
 impl Default for Room {
     fn default() -> Self {
-        Room { players: BTreeMap::new(), track: 3, laps: 3 } // Crash Cove, 3 laps
+        Room { players: BTreeMap::new(), track: 3, laps: 3, cup: 0, cup_race: 0, points: [0; CHARACTERS as usize], awaiting_result: false } // Crash Cove, 3 laps
     }
 }
 
@@ -107,13 +122,25 @@ impl Room {
         c < CHARACTERS && self.players.iter().all(|(slot, p)| *slot == except || p.character != c)
     }
 
+    /// A cup has started and is not over: characters are locked (points belong to characters).
+    fn cup_running(&self) -> bool {
+        self.cup > 0 && (self.awaiting_result || (1..4).contains(&self.cup_race))
+    }
+
+    fn reset_cup(&mut self) {
+        self.cup_race = 0;
+        self.points = [0; CHARACTERS as usize];
+        self.awaiting_result = false;
+    }
+
     fn broadcast_state(&self) {
         let players: Vec<Value> = self
             .players
             .iter()
             .map(|(slot, p)| json!({"slot": slot, "name": p.name, "character": p.character, "inLobby": p.in_lobby}))
             .collect();
-        self.send_all(text(json!({"t": "room", "host": self.host(), "track": self.track, "laps": self.laps, "players": players})), None);
+        self.send_all(text(json!({"t": "room", "host": self.host(), "track": self.track, "laps": self.laps,
+            "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players})), None);
     }
 
     /// Host asked to start: everyone must be in the lobby with a distinct character.
@@ -130,13 +157,19 @@ impl Room {
         if chars.len() != self.players.len() {
             return Err("two players picked the same character");
         }
+        if self.cup > 0 && self.cup_race >= 4 {
+            self.reset_cup(); // the last cup is over: a new one
+        }
+        // a cup race whose result never came (host's page crashed) is run again
+        let track = if self.cup > 0 { CUPS[self.cup as usize - 1][self.cup_race as usize] } else { self.track };
+        self.awaiting_result = self.cup > 0;
         let roster: Vec<Value> = self.players.iter().map(|(slot, p)| json!({"slot": slot, "character": p.character})).collect();
         for p in self.players.values_mut() {
             p.in_lobby = false;
             p.last_frame = 0;
             p.last_input = Instant::now();
         }
-        self.send_all(text(json!({"t": "start", "track": self.track, "laps": self.laps, "delay": *INPUT_DELAY, "testMode": *TEST_MODE, "roster": roster})), None);
+        self.send_all(text(json!({"t": "start", "track": track, "laps": self.laps, "cup": self.cup, "cupRace": self.cup_race, "delay": *INPUT_DELAY, "testMode": *TEST_MODE, "roster": roster})), None);
         Ok(())
     }
 }
@@ -349,7 +382,9 @@ async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String,
                 match v["t"].as_str() {
                     Some("pick") => {
                         let c = v["character"].as_u64().unwrap_or(u64::MAX).min(255) as u8;
-                        if room.character_free(c, slot) {
+                        if room.cup_running() {
+                            let _ = tx.try_send(text(json!({"t": "error", "message": "Characters are locked until the cup is over."})));
+                        } else if room.character_free(c, slot) {
                             if let Some(p) = room.players.get_mut(&slot) {
                                 p.character = c;
                             }
@@ -361,6 +396,11 @@ async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String,
                     Some("settings") if room.host() == Some(slot) => {
                         room.track = v["track"].as_u64().unwrap_or(3).min(17) as u8;
                         room.laps = match v["laps"].as_u64() { Some(l @ (3 | 5 | 7)) => l as u8, _ => 3 };
+                        let cup = v["cup"].as_u64().unwrap_or(0).min(CUPS.len() as u64) as u8;
+                        if cup != room.cup {
+                            room.cup = cup;
+                            room.reset_cup();
+                        }
                         room.broadcast_state();
                     }
                     Some("lobby") => {
@@ -373,6 +413,22 @@ async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String,
                         if let Err(e) = room.try_start(slot) {
                             let _ = tx.try_send(text(json!({"t": "error", "message": e})));
                         }
+                        room.broadcast_state();
+                    }
+                    // end of a cup race: characters in finish order, from the host's page (every page sends it, the
+                    // lockstep races are identical); counted once per race
+                    Some("result") if room.host() == Some(slot) && room.awaiting_result => {
+                        let order = v["order"].as_array().map(Vec::as_slice).unwrap_or_default();
+                        let mut seen = [false; CHARACTERS as usize];
+                        let mut place = 0;
+                        for c in order.iter().filter_map(Value::as_u64).filter(|c| *c < CHARACTERS as u64) {
+                            if place < CUP_POINTS.len() && !std::mem::replace(&mut seen[c as usize], true) {
+                                room.points[c as usize] += CUP_POINTS[place];
+                                place += 1;
+                            }
+                        }
+                        room.cup_race += 1;
+                        room.awaiting_result = false;
                         room.broadcast_state();
                     }
                     // round trip time shown by the page (WebSocket pings are not visible to JavaScript)

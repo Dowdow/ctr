@@ -51,7 +51,7 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 | 5 | Pause and end menus: `MAIN/MainFrame.c:461-469` (START on `gamepad[0]`), `RECTMENU.c:586/619` (`numListen = numPlyrNextGame`), `222.c:479/540/643/712` (`AnyPlayerTap`, Retry/Quit) | Only driver 0's pad opens or drives them; pause stops everyone. | ✅ Pause: START is stripped from every lockstep pad online, the page shows its own menu instead (Resume / Quit race, the race goes on). End menu: kept closed online (`src/web_race.c`, `ptrActiveMenu = NULL`), automatic return to the room. |
 | 6 | `BOTS.c:1711-1718` starting grid | `numPlyrCurrGame == 1` keeps the 1P spawn order: humans 1..n-1 take bot slots. | ✅ patch 011 `CTR_NUM_HUMANS` (VS 2P / 3P-4P tables). In arcade `BOTS.c:1738` then copies `arcade_1` (identity order) over it anyway: humans take grid slots `0..n-1`, right up to 8. |
 | 7 | `Vehicle/VehBirth.c:749` invisibility cheat | Applies to `driverID < numPlyrCurrGame` = driver 0. | ⏳ Only if cheats are ever enabled online. |
-| 8 | `MAIN/MainGameEnd.c:316-332` VS cup points | `standingsPoints` counted for driver 0 only. | ⏳ Only matters for cups. |
+| 8 | `MAIN/MainGameEnd.c:316-332` VS cup points | `standingsPoints` counted for driver 0 only. | ✅ Not used: online cups are run by the room (the server counts the points from the finish order the host's page reports, `WebNet_JsResult` in `src/web_race.c`), the engine's cup mode stays off. |
 
 ## UI-LOCAL (17)
 

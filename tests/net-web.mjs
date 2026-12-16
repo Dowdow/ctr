@@ -81,8 +81,10 @@ log.push(`[test] name remembered: ${(await again.inputValue('#name')) === 'Ann' 
 await again.close();
 await a.waitForFunction(() => (n) => document.querySelectorAll('#players li').length === n, humans, { timeout: 20000 });
 // host changes the track (TRACK=n, default Coco Park): guests must follow
-const track = process.env.TRACK || '14';
-await a.selectOption('#track', track);
+// FINISH=1 runs a cup (Wumpa Cup: Crash Cove, then Tiger Temple)
+const track = process.env.FINISH === '1' ? '3' : process.env.TRACK || '14';
+if (process.env.FINISH === '1') await a.selectOption('#mode', '1');
+else await a.selectOption('#track', track);
 await b.waitForFunction((t) => document.getElementById('track').value === t, track, { timeout: 5000 });
 log.push('[test] guest sees the host track');
 log.push(`[test] ${humans} players in the room, guest page is driver ${B}`);
@@ -122,6 +124,7 @@ else await a.keyboard.down('ArrowUp');
 const fire = setInterval(() => b.keyboard.press('x').catch(() => {}), 500);
 for (let t = 5; t <= Number(secs); t += 5) {
   await a.waitForTimeout(5000);
+  if (finish === '1' && await a.isVisible('#room')) break; // the cup's next race would start by itself: check this one now
   await a.screenshot({ path: `${out}/net-a-${String(t).padStart(2, '0')}.png` });
   await b.screenshot({ path: `${out}/net-b-${String(t).padStart(2, '0')}.png` });
 }
@@ -166,10 +169,14 @@ if (finish) {
   });
   log.push(`[test] lobby ${peak < 0.01 ? 'silent' : 'NOT SILENT'} (sound peak ${peak.toFixed(3)})`);
   await a.screenshot({ path: `${out}/net-a-room.png` });
-  await a.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 10000 });
-  await a.click('#go');
-  await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
-  log.push('[test] second race started on both pages');
+  // cup standings: the same on both pages, then the second race starts by itself (countdown) on the cup's next track
+  await a.waitForSelector('#standings:not([hidden]) li', { timeout: 10000 });
+  const standings = await Promise.all([a, b].map((p) => p.evaluate(() => [...document.querySelectorAll('#standings li')].map((li) => li.textContent).join(' | '))));
+  const next = await b.evaluate(() => document.getElementById('track').value);
+  const total = standings[0].match(/\d+(?= \||$)/g).reduce((x, y) => x + Number(y), 0); // 9+6+3+1 per race
+  log.push(`[test] cup standings ${standings[0] === standings[1] && total === 19 ? 'OK' : `WRONG (${total} points)`}: ${standings[0]}; next track ${next === '4' ? 'OK' : `WRONG (${next})`}`);
+  await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 30000 })));
+  log.push('[test] second race started on both pages (cup countdown)');
   await a.waitForTimeout(12000);
   await a.screenshot({ path: `${out}/net-a-race2.png` });
   await b.screenshot({ path: `${out}/net-b-race2.png` });

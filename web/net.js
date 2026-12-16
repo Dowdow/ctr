@@ -17,8 +17,9 @@ const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng
 /** @typedef {[number, number]} Pad  buttons, sticks (lx | ly << 8 | rx << 16 | ry << 24) */
 /** @typedef {{ slot: number, character: number }} RosterEntry */
 /** @typedef {{ slot: number, name: string, character: number, inLobby: boolean }} RoomPlayer */
-/** @typedef {{ t: 'room', host: number, track: number, laps: number, players: RoomPlayer[] }} RoomMessage */
-/** @typedef {{ t: 'start', track: number, laps: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
+/** cup: 0 = single race, 1..4 = arcade cup; cupRace: cup races counted so far (4 = over); points: per character
+ * @typedef {{ t: 'room', host: number, track: number, laps: number, cup: number, cupRace: number, points: number[], players: RoomPlayer[] }} RoomMessage */
+/** @typedef {{ t: 'start', track: number, laps: number, cup: number, cupRace: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
 /** @typedef {{ slot: number, frame: number, hash: number }} Hash */
 /** Server → page JSON messages (server/src/main.rs). @typedef {RoomMessage | StartMessage
  *   | { t: 'welcome', slot: number } | { t: 'error', message: string } | { t: 'left', slot: number, after: number }
@@ -187,6 +188,10 @@ const net = {
       this.waiter();
     });
   },
+
+  // end of race (src/web_race.c): characters in finish order; the server counts the host's for the cup standings
+  /** @param {number[]} order */
+  result(order) { this.send({ t: 'result', order }); },
 
   // --- desync detection: every client hashes the karts' positions every 30 frames ---
   /** @param {number} f @param {number} h */

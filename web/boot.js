@@ -96,6 +96,11 @@ const TRACKS = ['Dingo Canyon', 'Dragon Mines', 'Blizzard Bluff', 'Crash Cove', 
   'Polar Pass', 'Oxide Station', 'Coco Park', 'Tiny Arena', 'Slide Coliseum', 'Turbo Track'];
 const CHARACTERS = ['Crash', 'Cortex', 'Tiny', 'Coco', 'N. Gin', 'Dingodile', 'Polar', 'Pura', 'Pinstripe',
   'Papu Papu', 'Ripper Roo', 'Komodo Joe', 'N. Tropy', 'Penta Penguin', 'Fake Crash', 'Nitros Oxide'];
+// Arcade cups, 4 tracks each (engine table ArcadeCups; same list in server/src/main.rs, which picks the tracks).
+const CUPS = [['Wumpa Cup', [3, 4, 2, 14]], ['Crystal Cup', [6, 0, 1, 8]], ['Nitro Cup', [9, 5, 10, 15]], ['Crash Cup', [12, 11, 7, 16]]];
+const modeSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('mode')));
+CUPS.forEach(([name], i) => modeSelect.add(new Option(String(name), String(i + 1))));
+const CUP_COUNTDOWN = 10; // seconds in the room between two cup races
 // listed alphabetically, each option keeps the engine ID as value
 const trackSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('track')));
 TRACKS.map((n, i) => /** @type {[string, number]} */ ([n, i])).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => trackSelect.add(new Option(n, String(i))));
@@ -158,6 +163,9 @@ $('solo').onclick = () => {
   $('room-share').hidden = true;
   $('players').replaceChildren();
   $('track').disabled = $('laps').disabled = $('go').disabled = false;
+  $('mode').value = '0'; $('mode').disabled = true; // cups are online only
+  $('standings').hidden = true;
+  $('go').textContent = 'Start race';
   $('host-only').textContent = '';
   note('room-note', '7 bots fill the grid.');
   $('leave').textContent = 'Back';
@@ -211,14 +219,55 @@ net.onRoom = (room) => {
   }));
   const others = room.players.filter((p) => p.slot !== net.slot);
   renderCharacters(room.players.find((p) => p.slot === net.slot)?.character, new Map(others.map((p) => [p.character, p.name])));
-  $('track').value = String(room.track);
+  const cup = CUPS[room.cup - 1], over = room.cupRace >= 4, running = cup && room.cupRace > 0 && !over;
+  $('mode').value = String(room.cup);
+  // in a cup the track is the cup's next one (the server picks it)
+  $('track').value = String(cup ? cup[1][over ? 0 : room.cupRace] : room.track);
   $('laps').value = String(room.laps);
-  $('track').disabled = $('laps').disabled = $('go').disabled = !host;
+  $('mode').disabled = $('laps').disabled = $('go').disabled = !host;
+  $('track').disabled = !host || !!cup;
   $('host-only').textContent = host ? '' : '(chosen by the host)';
-  note('room-note', host
-    ? `${room.players.length} player${room.players.length > 1 ? 's' : ''}, ${8 - room.players.length} bots. Share the code, then start.`
-    : 'Waiting for the host to start the race.');
+  $('go').textContent = running ? `Next race (${room.cupRace + 1}/4)` : cup ? `Start the cup${over ? ' again' : ''}` : 'Start race';
+  renderStandings(room);
+  const waiting = room.players.some((p) => !p.inLobby);
+  if (running && !waiting) startCountdown(host); else stopCountdown();
+  if (running && !waiting) return; // the countdown writes the note
+  const leader = cup && over ? room.points.indexOf(Math.max(...room.points)) : -1;
+  note('room-note', leader >= 0 ? `${cup[0]} over: ${driverName(room, leader)} wins!`
+    : host ? `${room.players.length} player${room.players.length > 1 ? 's' : ''}, ${8 - room.players.length} bots. Share the code, then start.`
+    : `Waiting for the host to start the ${cup ? 'cup' : 'race'}.`);
 };
+/** @param {RoomMessage} room @param {number} character */
+const driverName = (room, character) => room.players.find((p) => p.character === character)?.name ?? `${CHARACTERS[character]} (bot)`;
+// cup points per character, best first: everyone with points, and the players
+/** @param {RoomMessage} room */
+function renderStandings(room) {
+  const shown = CHARACTERS.map((_, c) => c).filter((c) => room.points[c] > 0 || room.players.some((p) => p.character === c));
+  $('standings').hidden = !room.cup || room.cupRace === 0;
+  $('standings').replaceChildren(...shown.sort((x, y) => room.points[y] - room.points[x]).map((c, i) => {
+    const li = document.createElement('li');
+    li.className = room.players.some((p) => p.character === c && p.slot === net.slot) ? 'me' : '';
+    li.append(Object.assign(document.createElement('span'), { textContent: `${i + 1}. ${driverName(room, c)}` }),
+      Object.assign(document.createElement('span'), { textContent: String(room.points[c]) }));
+    return li;
+  }));
+}
+// between cup races: the next one starts by itself (sent by the host's page), the host can start it sooner
+/** @type {ReturnType<typeof setInterval> | undefined} */
+let countdown;
+/** @param {boolean} host */
+function startCountdown(host) {
+  if (countdown) return;
+  const end = Date.now() + CUP_COUNTDOWN * 1000;
+  const tick = () => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    note('room-note', `Next race in ${Math.max(left, 0)} s.`);
+    if (left <= 0) { stopCountdown(); if (host) net.send({ t: 'start' }); }
+  };
+  countdown = setInterval(tick, 250);
+  tick();
+}
+function stopCountdown() { clearInterval(countdown); countdown = undefined; }
 net.onError = (message) => note(online ? 'room-note' : 'home-note', message, true);
 // shown over the game for a few seconds (connection lost, desync)
 /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -227,6 +276,7 @@ let toastTimer;
 const toast = (text) => { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').hidden = true), 6000); };
 net.onDesync = () => toast('Out of sync with another player: positions may differ between screens.');
 net.onClose = () => {
+  stopCountdown();
   refreshHome();
   if (!online) return;
   if ($('lobby').hidden) toast('Connection lost: the race goes on without the other players.');
@@ -235,16 +285,16 @@ net.onClose = () => {
   show('home');
   note('home-note', 'Disconnected from the room.', true);
 };
-net.onStart = (m) => startRace(m.track, net.race.characters[net.race.me], m.laps);
+net.onStart = (m) => { stopCountdown(); startRace(m.track, net.race.characters[net.race.me], m.laps); };
 
-const sendSettings = () => net.send({ t: 'settings', track: Number($('track').value), laps: Number($('laps').value) });
-$('track').onchange = $('laps').onchange = () => online && sendSettings();
+const sendSettings = () => net.send({ t: 'settings', track: Number($('track').value), laps: Number($('laps').value), cup: Number($('mode').value) });
+$('track').onchange = $('laps').onchange = $('mode').onchange = () => online && sendSettings();
 $('go').onclick = () => {
   if (online) return net.send({ t: 'start' });
   net.solo(soloCharacter);
   startRace(Number($('track').value), soloCharacter, Number($('laps').value));
 };
-function leaveRoom() { online = false; net.leave(); history.replaceState(null, '', location.pathname); }
+function leaveRoom() { stopCountdown(); online = false; net.leave(); history.replaceState(null, '', location.pathname); }
 $('leave').onclick = () => { if (online) leaveRoom(); show('home'); };
 
 // Hidden tab: the engine drops to ~1 frame/s (timers are throttled), so the music, ticked once per frame, would hang

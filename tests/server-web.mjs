@@ -84,6 +84,44 @@ for (const ws of [host, guest]) ws.send(JSON.stringify({ t: 'lobby' }));
 await until('both back in the lobby', () => host.msgs.at(-1)?.t === 'room' && host.msgs.at(-1).players.every((p) => p.inLobby), 3000);
 ok('race rules: host only, distinct characters, not while racing; inputs relayed only from racers');
 
+// cups: the server picks the cup's tracks, counts the host's result once per race (9/6/3/1 by character),
+// locks characters until the cup is over, starts a new cup after the 4th race
+{
+  const cupRoom = code();
+  const h = await join(cupRoom, 'CupHost', true);
+  await until('cup host welcome', () => h.msgs.some((m) => m.t === 'welcome'), 3000);
+  const g = await join(cupRoom, 'CupGuest');
+  await until('cup guest in room', () => h.msgs.some((m) => m.t === 'room' && m.players.length === 2), 3000);
+  const lastRoom = () => h.msgs.findLast((m) => m.t === 'room');
+  h.send(JSON.stringify({ t: 'settings', track: 3, laps: 3, cup: 2 })); // Crystal Cup: 6, 0, 1, 8
+  await until('cup set', () => lastRoom()?.cup === 2, 3000);
+  const tracks = [];
+  for (let race = 0; race < 4; race++) {
+    const seen = h.msgs.length;
+    h.send(JSON.stringify({ t: 'start' }));
+    await until(`cup race ${race + 1} started`, () => h.msgs.slice(seen).some((m) => m.t === 'start'), 3000);
+    tracks.push(h.msgs.slice(seen).find((m) => m.t === 'start').track);
+    if (race === 0) {
+      g.send(JSON.stringify({ t: 'pick', character: 9 }));
+      await until('pick refused during a cup', () => error(g, /locked/), 3000);
+    }
+    g.send(JSON.stringify({ t: 'result', order: [1, 0, 5] })); // not the host: ignored
+    h.send(JSON.stringify({ t: 'result', order: [0, 0, 5, 1, 7, 99] })); // duplicate and out of range skipped
+    h.send(JSON.stringify({ t: 'result', order: [5, 1, 0] })); // second result for the race: ignored
+    for (const ws of [h, g]) ws.send(JSON.stringify({ t: 'lobby' }));
+    await until(`cup race ${race + 1} counted`, () => lastRoom()?.cupRace === race + 1 && lastRoom().players.every((p) => p.inLobby), 3000);
+  }
+  const p = lastRoom().points;
+  if (tracks.join() !== '6,0,1,8') fail(`cup tracks ${tracks}`);
+  if (p[0] !== 36 || p[5] !== 24 || p[1] !== 12 || p[7] !== 4) fail(`cup points ${p}`);
+  g.send(JSON.stringify({ t: 'pick', character: 9 }));
+  await until('pick allowed after the cup', () => lastRoom().players.some((pl) => pl.character === 9), 3000);
+  h.send(JSON.stringify({ t: 'start' }));
+  await until('new cup', () => lastRoom()?.cupRace === 0 && lastRoom().points.every((x) => x === 0), 3000);
+  h.close(); g.close();
+  ok('cups: tracks from the server, host result counted once, characters locked, new cup after 4 races');
+}
+
 // a racer whose page froze (no input, but the browser still answers pings) is dropped: the others wait for it
 const stallRoom = code();
 const racer = await join(stallRoom, 'Racer', true);

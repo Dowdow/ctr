@@ -51,6 +51,8 @@ EM_JS(int, WebNet_JsMenu, (u32 tapped), { return Module.ctrPauseMenu(tapped >>> 
 #define WEBNET_MENU_CLOSED 0
 #define WEBNET_MENU_OPEN 1 // the race goes on, our kart gets neutral inputs
 #define WEBNET_MENU_QUIT 2 // the page has left the room: go back to the lobby
+// End of race: characters in finish order, for the room's cup standings (server/src/main.rs counts the host's).
+EM_JS(void, WebNet_JsResult, (const u32 *chars, int n), { Module.ctrNet.result(Array.from(HEAPU32.subarray(chars >> 2, (chars >> 2) + n))); });
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
 // Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.
 EM_JS(int, WebNet_JsTracing, (void), { return Module.ctrNet.tracing ? 1 : 0; });
@@ -449,11 +451,29 @@ internal void WebNet_Trace(void)
 // Right after the engine decoded the local pads (patch 008, MainMain.c): replace every human's pad
 // with the lockstep inputs for this frame.
 global_variable u32 g_webFrames; // game frames since start, solo too: the page's frame rate counter (WebRace_Frames)
+global_variable int g_netResultSent; // finish order of this race given to the page (WebNet_JsResult)
 
 internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
 	g_webFrames++;
+	// finish order for the room's cup standings, also on the solo path (an online room with only the host in it;
+	// offline the page sends nothing); read only, the same frame on every client
+	if ((gt->gameMode1 & END_OF_RACE) && gt->levelID <= TURBO_TRACK)
+	{
+		if (!g_netResultSent)
+		{
+			u32 order[8];
+			int n = 0;
+			for (int i = 0; i < 8; i++)
+				if (gt->driversInRaceOrder[i])
+					order[n++] = (u32)g_characterIDs[gt->driversInRaceOrder[i]->driverID];
+			WebNet_JsResult(order, n);
+			g_netResultSent = 1;
+		}
+	}
+	else
+		g_netResultSent = 0;
 	if (g_netHudSeedActive)
 	{
 		g_netHudSeed = PSX_BIOS_GetRandSeed();

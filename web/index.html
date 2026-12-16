@@ -57,6 +57,9 @@
   #players li { padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 6px; display: flex; justify-content: space-between; gap: .5rem; font-size: .9rem; }
   #players li.me { border-color: var(--yellow); }
   #players .char { color: var(--muted); }
+  #standings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.8rem; font-size: .9rem; }
+  #standings li { display: flex; justify-content: space-between; }
+  #standings .me { color: var(--yellow); }
   #characters { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; }
   #characters button { padding: .35rem .2rem; font-size: .8rem; font-style: normal; font-weight: 700; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
   #characters button.mine { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border-color: var(--red); }
@@ -139,8 +142,10 @@
         <h3>Character</h3>
         <div id="characters"></div>
         <h3>Race <span id="host-only"></span></h3>
+        <label>Mode <select id="mode"><option value="0">Single race</option></select></label>
         <label>Track <select id="track"></select></label>
         <label>Laps <select id="laps"><option>3</option><option>5</option><option>7</option></select></label>
+        <ol id="standings" hidden></ol>
         <p class="note" id="room-note"></p>
         <div class="row"><button id="leave" class="secondary">Back</button><button id="go">Start race</button></div>
       </section>
