@@ -164,6 +164,7 @@ Releases (user's plan):
 - `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit).
 - `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups not in it.
 - `0.6.0` tagged on 2026-12-16: upstream updated `8701b4e89` → `654b71bd6` (47 cleanup refactors, patches 002/010/011/013 fixed, procedure in `docs/upstream-update.md`), whole-project audit fixes (stalled racer dropped, crashed engine leaves the room, no developer keys, first input wins, room code guessing limited, Start only once the engine is ready), `TCP_NODELAY` (full speed up to ~100 ms between players), only the focused page reads gamepads, `LATENCY` test option.
+- `0.7.0` tagged on 2026-12-16: keyboard read by the page (common racing layout, driving / menu keys, down arrow reverses, Kenney icons following the keyboard layout), frame rate and ping counter, silent lobby (stop sent to the sound chip at once) and muted hidden solo tab, JSDoc types checked by `tsc` (CI + pre-commit hook). Cups postponed.
 - Tag only when the user says so.
 - Still to do: a deeper security and performance pass, maybe bundle the page (Vite or similar), to decide.
 - Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
