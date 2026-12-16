@@ -4,7 +4,8 @@
 // Included into the game's unity TU by patches 005/006 (direct access to GAME_TRACKER and the enums).
 #include <emscripten.h>
 
-// Show the lobby (web/boot.js) and wait for "Start race". Returns track | character << 8 | laps << 16.
+// Show the lobby (web/boot.js) and wait for "Start race". Returns track | character << 8 | laps << 16 | cup << 24
+// (cup: 0 = single race, 1..4 = arcade cup, solo only: online cups are run by the room).
 EM_ASYNC_JS(int, WebRace_WaitLobby, (void), {
 	return await Module.ctrLobby();
 });
@@ -452,6 +453,7 @@ internal void WebNet_Trace(void)
 // with the lockstep inputs for this frame.
 global_variable u32 g_webFrames; // game frames since start, solo too: the page's frame rate counter (WebRace_Frames)
 global_variable int g_netResultSent; // finish order of this race given to the page (WebNet_JsResult)
+global_variable int g_soloTestFinishDone; // ?testfinish applied to this solo race
 
 internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
@@ -482,6 +484,14 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	}
 	if (g_netHumans <= 1 || gt->levelID > TURBO_TRACK || (gt->gameMode1 & LOADING))
 	{
+		// tests (?testfinish in solo): the player starts on the last lap past the start line, as online below
+		if (g_netHumans <= 1 && gt->levelID <= TURBO_TRACK && !(gt->gameMode1 & LOADING) && gt->drivers[0] &&
+		    !g_soloTestFinishDone && WebNet_JsTestFinish())
+		{
+			gt->drivers[0]->lapIndex = (u8)(gt->numLaps - 1);
+			gt->drivers[0]->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+		}
+		g_soloTestFinishDone = !(gt->gameMode1 & LOADING);
 		g_netFrame = -1;
 		return;
 	}
@@ -598,7 +608,7 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	howl_StopAudio(1, 1, 1);
 	Channel_UpdateChannels(); // the stop is sent to the sound chip at the next vblank, which never comes while the lobby waits
 	const int cfg = WebRace_WaitLobby();
-	int track = cfg & 0xff, character = (cfg >> 8) & 0xff, laps = (cfg >> 16) & 0xff;
+	int track = cfg & 0xff, character = (cfg >> 8) & 0xff, laps = (cfg >> 16) & 0xff, cup = (cfg >> 24) & 0xff;
 	if (track > TURBO_TRACK) track = CRASH_COVE;
 	if (character > NITROS_OXIDE) character = CRASH_BANDICOOT;
 	if (laps != 3 && laps != 5 && laps != 7) laps = 3;
@@ -614,6 +624,17 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	gt->numLaps = (u8)laps;
 	g_characterIDs[0] = (s16)character;
 	WebNet_ReadRace(character);
+	// solo cup: the engine's own arcade cup (as the original cup menu sets it up, MM_CupSelect.c); its standings
+	// screen loads each next track (a race: passes above) and Gem Stone Valley at the end, which brings the lobby back
+	if (cup >= 1 && cup <= 4 && g_netHumans <= 1)
+	{
+		gt->gameMode2 |= CUP_ANY_KIND;
+		gt->cup.cupID = cup - 1;
+		gt->cup.trackIndex = 0;
+		for (int i = 0; i < 8; i++)
+			gt->cup.points[i] = 0;
+		track = ArcadeCups[cup - 1].CupTrack[0].trackID;
+	}
 	return (s16)track;
 }
 

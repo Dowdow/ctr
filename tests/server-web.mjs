@@ -129,6 +129,10 @@ await until('racer welcome', () => racer.msgs.some((m) => m.t === 'welcome'), 30
 const frozen = await join(stallRoom, 'Frozen');
 await until('frozen in room', () => racer.msgs.some((m) => m.t === 'room' && m.players.length === 2), 3000);
 racer.send(JSON.stringify({ t: 'start' }));
+// a host alone in its race sends no input (its page runs a solo race): it must not be dropped
+const loner = await join(code(), 'Loner', true);
+await until('loner welcome', () => loner.msgs.some((m) => m.t === 'welcome'), 3000);
+loner.send(JSON.stringify({ t: 'start' }));
 let frame = 0;
 const keepRacing = setInterval(() => racer.send(input(frame++ & 0xff)), 1000);
 const stallStart = Date.now();
@@ -171,6 +175,9 @@ raw.destroy();
 ok(`racer sending no input dropped after ${(await stalled).toFixed(0)} s, the other racer kept: ${racer.readyState === WebSocket.OPEN}`);
 if (racer.readyState !== WebSocket.OPEN) fail('the racer still sending inputs was dropped');
 racer.close();
+if (loner.readyState !== WebSocket.OPEN) fail('a racer alone in its race was dropped for sending no input');
+ok('racer alone in its race kept without inputs');
+loner.close();
 
 // unknown room codes: 10 tries per address and minute, then refused even for a room that exists. The address is
 // read from X-Forwarded-For (the test runs on a private network, like a reverse proxy): a random one per run.

@@ -121,14 +121,14 @@ Module.ctrLobby = () => new Promise((resolve) => {
   $('pause').hidden = true;
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
 });
-/** @param {number} track @param {number} character @param {number} laps */
-function startRace(track, character, laps) {
+/** @param {number} track @param {number} character @param {number} laps cup: 1..4 = the engine's arcade cup (solo) */
+function startRace(track, character, laps, cup = 0) {
   if (!engineWaiting) return;
   $('lobby').hidden = true;
   $('loading').hidden = false;
   hideLoadingWhenReady();
   $('canvas').focus();
-  engineWaiting(track | (character << 8) | (laps << 16));
+  engineWaiting(track | (character << 8) | (laps << 16) | (cup << 24));
   engineWaiting = null;
 }
 
@@ -162,10 +162,9 @@ $('solo').onclick = () => {
   $('room-title').textContent = 'Solo race';
   $('room-share').hidden = true;
   $('players').replaceChildren();
-  $('track').disabled = $('laps').disabled = $('go').disabled = false;
-  $('mode').value = '0'; $('mode').disabled = true; // cups are online only
-  $('standings').hidden = true;
-  $('go').textContent = 'Start race';
+  $('mode').disabled = $('laps').disabled = $('go').disabled = false;
+  $('standings').hidden = $('room-status').hidden = true;
+  soloMode();
   $('host-only').textContent = '';
   note('room-note', '7 bots fill the grid.');
   $('leave').textContent = 'Back';
@@ -217,6 +216,11 @@ net.onRoom = (room) => {
     li.append(who, what);
     return li;
   }));
+  // joined (or back) while the others race: say so, the next race will include us
+  const racing = room.players.filter((p) => !p.inLobby);
+  $('room-status').hidden = !racing.length;
+  $('room-status').textContent = `${room.cup ? `${CUPS[room.cup - 1][0]} in progress, race ${Math.min(room.cupRace + 1, 4)}/4` : 'A race is in progress'}`
+    + ` (${racing.map((p) => p.name).join(', ')}): you will join the next one.`;
   const others = room.players.filter((p) => p.slot !== net.slot);
   renderCharacters(room.players.find((p) => p.slot === net.slot)?.character, new Map(others.map((p) => [p.character, p.name])));
   const cup = CUPS[room.cup - 1], over = room.cupRace >= 4, running = cup && room.cupRace > 0 && !over;
@@ -224,14 +228,14 @@ net.onRoom = (room) => {
   // in a cup the track is the cup's next one (the server picks it)
   $('track').value = String(cup ? cup[1][over ? 0 : room.cupRace] : room.track);
   $('laps').value = String(room.laps);
-  $('mode').disabled = $('laps').disabled = $('go').disabled = !host;
+  $('mode').disabled = $('laps').disabled = !host;
+  $('go').disabled = !host || racing.length > 0;
   $('track').disabled = !host || !!cup;
   $('host-only').textContent = host ? '' : '(chosen by the host)';
   $('go').textContent = running ? `Next race (${room.cupRace + 1}/4)` : cup ? `Start the cup${over ? ' again' : ''}` : 'Start race';
   renderStandings(room);
-  const waiting = room.players.some((p) => !p.inLobby);
-  if (running && !waiting) startCountdown(host); else stopCountdown();
-  if (running && !waiting) return; // the countdown writes the note
+  if (running && !racing.length) startCountdown(host); else stopCountdown();
+  if (running && !racing.length) return; // the countdown writes the note
   const leader = cup && over ? room.points.indexOf(Math.max(...room.points)) : -1;
   note('room-note', leader >= 0 ? `${cup[0]} over: ${driverName(room, leader)} wins!`
     : host ? `${room.players.length} player${room.players.length > 1 ? 's' : ''}, ${8 - room.players.length} bots. Share the code, then start.`
@@ -288,11 +292,19 @@ net.onClose = () => {
 net.onStart = (m) => { stopCountdown(); startRace(m.track, net.race.characters[net.race.me], m.laps); };
 
 const sendSettings = () => net.send({ t: 'settings', track: Number($('track').value), laps: Number($('laps').value), cup: Number($('mode').value) });
-$('track').onchange = $('laps').onchange = $('mode').onchange = () => online && sendSettings();
+$('track').onchange = $('laps').onchange = () => online && sendSettings();
+$('mode').onchange = () => online ? sendSettings() : soloMode();
+// solo cup: the engine's own cup (standings screen between races, like the original), it starts on the cup's first track
+function soloMode() {
+  const cup = CUPS[Number($('mode').value) - 1];
+  if (cup) $('track').value = String(cup[1][0]);
+  $('track').disabled = !!cup;
+  $('go').textContent = cup ? 'Start the cup' : 'Start race';
+}
 $('go').onclick = () => {
   if (online) return net.send({ t: 'start' });
   net.solo(soloCharacter);
-  startRace(Number($('track').value), soloCharacter, Number($('laps').value));
+  startRace(Number($('track').value), soloCharacter, Number($('laps').value), Number($('mode').value));
 };
 function leaveRoom() { stopCountdown(); online = false; net.leave(); history.replaceState(null, '', location.pathname); }
 $('leave').onclick = () => { if (online) leaveRoom(); show('home'); };

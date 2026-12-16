@@ -40,6 +40,30 @@ if (process.env.TRACK) await page.selectOption('#track', process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
 await page.screenshot({ path: `${out}/web-solo-room.png` });
 log.push(`[test] solo race, character ${await page.evaluate(() => soloCharacter)}, track ${await page.inputValue('#track')}`);
+if (process.env.CUP) {
+  // CUP=n (1-4): solo arcade cup, the engine's own. ?testfinish ends each race at the first line crossing; ↑ (✕) drives
+  // and passes the "press ✕" screens; the cup must load its second track by itself
+  await page.selectOption('#mode', process.env.CUP);
+  // same as opening the page with ?testfinish=1 (read at load)
+  await page.evaluate(() => { net.solo = ((solo) => function (c) { solo.call(this, c); this.testFinish = 1; })(net.solo); });
+  log.push(`[test] solo cup ${process.env.CUP}, first track ${await page.inputValue('#track')}`);
+  await page.click('#go');
+  const loads = [];
+  let wasLoading = 0;
+  const t0 = Date.now();
+  while (loads.length < 2 && Date.now() - t0 < 240000) {
+    const l = await page.evaluate(() => Module._WebRace_IsLoading());
+    if (l && !wasLoading) loads.push(Math.round((Date.now() - t0) / 1000));
+    wasLoading = l;
+    await page.keyboard.down('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.up('ArrowUp'); await page.waitForTimeout(200);
+  }
+  const lobby = await page.isVisible('#lobby');
+  log.push(`[test] solo cup: ${loads.length === 2 && !lobby ? `OK, second race loaded by the engine (loads at ${loads.join(' s, ')} s)` : `FAILED (loads ${loads}, lobby ${lobby})`}`);
+  await page.screenshot({ path: `${out}/web-cup.png` });
+  fs.writeFileSync(`${out}/web.log`, log.join('\n'));
+  await browser.close();
+  process.exit(0);
+}
 await page.click('#go');
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
 for (let t = 5; t <= Number(secs); t += 5) {

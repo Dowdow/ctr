@@ -58,6 +58,7 @@ const PING_EVERY: Duration = Duration::from_secs(15);
 const SILENCE: Duration = Duration::from_secs(40);
 /// A racing client that sends no input this long is dropped: the others wait for its inputs (lockstep), and a page
 /// whose engine froze still answers pings. Loading a track sends none either, so this stays well above a load.
+/// Not applied to a racer alone in its race (nobody waits; its page sends no input then).
 const NO_INPUT: Duration = Duration::from_secs(30);
 /// Joins with an unknown room code allowed per client address and minute: room codes are short, this keeps anyone
 /// from trying them all (4 letters: ~330,000 codes, ~23 days at this rate).
@@ -350,7 +351,10 @@ async fn client(socket: WebSocket, app: AppState, ip: IpAddr, room_name: String,
             _ = kick.notified() => break "too slow",
             _ = check.tick() => {
                 let rooms = rooms.lock().unwrap();
-                if rooms.get(&room_name).and_then(|r| r.players.get(&slot)).is_some_and(|p| !p.in_lobby && p.last_input.elapsed() >= NO_INPUT) {
+                // only when another racer waits for our inputs: alone in the race, the page runs it as a solo race
+                // and sends none (it used to be dropped after 30 s, "connection lost")
+                let racers = rooms.get(&room_name).map_or(0, |r| r.players.values().filter(|p| !p.in_lobby).count());
+                if racers > 1 && rooms.get(&room_name).and_then(|r| r.players.get(&slot)).is_some_and(|p| !p.in_lobby && p.last_input.elapsed() >= NO_INPUT) {
                     break "no input during a race";
                 }
                 continue;

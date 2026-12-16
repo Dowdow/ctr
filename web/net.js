@@ -137,7 +137,8 @@ const net = {
     this.waiter?.();
   },
   /** @param {number} character */
-  solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; },
+  // ?testfinish works in solo without the server's test mode: nobody else's race to desync
+  solo(character) { this.race = { humans: 1, me: 0, characters: [character] }; this.testFinish = Number(URL_PARAMS.get('testfinish')) || 0; },
 
   /** @param {DataView} dv slot (u8), frame, buttons, sticks (u32 little endian) */
   onInput(dv) {
