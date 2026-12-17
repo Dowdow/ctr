@@ -97,21 +97,62 @@ const pads = (() => {
 
   // Touch controls (#touch in web/index.html, shown on touch screens only): buttons hold PSX actions (data-action), the
   // steering zone is a stick that appears where the thumb lands. Pointer Events, so several fingers at once.
-  /** @type {Map<number, Action>} pointer -> action held */
+  // A finger holds the buttons under it, not the one it landed on: it can slide from one to another. Drift (R1) is a
+  // stick instead: held, the finger keeps R1 wherever it goes; out of its circle (any direction) it adds the boost (L1),
+  // back in it lets go (the next boost); on Item it adds ○. While drifting the other buttons (.small) are off.
+  /** @type {Map<number, Set<Action>>} pointer -> actions held */
   const touchHeld = new Map();
   /** @type {{ id: number, x0: number, y0: number, x: number, y: number } | null} */
   let touchStick = null;
   const STICK_RADIUS = 42; // CSS px from the centre for a full push
+  const REACH = 1.1; // button hit radius, in button radii
   /** @param {HTMLElement} root */
   function listenTouch(root) {
     /** @param {PointerEvent} e */
     const capture = (e) => { try { /** @type {HTMLElement} */ (e.currentTarget).setPointerCapture(e.pointerId); } catch { /* synthetic event */ } };
-    const refresh = () => root.querySelectorAll('[data-action]').forEach((b) =>
-      b.classList.toggle('down', [...touchHeld.values()].includes(/** @type {Action} */ (/** @type {HTMLElement} */ (b).dataset.action))));
-    root.querySelectorAll('[data-action]').forEach((el) => {
-      const b = /** @type {HTMLElement} */ (el);
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); capture(e); touchHeld.set(e.pointerId, /** @type {Action} */ (b.dataset.action)); refresh(); });
-      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, (e) => { touchHeld.delete(/** @type {PointerEvent} */ (e).pointerId); refresh(); });
+    const buttons = /** @type {HTMLElement[]} */ ([...root.querySelectorAll('[data-action]')]);
+    const drift = /** @type {HTMLElement} */ (root.querySelector('#touch-drift'));
+    const driftKnob = /** @type {HTMLElement} */ (drift.querySelector('.knob'));
+    /** @type {number | null} the finger drifting */
+    let drifter = null;
+    /** @param {HTMLElement} b @param {number} x @param {number} y @returns {[number, number, number]} offset from its centre, radius */
+    const offset = (b, x, y) => { const r = b.getBoundingClientRect(); return [x - r.left - r.width / 2, y - r.top - r.height / 2, b.offsetWidth / 2]; };
+    /** @param {number} x @param {number} y @returns {Set<Action>} */
+    const under = (x, y) => new Set(buttons.filter((b) => {
+      if (!b.offsetWidth || getComputedStyle(b).visibility === 'hidden' || (drifter !== null && b.classList.contains('small'))) return false;
+      const [dx, dy, radius] = offset(b, x, y); // from the box centre: the pressed scale shrinks the box, offsetWidth is the real size
+      return Math.hypot(dx, dy) <= radius * REACH;
+    }).map((b) => /** @type {Action} */ (b.dataset.action)));
+    const refresh = () => {
+      const held = new Set([...touchHeld.values()].flatMap((a) => [...a]));
+      buttons.forEach((b) => b.classList.toggle('down', held.has(/** @type {Action} */ (b.dataset.action))));
+      root.classList.toggle('drifting', drifter !== null);
+    };
+    /** @param {PointerEvent} e */
+    const press = (e) => {
+      const before = touchHeld.get(e.pointerId);
+      let now = under(e.clientX, e.clientY);
+      if (drifter === null && now.has('r1')) drifter = e.pointerId;
+      if (drifter === e.pointerId) {
+        const [dx, dy, radius] = offset(drift, e.clientX, e.clientY), len = Math.hypot(dx, dy), out = len > radius;
+        now = new Set(/** @type {Action[]} */ (['r1', ...(out ? ['l1'] : []), ...(now.has('circle') ? ['circle'] : [])]));
+        const k = Math.min(1, radius * .7 / (len || 1));
+        driftKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+        drift.classList.toggle('boost', out);
+      }
+      if ([...now].some((a) => !before?.has(a))) navigator.vibrate?.(12); // a tick under the thumb for each new button (each boost too)
+      touchHeld.set(e.pointerId, now); refresh();
+    };
+    root.addEventListener('pointerdown', (e) => {
+      if (/** @type {Element} */ (e.target).closest('#touch-steer')) return;
+      e.preventDefault(); capture(e); press(e);
+    });
+    root.addEventListener('pointermove', (e) => { if (touchHeld.has(e.pointerId)) press(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, (e) => {
+      const id = /** @type {PointerEvent} */ (e).pointerId;
+      if (!touchHeld.delete(id)) return;
+      if (drifter === id) { drifter = null; drift.classList.remove('boost'); driftKnob.style.transform = ''; }
+      refresh();
     });
     const zone = /** @type {HTMLElement} */ (root.querySelector('#touch-steer'));
     const knob = /** @type {HTMLElement} */ (zone.querySelector('.knob'));
@@ -143,17 +184,20 @@ const pads = (() => {
     const k = len > STICK_RADIUS ? STICK_RADIUS / len : 1;
     return [dx * k / STICK_RADIUS, dy * k / STICK_RADIUS];
   }
-  // In a race the stick steers (left stick X, like a gamepad; braking is its own button); in menus it is the d-pad.
+  // In a race the stick steers (left stick X, like a gamepad) and accelerates while the thumb is on it, so the right
+  // thumb stays free to drift and fire; braking is its own button (pulling the stick back to brake was too easy to do
+  // by mistake while steering). In menus it is the d-pad.
   /** @returns {[number, number]} [buttons, sticks] */
   function touchPad() {
     let bits = 0;
-    for (const a of touchHeld.values()) bits |= PSX[a];
+    for (const held of touchHeld.values()) for (const a of held) bits |= PSX[a];
     const [x, y] = touchStickXY();
     if (keyMode === 'menu') {
       if (y < -0.5) bits |= PSX.up; if (y > 0.5) bits |= PSX.down;
       if (x < -0.5) bits |= PSX.left; if (x > 0.5) bits |= PSX.right;
       return [bits, 0x80808080];
     }
+    if (touchStick) bits |= PSX.cross;
     return [bits, touchStick ? stickByte(x) | 0x80808000 : 0x80808080];
   }
 

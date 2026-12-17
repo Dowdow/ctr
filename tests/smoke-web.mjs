@@ -80,7 +80,44 @@ await page.setViewportSize({ width: 500, height: 900 });
 const narrowClicks = await Promise.all(['#go', '#leave', '#characters button', '#difficulty'].map((sel) =>
   page.click(sel, { trial: true, timeout: 3000 }).then(() => 'ok', () => sel)));
 log.push(`[test] narrow lobby clicks: ${narrowClicks.every((r) => r === 'ok') ? 'OK' : `FAILED (covered: ${narrowClicks.filter((r) => r !== 'ok').join(', ')})`}`);
+// narrow lobby: the original menu stays visible in a band of the game screen above it (the canvas there, the engine
+// drawing at its size) and Start race is in the window without scrolling, upright and sideways
+const band = [];
+for (const [w, h] of [[500, 900], [800, 360]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.waitForTimeout(800);
+  band.push(await page.evaluate(() => {
+    document.scrollingElement.scrollTop = 0;
+    const c = document.getElementById('canvas').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect();
+    const l = document.getElementById('lobby').getBoundingClientRect(), go = document.getElementById('go').getBoundingClientRect();
+    const v = Module._WebRace_WindowSize(), engine = `${v >>> 16}x${v & 0xffff}`, css = `${Math.round(c.width)}x${Math.round(c.height)}`;
+    const ok = Math.abs(c.top - s.top) < 8 && c.height >= 100 && l.top >= c.bottom - 1 && engine === css && go.top >= 0 && go.bottom <= innerHeight;
+    return `${innerWidth}x${innerHeight}: band ${css}, engine ${engine}, Start race at ${Math.round(go.top)}${ok ? '' : ' WRONG'}`;
+  }));
+  await page.screenshot({ path: `${out}/web-room-band-${w}x${h}.png` });
+}
+log.push(`[test] narrow lobby band: ${band.join('; ')}${band.some((b) => b.endsWith('WRONG')) ? ' FAILED' : ' OK'}`);
+await page.setViewportSize({ width: 500, height: 900 });
+await page.waitForTimeout(400);
 await page.screenshot({ path: `${out}/web-room-narrow.png`, fullPage: true });
+// fullscreen on a phone held upright, the room taller than the screen: Start race must still be reachable (it scrolls).
+const fullRoom = [];
+for (const touchScreen of [true, false]) {
+  await page.evaluate((t) => document.body.classList.toggle('touch', t), touchScreen);
+  await page.click('#fullscreen');
+  await page.waitForTimeout(600);
+  fullRoom.push(await page.evaluate(() => {
+    const go = document.getElementById('go'), full = document.fullscreenElement;
+    go.scrollIntoView({ block: 'nearest' });
+    const r = go.getBoundingClientRect();
+    return `${full === document.documentElement ? 'page' : full?.id ?? 'none'} ${r.top >= 0 && r.bottom <= innerHeight ? 'reachable' : 'cut'}`;
+  }));
+  if (fullRoom.at(-1).endsWith('reachable')) await page.screenshot({ path: `${out}/web-room-fullscreen-${touchScreen ? 'touch' : 'mouse'}.png` });
+  await page.evaluate(() => document.exitFullscreen().catch(() => {}));
+  await page.waitForTimeout(400);
+}
+await page.evaluate(() => document.body.classList.remove('touch'));
+log.push(`[test] fullscreen room: ${fullRoom.join(', ')}${fullRoom.join() === 'screen reachable,screen reachable' ? ' OK' : ' FAILED'}`);
 await page.setViewportSize({ width: 1280, height: 960 });
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
 // the track select is hidden behind the carousel (web/boot.js): set it as the carousel does
@@ -212,23 +249,111 @@ const touch = await page.evaluate(() => {
   ev(document.body, 'pointerdown', 0, 0, 1); ev(document.body, 'pointerup', 0, 0, 1);
   const after = shown();
   const column = document.querySelector('#controls th.col:last-child')?.textContent;
-  const gas = document.querySelector('#touch [data-action="cross"]');
+  const btn = (a) => document.querySelector(`#touch [data-action="${a}"]`);
+  const centre = (a) => { const r = btn(a).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const gas = btn('cross'), [gx, gy] = centre('cross');
   const zone = document.getElementById('touch-steer'), r = zone.getBoundingClientRect();
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  ev(gas, 'pointerdown', 0, 0, 2); ev(zone, 'pointerdown', x, y, 3); ev(zone, 'pointermove', x - 80, y, 3);
+  ev(gas, 'pointerdown', gx, gy, 2); ev(zone, 'pointerdown', x, y, 3); ev(zone, 'pointermove', x - 80, y, 3);
   const [held, sticks] = pads.read(1);
-  ev(gas, 'pointerup', 0, 0, 2); ev(zone, 'pointerup', x - 80, y, 3);
+  ev(gas, 'pointerup', gx, gy, 2); ev(zone, 'pointerup', x - 80, y, 3);
   const [rest, restSticks] = pads.read(1);
-  return { before, after, column, gas: !!(held & 0x4000), left: (sticks & 0xff) < 0x20, released: (rest & 0xffff) === 0 && restSticks === 0x80808080 };
+  // the stick alone accelerates, pulled back too: it never brakes (too easy by mistake while steering)
+  ev(zone, 'pointerdown', x, y, 4); ev(zone, 'pointermove', x + 10, y - 10, 4);
+  const [stickGas] = pads.read(1);
+  ev(zone, 'pointermove', x, y + 40, 4);
+  const [stickBack] = pads.read(1); // pulled back
+  ev(zone, 'pointerup', x, y + 40, 4);
+  // a finger slides from Gas (✕ 0x4000) to Brake (down 0x40): it holds the button under it
+  const root = document.getElementById('touch'), [bx, by] = centre('down');
+  ev(gas, 'pointerdown', gx, gy, 5);
+  const onGas = pads.read(1)[0] & 0x4040;
+  ev(root, 'pointermove', bx, by, 5);
+  const onBrake = pads.read(1)[0] & 0x4040;
+  ev(root, 'pointerup', bx, by, 5);
+  // Drift is a stick: held = R1 (0x800); out of its circle = R1 + boost L1 (0x400), back in = R1 again; on Item ○ (0x2000)
+  // too; Gas is off while drifting, even for another finger
+  const drift = document.getElementById('touch-drift'), [dx, dy] = centre('r1'), [ix, iy] = centre('circle'), dr = drift.offsetWidth / 2;
+  const shoulders = () => pads.read(1)[0] & 0x6c00;
+  ev(drift, 'pointerdown', dx, dy, 6);
+  const drifting = shoulders();
+  ev(root, 'pointermove', dx - dr * 1.3, dy - dr * .5, 6);
+  const boost = shoulders(), boostShown = drift.classList.contains('boost');
+  ev(root, 'pointermove', dx - dr * .3, dy, 6);
+  const backIn = shoulders();
+  ev(gas, 'pointerdown', gx, gy, 7);
+  const gasOff = (pads.read(1)[0] & 0x4000) === 0 && root.classList.contains('drifting');
+  ev(root, 'pointerup', gx, gy, 7);
+  ev(root, 'pointermove', ix, iy, 6);
+  const onItem = shoulders(); // left held for the screenshot, released below
+  return { before, after, column, gas: !!(held & 0x4000), left: (sticks & 0xff) < 0x20, released: (rest & 0xffff) === 0 && restSticks === 0x80808080,
+    stickGas: (stickGas & 0x4040) === 0x4000, stickBack: (stickBack & 0x4040) === 0x4000,
+    slide: onGas === 0x4000 && onBrake === 0x40, drift: drifting === 0x800 && backIn === 0x800, boost: boost === 0xc00 && boostShown, gasOff, item: onItem === 0x2c00 };
 });
+await page.screenshot({ path: `${out}/web-touch-drift.png` }); // drift + boost + item held by one thumb
+const driftReleased = await page.evaluate(() => {
+  document.getElementById('touch').dispatchEvent(new PointerEvent('pointerup', { pointerId: 6, pointerType: 'touch', bubbles: true }));
+  return (pads.read(1)[0] & 0xffff) === 0 && !document.querySelector('#touch .down, #touch .boost, #touch.drifting');
+});
+// a phone held sideways, then a landscape tablet: the buttons stay on screen and apart
+const touchLayout = async (width, height) => {
+  await page.setViewportSize({ width, height });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${out}/web-touch-${width}x${height}.png` });
+  return page.evaluate(() => {
+    const cs = [...document.querySelectorAll('#touch-buttons [data-action]')].filter((b) => getComputedStyle(b).visibility !== 'hidden').map((b) => {
+      const r = b.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: /** @type {HTMLElement} */ (b).offsetWidth / 2 };
+    });
+    return cs.every((c) => c.x >= c.r && c.y >= c.r && c.x + c.r <= innerWidth && c.y + c.r <= innerHeight) // round buttons: on screen, none over another
+      && cs.every((p, i) => cs.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= p.r + q.r));
+  });
+};
+const wideLayout = await touchLayout(1280, 960), phoneLayout = await touchLayout(800, 360);
+// a touch screen in a race: the game screen covers the whole window (no page border, nothing to scroll) and the engine
+// draws at that size
+const fills = await page.evaluate(() => {
+  const r = document.getElementById('screen').getBoundingClientRect(), v = Module._WebRace_WindowSize();
+  return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight && (v >>> 16) === innerWidth && (v & 0xffff) === innerHeight
+    ? 'OK' : `FAILED (screen ${r.width}x${r.height} at ${r.left},${r.top}, engine ${v >>> 16}x${v & 0xffff}, window ${innerWidth}x${innerHeight})`;
+});
+log.push(`[test] touch race fills the window: ${fills}`);
+// a real touch drag on the stick (emulated touch screen, so the browser's own panning runs) must not scroll the page
+// (the narrow layout scrolls: panel below the game)
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+const scrolled = async () => page.evaluate(() => document.scrollingElement.scrollTop);
+const steer = await page.evaluate(() => { const r = document.getElementById('touch-steer').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+const drag = async () => {
+  const before = await scrolled();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: steer[0], y: steer[1] }] });
+  for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: steer[0] + i * 3, y: steer[1] - i * 15 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(500);
+  return (await scrolled()) - before;
+};
+const stickScroll = await drag();
+// that first real touch of the race put the game screen in fullscreen (the landscape lock is refused here: no real screen)
+const raceFull = await page.evaluate(() => document.fullscreenElement?.id === 'screen');
+log.push(`[test] touch race fullscreen: ${raceFull ? 'OK' : 'FAILED'}`);
+await page.evaluate(() => document.exitFullscreen().catch(() => {}));
+await page.waitForTimeout(400);
+// control: the same drag with the browser's panning allowed scrolls the page (else this check proves nothing)
+await page.evaluate(() => { document.getElementById('touch').style.touchAction = 'auto'; document.body.style.overflow = 'auto'; });
+const controlScroll = await drag();
+await page.evaluate(() => { document.getElementById('touch').style.touchAction = ''; document.body.style.overflow = ''; document.scrollingElement.scrollTop = 0; });
+await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+log.push(`[test] touch stick no scroll: ${stickScroll === 0 && controlScroll > 0 ? 'OK' : `FAILED (stick ${stickScroll} px, control ${controlScroll} px)`}`);
 await page.setViewportSize({ width: 900, height: 700 }); // a landscape tablet
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/web-touch.png` });
 await page.waitForTimeout(4500); // then they fade out
 const faded = await page.evaluate(() => document.getElementById('touch').classList.contains('faded'));
 await page.screenshot({ path: `${out}/web-touch-faded.png` });
+log.push(`[test] touch buttons: slide ${touch.slide ? 'OK' : 'FAILED'}, drift ${touch.drift ? 'OK' : 'FAILED'}, boost out of the circle ${touch.boost ? 'OK' : 'FAILED'}, gas off while drifting ${touch.gasOff ? 'OK' : 'FAILED'}, item while drifting ${touch.item ? 'OK' : 'FAILED'}, released ${driftReleased ? 'OK' : 'FAILED'}`);
+log.push(`[test] touch layout: on screen and apart ${wideLayout ? 'OK' : 'FAILED'}, phone sideways ${phoneLayout ? 'OK' : 'FAILED'}`);
 log.push(`[test] touch controls fade: ${faded ? 'OK' : 'FAILED'}`);
-log.push(`[test] touch controls: ${!touch.before && touch.after && touch.column === 'Touch' && touch.gas && touch.left && touch.released ? 'OK' : `FAILED (${JSON.stringify(touch)})`}`);
+log.push(`[test] touch controls: ${!touch.before && touch.after && touch.column === 'Touch' && touch.gas && touch.left && touch.released && touch.stickGas && touch.stickBack ? 'OK' : `FAILED (${JSON.stringify(touch)})`}`);
 log.push(`[test] debug keys ${log.slice(before).some((l) => /wireframe|state|replay/i.test(l)) ? 'ACTIVE' : 'off'}`);
 fs.writeFileSync(`${out}/web.log`, log.join('\n'));
 await browser.close();

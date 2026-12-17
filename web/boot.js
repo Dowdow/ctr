@@ -200,15 +200,29 @@ const show = (id) => { $('home').hidden = id !== 'home'; $('room').hidden = id !
 const note = (id, text, error = false) => { $(id).textContent = text; $(id).classList.toggle('error', error); };
 
 // The canvas fills #screen (CSS). SDL resizes the canvas pixels and the engine its picture only on the window's
-// "resize" event (SDL_emscriptenevents.c), so send one whenever #screen changes size: layout, fullscreen, panel.
+// "resize" event (SDL_emscriptenevents.c), so send one whenever #screen or the canvas changes size: layout, fullscreen, panel.
 // Not before the engine has its window (first lobby): SDL reads the canvas CSS size when it creates it.
 let windowReady = false;
 const resizeGame = () => { if (windowReady) dispatchEvent(new Event('resize')); };
-new ResizeObserver(resizeGame).observe($('screen'));
+const screenSize = new ResizeObserver(resizeGame);
+screenSize.observe($('screen'));
+screenSize.observe($('canvas')); // the narrow lobby gives the canvas only a band of the screen (index.html)
+// Fullscreen: the game screen (the lobby scrolls in it when taller, index.html). In a race a phone is also turned to
+// landscape: browsers only allow the lock in fullscreen (Android; iPhones have neither), and fullscreen needs a touch,
+// hence the first touch of each race.
+const lockLandscape = () => /** @type {any} */ (screen.orientation)?.lock?.('landscape').catch(() => {});
+const enterFullscreen = () => $('screen').requestFullscreen()
+  .then(() => { if (document.body.classList.contains('racing')) lockLandscape(); }, () => {});
 $('fullscreen').onclick = () => {
-  (document.fullscreenElement ? document.exitFullscreen() : $('screen').requestFullscreen()).catch(() => {});
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else enterFullscreen();
   $('canvas').focus();
 };
+let askFullscreen = false;
+addEventListener('pointerdown', (e) => {
+  if (!askFullscreen || e.pointerType !== 'touch' || !e.isTrusted) return; // a real touch: fullscreen needs one
+  askFullscreen = false;
+  if (!document.fullscreenElement && document.fullscreenEnabled) enterFullscreen();
+}, true);
 
 // Lobby icons from the player's disc (src/web_icons.c, once at boot): kept in memory for this visit only
 /** @type {{ character: string[], track: string[] }} data: URLs by character ID / track level ID */
@@ -579,8 +593,8 @@ const CONTROLS = ['Driving',
   ['Fullscreen', [], ['F11']]];
 // touch column: icons of the on-screen buttons (#touch), by row label
 /** @type {Record<string, string[]>} */
-const TOUCH_ICONS = { Accelerate: ['cross'], 'Brake / reverse': ['square'], Steer: ['touch_swipe_horizontal'], 'Hop / powerslide': ['r1'],
-  'Powerslide boost': ['l1'], 'Use item': ['circle'], 'Look back': ['r2'], 'Camera distance': ['l2'], 'Pause (online: menu)': ['start'],
+const TOUCH_ICONS = { Accelerate: ['touch_swipe_move', 'cross'], 'Brake / reverse': ['square'], Steer: ['touch_swipe_horizontal'], 'Hop / powerslide': ['r1'],
+  'Powerslide boost': ['r1', 'touch_swipe_move'], 'Use item': ['circle'], 'Look back': ['r2'], 'Camera distance': ['l2'], 'Pause (online: menu)': ['start'],
   Navigate: ['touch_swipe_move'], Confirm: ['cross'], Back: ['triangle'] };
 // touch screens: the on-screen controls and their column in the panel instead of the keyboard's
 const isTouch = () => document.body.classList.contains('touch');
@@ -687,6 +701,14 @@ pads.listenTouch($('touch'));
 // the touch Back button (△) only matters in menus; the controls fade out 4 s after they appear (race start, back from a menu)
 let touchShown = false, touchFade = 0;
 setInterval(() => {
+  // a race and its loading screen; not the boot (until the first lobby: windowReady)
+  const racing = windowReady && !$('canvas').hidden && $('lobby').hidden === true && $('setup').hidden === true;
+  if (racing !== document.body.classList.contains('racing')) {
+    document.body.classList.toggle('racing', racing);
+    askFullscreen = racing; // the touch class may only come with the first touch
+    if (!racing) screen.orientation?.unlock?.(); // the lobby turns with the phone
+    else if (document.fullscreenElement) lockLandscape();
+  }
   const el = $('touch'), shown = getComputedStyle(el).display !== 'none';
   el.classList.toggle('menu', !!pads.inMenu?.());
   if (shown === touchShown) return;
