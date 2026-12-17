@@ -1,5 +1,5 @@
 diff --git a/game/222.c b/game/222.c
-index 4e1ef96..0ce8621 100644
+index 5c84a91..e8a6ab9 100644
 --- a/game/222.c
 +++ b/game/222.c
 @@ -94,7 +94,7 @@ void AA_EndEvent_DrawMenu(void)
@@ -20,7 +20,7 @@ index 4e1ef96..0ce8621 100644
  			botRacers = iconGameTracker->numBotsNextGame;
  			totalRacers += botRacers;
  		}
-@@ -695,7 +695,7 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
+@@ -694,7 +694,7 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
  	}
  
  	gGT = GAME_TRACKER;
@@ -29,7 +29,7 @@ index 4e1ef96..0ce8621 100644
  
  	// increment counter for number of frames since the player ended the race
  	driver->framesSinceRaceEnded_forThisDriver++;
-@@ -714,7 +714,7 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
+@@ -713,7 +713,7 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
  		driver->framesSinceRaceEnded_forThisDriver = AA_TIME_DISPLAY_SKIP_FRAME;
  		framesSinceRaceEnded = AA_TIME_DISPLAY_SKIP_FRAME;
  
@@ -70,10 +70,10 @@ index 89c6a18..6753518 100644
  		return;
  	}
 diff --git a/game/BOTS.c b/game/BOTS.c
-index 20ec0af..0ffee63 100644
+index 2d8389b..3d3c9d3 100644
 --- a/game/BOTS.c
 +++ b/game/BOTS.c
-@@ -1651,11 +1651,11 @@ void BOTS_Adv_AdjustDifficulty(void)
+@@ -1637,11 +1637,11 @@ void BOTS_Adv_AdjustDifficulty(void)
  
  	if (((GAME_TRACKER->gameMode2 & CUP_ANY_KIND) == 0) || (GAME_TRACKER->cup.trackIndex == 0))
  	{
@@ -87,7 +87,7 @@ index 20ec0af..0ffee63 100644
  		{
  			BOTS_Adv_CopySpawnOrder((const u8 *)&g_botsData.kartSpawnOrder + offsetof(struct KartSpawnOrderTable, VS_3P_4P_1));
  		}
-@@ -1877,7 +1877,7 @@ void BOTS_UpdateGlobals(void)
+@@ -1862,7 +1862,7 @@ void BOTS_UpdateGlobals(void)
  	struct GameTracker *gGT;
  	u32 botFlag;
  
@@ -96,7 +96,7 @@ index 20ec0af..0ffee63 100644
  	{
  		EngineSound_NearestAIs();
  	}
-@@ -2791,6 +2791,7 @@ DriveActiveAfterStartGate:
+@@ -2767,6 +2767,7 @@ DriveActiveAfterStartGate:
  			{
  				driverRank--;
  			}
@@ -104,7 +104,7 @@ index 20ec0af..0ffee63 100644
  
  			if (((GAME_TRACKER->gameMode1 & ADVENTURE_CUP) != 0) || ((GAME_TRACKER->gameMode2 & CUP_ANY_KIND) != 0))
  			{
-@@ -3743,7 +3744,7 @@ DriveAdvanceNavAfterStartGate:;
+@@ -3719,7 +3720,7 @@ DriveAdvanceNavAfterStartGate:;
  				{
  					int landingDistXZ;
  					s16 landingBoost;
@@ -113,7 +113,7 @@ index 20ec0af..0ffee63 100644
  					{
  						int flags;
  						int mapped = VehCalc_MapToRange(CTR_MipsSubLo(botDriver->jumpHeightCurr, botDriver->jumpHeightPrev), 0x300, 0x1400, 0x4b, 200);
-@@ -3810,7 +3811,7 @@ DriveAdvanceNavAfterStartGate:;
+@@ -3786,7 +3787,7 @@ DriveAdvanceNavAfterStartGate:;
  
  					botDriver->botData.aiPhysics.speedY = CTR_MipsAddLo(groundSpeed, 0x1400);
  
@@ -122,7 +122,7 @@ index 20ec0af..0ffee63 100644
  					{
  						OtherFX_Play_Echo(8, 1, (newActionsFlags & ACTION_ENGINE_ECHO) != 0);
  					}
-@@ -4395,7 +4396,7 @@ FinishHazardTimerUpdate:
+@@ -4371,7 +4372,7 @@ FinishHazardTimerUpdate:
  		VehEmitter_DriverMain(botThread, botDriver);
  	}
  
@@ -131,7 +131,7 @@ index 20ec0af..0ffee63 100644
  	{
  		EngineSound_Player(botDriver);
  	}
-@@ -4498,7 +4499,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
+@@ -4473,7 +4474,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
  
  		if (damageType == 4)
  		{
@@ -140,7 +140,7 @@ index 20ec0af..0ffee63 100644
  			{
  				OtherFX_Play(0x69, 1);
  			}
-@@ -4566,7 +4567,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
+@@ -4539,7 +4540,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
  		u32 damageFlags;
  		driverVictim->botData.aiPhysics.turboMeter = 0;
  
@@ -150,10 +150,10 @@ index 20ec0af..0ffee63 100644
  			OtherFX_Play(0x5a, 1);
  		}
 diff --git a/game/CAM.c b/game/CAM.c
-index 3ca7bf6..57acdab 100644
+index 7d078d1..50450ab 100644
 --- a/game/CAM.c
 +++ b/game/CAM.c
-@@ -1180,7 +1180,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
+@@ -1177,7 +1177,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
  				}
  
  				// Press Triangle
@@ -163,10 +163,10 @@ index 3ca7bf6..57acdab 100644
  					cDC->flags |= CAMERA_FLAG_RESET_RAIN_POS | CAMERA_FLAG_DIRECTION_CHANGED;
  					flyInDone = 1;
 diff --git a/game/HOWL/HOWL_AudioState.c b/game/HOWL/HOWL_AudioState.c
-index 059acb7..1ebada1 100644
+index 22980a6..db6bf26 100644
 --- a/game/HOWL/HOWL_AudioState.c
 +++ b/game/HOWL/HOWL_AudioState.c
-@@ -137,7 +137,7 @@ void Audio_SetMaskSong(u32 tempo)
+@@ -131,7 +131,7 @@ void Audio_SetMaskSong(u32 tempo)
  	CTR_PSX_KEEP_VALUE_RELAXED(isMaskUsed);
  	for (i = 0; i < entryGT->numPlyrCurrGame; i++)
  	{
@@ -207,10 +207,10 @@ index a9db1ff..55c503a 100644
  		struct Driver *ai = thread->object;
  		for (playerIndex = 0; playerIndex < GAME_TRACKER->numPlyrCurrGame; playerIndex++)
 diff --git a/game/HOWL/HOWL_LevelAudio.c b/game/HOWL/HOWL_LevelAudio.c
-index 858038f..9a5968b 100644
+index 02db9ba..73ce8e7 100644
 --- a/game/HOWL/HOWL_LevelAudio.c
 +++ b/game/HOWL/HOWL_LevelAudio.c
-@@ -377,7 +377,7 @@ void Level_AmbientSound(void)
+@@ -376,7 +376,7 @@ void Level_AmbientSound(void)
  		s32 playLoop = 0;
  		for (soundSlot = 0; soundSlot < gGT->numPlyrCurrGame; soundSlot++)
  		{
@@ -219,7 +219,7 @@ index 858038f..9a5968b 100644
  			u8 terrain = driver->currentTerrain;
  			s32 sound;
  			if (terrain == 0)
-@@ -422,7 +422,7 @@ void Level_AmbientSound(void)
+@@ -421,7 +421,7 @@ void Level_AmbientSound(void)
  		s32 playSecondLoop = 0;
  		for (soundSlot = 0; soundSlot < gGT->numPlyrCurrGame; soundSlot++)
  		{
@@ -229,10 +229,10 @@ index 858038f..9a5968b 100644
  			// NOTE(aalhendi): Keep the retail driver load alive through the sound test.
  			CTR_PSX_OBSERVE_VALUE(driver);
 diff --git a/game/HOWL/HOWL_Voiceline.c b/game/HOWL/HOWL_Voiceline.c
-index 2587c8e..272d2b0 100644
+index 6f944c0..c739580 100644
 --- a/game/HOWL/HOWL_Voiceline.c
 +++ b/game/HOWL/HOWL_Voiceline.c
-@@ -664,7 +664,7 @@ void Voiceline_Update(void)
+@@ -659,7 +659,7 @@ void Voiceline_Update(void)
  			if (gGT->numPlyrCurrGame == 1)
  			{
  				// NOTE(aalhendi): Retail tests the low halfword of the result.
@@ -242,7 +242,7 @@ index 2587c8e..272d2b0 100644
  					if (CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 30) == 0)
  					{
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index 3ccf69a..bda0c7a 100644
+index 78cafa0..f05dc31 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
 @@ -469,7 +469,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
@@ -281,7 +281,7 @@ index d4540fc..2a81877 100644
  		void *faceSource;
  
 diff --git a/game/PickupBots.c b/game/PickupBots.c
-index 7c218c6..8700715 100644
+index 4f75ecf..0ec10b9 100644
 --- a/game/PickupBots.c
 +++ b/game/PickupBots.c
 @@ -97,6 +97,10 @@ static inline void PickupBots_SetCooldown(struct Driver *bot)
@@ -425,10 +425,10 @@ index 1693d02..33194a2 100644
  
  		trackDirection = &trackDir;
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index 1913f24..5dea735 100644
+index d9c5757..fc76db7 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
-@@ -237,7 +237,7 @@ void UI_RenderFrame_Racing()
+@@ -237,7 +237,7 @@ void UI_RenderFrame_Racing(void)
  		else
  		{
  			// If you press Triangle
@@ -437,7 +437,7 @@ index 1913f24..5dea735 100644
  			{
  				// if & 8, remove bit 8,
  				// if !& 8, add bit 8,
-@@ -581,7 +581,7 @@ void UI_RenderFrame_Racing()
+@@ -580,7 +580,7 @@ void UI_RenderFrame_Racing(void)
  
  			if (((GAME_TRACKER->gameMode1 & (ARCADE_MODE | ADVENTURE_MODE)) != 0) && ((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0))
  			{
@@ -445,8 +445,8 @@ index 1913f24..5dea735 100644
 +				AA_EndEvent_DisplayTime((u32)CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, playerStruct->driverID), 0);
  			}
  
- 			partTimeVariable5 = GAME_TRACKER->gameMode1;
-@@ -716,7 +716,7 @@ void UI_RenderFrame_Racing()
+ 			gameMode1 = GAME_TRACKER->gameMode1;
+@@ -715,7 +715,7 @@ void UI_RenderFrame_Racing(void)
  
  		if (gGT->numPlyrCurrGame == 1)
  		{
@@ -455,7 +455,7 @@ index 1913f24..5dea735 100644
  
  			turboThread = 0;
  
-@@ -931,7 +931,7 @@ void UI_RenderFrame_Racing()
+@@ -929,7 +929,7 @@ void UI_RenderFrame_Racing(void)
  
  	for (i = 0; i < (int)GAME_TRACKER->numPlyrCurrGame; i++)
  	{
@@ -465,7 +465,7 @@ index 1913f24..5dea735 100644
  
  		if ((((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((GAME_TRACKER->gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index b9c1965..0ca09e4 100644
+index 5938d70..d073b42 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
 @@ -916,10 +916,12 @@ void VehBirth_EngineAudio_AllPlayers(void)
@@ -492,10 +492,10 @@ index b9c1965..0ca09e4 100644
  		inst->flags |= OWNER_PUSHBUFFER_GATE;
  	}
 diff --git a/game/Vehicle/VehEmitter.c b/game/Vehicle/VehEmitter.c
-index de7dac9..0486f7c 100644
+index 80c97cd..f03390e 100644
 --- a/game/Vehicle/VehEmitter.c
 +++ b/game/Vehicle/VehEmitter.c
-@@ -3047,7 +3047,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
+@@ -3044,7 +3044,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
  	playerModelIndex = DYNAMIC_PLAYER;
  	CTR_PSX_KEEP_VALUE(playerModelIndex);
  
@@ -504,7 +504,7 @@ index de7dac9..0486f7c 100644
  	{
  		register TerrainFlags terrainFlagsValue CTR_PSX_REGISTER("$11");
  		register int soundID CTR_PSX_REGISTER("$17") = -1;
-@@ -3241,7 +3241,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
+@@ -3238,7 +3238,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
  				register struct Thread *wallThread CTR_PSX_REGISTER("$11");
  
  				VEH_EMITTER_LOAD_THREAD_ARGUMENT_AFTER(wallThread, thread, wallSound);
@@ -513,7 +513,7 @@ index de7dac9..0486f7c 100644
  				{
  					u32 *wallAudioPtr = &d->driverAudioPtrs[2];
  					u32 wallAudioFlags = (u32)(s16)d->engineVol << 16;
-@@ -3329,7 +3329,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
+@@ -3326,7 +3326,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
  		VEH_EMITTER_LOAD_THREAD_ARGUMENT_AFTER(skidThread, thread, playerModel);
  		skidModelIndex = skidThread->modelIndex;
  		VEH_EMITTER_ZERO_AFTER_LOAD(skidFlags, skidModelIndex);
@@ -523,7 +523,7 @@ index de7dac9..0486f7c 100644
  			goto skidPlayerAudioDone;
  		}
 diff --git a/game/Vehicle/VehFire.c b/game/Vehicle/VehFire.c
-index f653cb3..851813d 100644
+index 8329a83..3f85918 100644
 --- a/game/Vehicle/VehFire.c
 +++ b/game/Vehicle/VehFire.c
 @@ -211,7 +211,7 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
@@ -545,10 +545,10 @@ index f653cb3..851813d 100644
  				turboObj->fireAudioDistort = 0;
  
 diff --git a/game/Vehicle/VehPhysCrash.c b/game/Vehicle/VehPhysCrash.c
-index 7451a41..5c4d893 100644
+index df0e3c8..57aa508 100644
 --- a/game/Vehicle/VehPhysCrash.c
 +++ b/game/Vehicle/VehPhysCrash.c
-@@ -536,7 +536,7 @@ void VehPhysCrash_AnyTwoCars(struct Thread *thread, struct DriverCollisionSearch
+@@ -535,7 +535,7 @@ void VehPhysCrash_AnyTwoCars(struct Thread *thread, struct DriverCollisionSearch
  		if (impactStrength > VEH_PHYS_CRASH_FEEDBACK_MIN_IMPACT)
  		{
  			int volume;
@@ -558,10 +558,10 @@ index 7451a41..5c4d893 100644
  			      canPlayFeedback != 0)) &&
  			    (selfDriver->kartState != KS_BLASTED) && (selfDriver->invincibleTimer == 0) && (otherDriver->kartState != KS_BLASTED) &&
 diff --git a/game/Vehicle/VehPhysForce.c b/game/Vehicle/VehPhysForce.c
-index 49c80fc..9f8f845 100644
+index 71de821..b0ddf60 100644
 --- a/game/Vehicle/VehPhysForce.c
 +++ b/game/Vehicle/VehPhysForce.c
-@@ -2820,7 +2820,7 @@ void VehPhysForce_TranslateMatrix(struct Thread *thread, struct Driver *driver)
+@@ -2816,7 +2816,7 @@ void VehPhysForce_TranslateMatrix(struct Thread *thread, struct Driver *driver)
  		}
  		else if (inst->scale.y == 0)
  		{
@@ -571,10 +571,10 @@ index 49c80fc..9f8f845 100644
  				OtherFX_Play_Echo(VEH_PHYS_FORCE_SQUISH_RESTORE_SFX, 1, (driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
  			}
 diff --git a/game/Vehicle/VehPhysGeneral.c b/game/Vehicle/VehPhysGeneral.c
-index 2c05fe1..c94b3db 100644
+index 97826e3..9a08475 100644
 --- a/game/Vehicle/VehPhysGeneral.c
 +++ b/game/Vehicle/VehPhysGeneral.c
-@@ -1719,7 +1719,7 @@ void VehPhysGeneral_SetHeldItem(struct Driver *driver)
+@@ -1694,7 +1694,7 @@ void VehPhysGeneral_SetHeldItem(struct Driver *driver)
  	struct GameTracker *gGT;
  
  	// NOTE(aalhendi): Retail classifies the field before choosing the mode-specific item set.
@@ -584,10 +584,10 @@ index 2c05fe1..c94b3db 100644
  	if ((GAME_TRACKER->gameMode1 & BATTLE_MODE) != 0)
  	{
 diff --git a/game/Vehicle/VehPhysProc.c b/game/Vehicle/VehPhysProc.c
-index 0860014..d6addc0 100644
+index a567334..454d6da 100644
 --- a/game/Vehicle/VehPhysProc.c
 +++ b/game/Vehicle/VehPhysProc.c
-@@ -1576,8 +1576,8 @@ CheckJumpDone:
+@@ -1555,8 +1555,8 @@ CheckJumpDone:
  
  void VehPhysProc_Driving_Audio(struct Thread *t, struct Driver *d)
  {
@@ -599,10 +599,10 @@ index 0860014..d6addc0 100644
  
  void VehPhysProc_Driving_Update(struct Thread *t, struct Driver *d)
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index 2bb34a0..be0f7d2 100644
+index 68521ab..5d66c88 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
-@@ -2204,7 +2204,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2199,7 +2199,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  
  	engine = MetaDataCharacters[g_characterIDs[d->driverID]].engineID;
  
@@ -612,7 +612,7 @@ index 2bb34a0..be0f7d2 100644
  	// driver -> instSelf
  	inst = d->instSelf;
 diff --git a/game/Vehicle/VehTurbo.c b/game/Vehicle/VehTurbo.c
-index 8e43d1e..997d436 100644
+index 254ce3e..f9fb40b 100644
 --- a/game/Vehicle/VehTurbo.c
 +++ b/game/Vehicle/VehTurbo.c
 @@ -318,7 +318,7 @@ void VehTurbo_ThTick(struct Thread *turboThread)
@@ -634,7 +634,7 @@ index 8e43d1e..997d436 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index dae1787..cd3a081 100644
+index f9c816e..ec8f5e1 100644
 --- a/include/common.h
 +++ b/include/common.h
 @@ -605,4 +605,25 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)

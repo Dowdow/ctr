@@ -1,5 +1,5 @@
 diff --git a/game/230/MM_Title.c b/game/230/MM_Title.c
-index aad58e5..e92b550 100644
+index 1a49f27..b2e4b15 100644
 --- a/game/230/MM_Title.c
 +++ b/game/230/MM_Title.c
 @@ -450,7 +450,7 @@ static inline void MM_Title_UpdateTrophySpecLight(struct Instance *titleInst)
@@ -35,10 +35,10 @@ index adf7832..fb69dfe 100644
  	s16 i;
  	struct CreditsObj *co = &cs_creditsObj;
 diff --git a/include/functions.h b/include/functions.h
-index c6ff82a..bc399d9 100644
+index 2d73939..ebe5a0e 100644
 --- a/include/functions.h
 +++ b/include/functions.h
-@@ -822,7 +822,7 @@ s32 MM_TransitionInOut(struct TransitionMeta *meta, s32 framesPassed, s32 numFra
+@@ -819,7 +819,7 @@ s32 MM_TransitionInOut(struct TransitionMeta *meta, s32 framesPassed, s32 numFra
  void MM_Title_MenuUpdate(void);
  void MM_Title_SetTrophyDPP(void);
  void MM_Title_CameraMove(struct Title *title, s16 frameIndex);
@@ -47,7 +47,7 @@ index c6ff82a..bc399d9 100644
  void MM_Title_Init(void);
  void MM_Title_CameraReset(void);
  void MM_Title_KillThread(void);
-@@ -1117,7 +1117,7 @@ void CS_Credits_Init(void);
+@@ -1114,7 +1114,7 @@ void CS_Credits_Init(void);
  char *CS_Credits_GetNextString(char *str);
  void CS_Credits_DestroyCreditGhost(void);
  void CS_Credits_AnimateCreditGhost(struct Instance *dst, struct Instance *src, s16 index);

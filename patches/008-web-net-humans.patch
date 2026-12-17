@@ -1,5 +1,5 @@
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index ecbb23d..318ceff 100644
+index 494aca3..e50016b 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
 @@ -129,6 +129,10 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
@@ -75,10 +75,10 @@ index 23f43f8..fd0bfae 100644
  			// Start new frame (ClearOTagR)
  			MainFrame_ResetDB(GAME_TRACKER, g_gamepadsPtr);
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index 26a4ac4..83752a7 100644
+index 8c66cc1..0b43020 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
-@@ -276,6 +276,9 @@ void UI_RenderFrame_Racing()
+@@ -276,6 +276,9 @@ void UI_RenderFrame_Racing(void)
  
  	// pointer to first Player thread
  	playerThread = GAME_TRACKER->threadBuckets[PLAYER].thread;
@@ -88,7 +88,7 @@ index 26a4ac4..83752a7 100644
  	CTR_PSX_OBSERVE_VALUE(unusedZero);
  	CTR_PSX_OBSERVE_VALUE(unusedZero);
  
-@@ -689,7 +692,12 @@ void UI_RenderFrame_Racing()
+@@ -688,7 +691,12 @@ void UI_RenderFrame_Racing(void)
  
  			offset += UI_HUD_SLOT_COUNT;
  

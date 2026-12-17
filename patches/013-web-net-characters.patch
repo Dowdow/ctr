@@ -22,7 +22,7 @@ index 4f30888..b477e87 100644
  		// arcade mpk
  		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_1PARCADEPACK + g_characterIDs[0], NULL, callback);
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index 3e39117..970513c 100644
+index cc05ae6..98b3341 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
 @@ -417,6 +417,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
@@ -37,10 +37,10 @@ index 3e39117..970513c 100644
  		// Needed, or else Post-Boss Outro will break character animations.
  		ptrMPK = 0;
 diff --git a/game/RenderLevel/DrawLevel_NativeScratch.c b/game/RenderLevel/DrawLevel_NativeScratch.c
-index 793f2ec..3a72582 100644
+index 9e44823..fd73cba 100644
 --- a/game/RenderLevel/DrawLevel_NativeScratch.c
 +++ b/game/RenderLevel/DrawLevel_NativeScratch.c
-@@ -463,7 +463,11 @@ static u32 DrawLevelOvr1P_GetProjectedOtSlotWord(const struct DrawLevelOvr1PScra
+@@ -461,7 +461,11 @@ static u32 DrawLevelOvr1P_GetProjectedOtSlotWord(const struct DrawLevelOvr1PScra
  static int DrawLevelOvr1P_TryConvertNativeMempackPointerToPsxWord(u32 hostWord, u32 *psxWord)
  {
  	const u32 psxRamBase = 0x80000000u;
@@ -53,7 +53,7 @@ index 793f2ec..3a72582 100644
  	const struct Mempack *pack = DrawLevelOvr1P_FindMempackContaining(hostPtr);
  	if (pack == NULL || pack->endOfMemory == NULL)
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index 0ca09e4..9191907 100644
+index d073b42..83c0ba2 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
 @@ -788,7 +788,7 @@ void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
@@ -66,7 +66,7 @@ index 0ca09e4..9191907 100644
  
  typedef u32 VehBirthModelNameWord CTR_MAY_ALIAS;
 diff --git a/include/namespace_Load.h b/include/namespace_Load.h
-index 1d99861..3c965b1 100644
+index 01dbe95..2160c97 100644
 --- a/include/namespace_Load.h
 +++ b/include/namespace_Load.h
 @@ -112,7 +112,12 @@ CTR_STATIC_ASSERT((u32)LOAD_CD_DATA_SECTOR_ALIGN_MASK == 0xfffff800u);

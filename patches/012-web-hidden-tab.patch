@@ -1,5 +1,5 @@
 diff --git a/platform/native_platform.c b/platform/native_platform.c
-index 3ae048c..9b74494 100644
+index 88f976c..91cc129 100644
 --- a/platform/native_platform.c
 +++ b/platform/native_platform.c
 @@ -26,6 +26,10 @@
