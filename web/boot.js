@@ -132,9 +132,9 @@ $('start').addEventListener('click', async () => {
     $('status').textContent = 'Could not read the disc: pick the file again.';
     return;
   }
-  // internal resolution limit (src/web_platform.c): ?scale=1 draws at the original resolution
+  // internal resolution limit (src/web_platform.c, read every frame): the Rendering setting, ?scale=n overrides it
   const scale = Number(new URLSearchParams(location.search).get('scale'));
-  if (scale >= 1 && scale <= 8) Module.ctrRenderScale = scale;
+  Module.ctrRenderScale = scale >= 1 && scale <= 8 ? scale : Number($('render').value);
   // the engine looks for the image by name and opens it: an empty file stands in, its sectors come from ctrDisc
   Module.FS.mkdirTree('/assets');
   Module.FS.writeFile('/assets/ctr-u.bin', new Uint8Array(0));
@@ -181,6 +181,10 @@ function loadSoloOptions() {
     showCheats(Number(o.cheats) || 0);
   } catch { /* nothing remembered */ }
 }
+// Rendering (Sharp = up to 8x the PSX resolution, Original = 1x): a local display choice, remembered, never locked
+const renderSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('render')));
+renderSelect.value = localStorage.getItem('ctr-render') === '1' ? '1' : '8';
+renderSelect.onchange = () => { localStorage.setItem('ctr-render', renderSelect.value); Module.ctrRenderScale = Number(renderSelect.value); };
 // listed alphabetically, each option keeps the engine ID as value
 const trackSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('track')));
 TRACKS.map((n, i) => /** @type {[string, number]} */ ([n, i])).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => trackSelect.add(new Option(n, String(i))));

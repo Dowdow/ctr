@@ -97,8 +97,11 @@ log.push(`[test] render scale: ${renderScale}, ${sharp - sharp0} sharp frames in
 // the original resolution for the rest: the frame rate check measures the engine, and software rendering
 // (SwiftShader, no GPU in the test container) slows down at higher resolutions
 await page.screenshot({ path: `${out}/web-sharp.png` }); // compare with web-original.png
-await page.evaluate(() => { Module.ctrRenderScale = 1; });
+// through the lobby's Rendering setting (the lobby is hidden during the race: set it as its change handler sees it)
+await page.evaluate(() => { const r = document.getElementById('render'); r.value = '1'; r.dispatchEvent(new Event('change')); });
 await page.waitForTimeout(300);
+const original = await page.evaluate(() => [Module._WebPlatform_RenderScale(), localStorage.getItem('ctr-render')]);
+log.push(`[test] rendering setting: scale ${original[0]}, remembered ${original[1]}${original[0] === 1 && original[1] === '1' ? ' OK' : ' WRONG'}`);
 await page.screenshot({ path: `${out}/web-original.png` });
 // the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (~600 MB before)
 const mem = await page.evaluate(() => ({ heap: Math.round(performance.memory.usedJSHeapSize / 1048576), reads: Module.ctrDisc.reads }));
