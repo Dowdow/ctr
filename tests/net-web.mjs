@@ -113,7 +113,10 @@ if (!finish) {
   const last = () => b.evaluate(() => Math.max(-1, ...net.traces.keys()));
   await b.waitForFunction(() => { const f = Math.max(-1, ...net.traces.keys()); return f > 100 && net.traces.get(f)[TRACE_FIELDS.indexOf(`driver${net.race.me}.kartState`)] === 0; }, null, { timeout: 20000, polling: 100 });
   const f0 = await last();
-  await b.keyboard.down('ArrowDown'); await b.waitForTimeout(3000); await b.keyboard.up('ArrowDown');
+  // held for 90 game frames, not a wall-clock time: with LATENCY the frame rate dips and 3 s once gave only 30 frames
+  await b.keyboard.down('ArrowDown');
+  await b.waitForFunction((f0) => Math.max(-1, ...net.traces.keys()) >= f0 + 90, f0, { timeout: 20000, polling: 100 });
+  await b.keyboard.up('ArrowDown');
   const reversing = await b.evaluate((f0) => [...net.traces].filter(([f, v]) => f > f0 && v[TRACE_FIELDS.indexOf(`driver${net.race.me}.actions`)] & 0x20000).length, f0);
   log.push(`[test] reverse: ${reversing > 30 ? 'OK' : 'FAILED'} (reversing during ${reversing} of ${(await last()) - f0} frames)`);
 }

@@ -42,12 +42,11 @@ internal void WebPlatform_SyncWindowSize(void)
 	g_webRenderScale = scale < 1 ? 1 : scale > max ? max : scale;
 }
 
-// Called instead of sleeping in the vblank wait: returns 1 if it yielded (hidden tab), 0 to sleep as usual.
-// shortcut: yielding in a loop keeps one CPU core busy while the tab is hidden; a timer in a Web Worker (not
-// throttled) could sleep instead if that matters.
-internal int WebPlatform_HiddenYield(void)
+// At the start of every vblank wait: follow the hidden state. Checked here and not only before sleeping: a tab shown
+// again behind schedule never sleeps, and kept the hidden mode (no SDL swap yield) until a frame did (~13 fps).
+static int s_hidden;
+internal void WebPlatform_SyncHidden(void)
 {
-	static int s_hidden;
 	const int hidden = WebPlatform_JsHiddenRace();
 	if (hidden != s_hidden)
 	{
@@ -55,7 +54,14 @@ internal int WebPlatform_HiddenYield(void)
 		s_hidden = hidden;
 		SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, hidden ? "0" : "1");
 	}
-	if (!hidden)
+}
+
+// Called instead of sleeping in the vblank wait: returns 1 if it yielded (hidden tab), 0 to sleep as usual.
+// shortcut: yielding in a loop keeps one CPU core busy while the tab is hidden; a timer in a Web Worker (not
+// throttled) could sleep instead if that matters.
+internal int WebPlatform_HiddenYield(void)
+{
+	if (!s_hidden)
 		return 0;
 	WebPlatform_JsYield();
 	return 1;

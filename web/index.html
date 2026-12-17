@@ -58,7 +58,8 @@
   #pause { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: grid; place-items: center; z-index: 5; }
   #pause > div { display: flex; flex-direction: column; gap: .7rem; width: 300px; padding: 1.4rem 1.8rem; text-align: center; }
   #pause h2 { margin: 0; }
-  #stats { position: absolute; top: .5rem; right: .7rem; z-index: 4; font: .8rem ui-monospace, monospace; color: var(--muted); pointer-events: none; }
+  /* light dark backing: in the narrow layout (exact 4:3, no black bars) it sits on the game picture */
+  #stats { position: absolute; top: .5rem; right: .7rem; z-index: 4; font: .8rem ui-monospace, monospace; color: var(--text); background: rgb(10 12 24 / .55); padding: .1rem .4rem; border-radius: 3px; pointer-events: none; }
   #toast { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); background: #000; color: #fff; border: 2px solid var(--yellow); border-radius: 3px; padding: .5rem 1rem; z-index: 10; }
   /* lobby: home (name + solo / host / join) then the room (players, characters, race settings) */
   #lobby { position: absolute; inset: 0; margin: auto; width: 540px; max-width: 95%; height: fit-content; max-height: 95%; overflow-y: auto; padding: 1.4rem 1.8rem; }

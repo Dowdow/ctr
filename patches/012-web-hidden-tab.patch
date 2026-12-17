@@ -1,5 +1,5 @@
 diff --git a/platform/native_platform.c b/platform/native_platform.c
-index 3ae048c..adf52c9 100644
+index 3ae048c..9b74494 100644
 --- a/platform/native_platform.c
 +++ b/platform/native_platform.c
 @@ -26,6 +26,10 @@
@@ -13,17 +13,18 @@ index 3ae048c..adf52c9 100644
  SDL_Window *g_window = NULL;
  int g_dbg_polygonSelected = 0;
  
-@@ -594,6 +598,9 @@ internal void Native_WaitUntilVBlankTarget(void)
+@@ -594,6 +598,10 @@ internal void Native_WaitUntilVBlankTarget(void)
  	const u64 spinWindow = Native_CounterFromMicroseconds(freq, NATIVE_VSYNC_SPIN_US);
  
  	NativePerf_BeginScope(NATIVE_PERF_BUCKET_VSYNC_WAIT);
 +#ifdef CTR_WEB
 +	WebPlatform_SyncWindowSize(); // every frame, also when a slow frame leaves no time to sleep below
++	WebPlatform_SyncHidden();
 +#endif
  	while (1)
  	{
  		const u64 now = SDL_GetPerformanceCounter();
-@@ -627,6 +634,9 @@ internal void Native_WaitUntilVBlankTarget(void)
+@@ -627,6 +635,9 @@ internal void Native_WaitUntilVBlankTarget(void)
  			// yields the CPU instead of busy-waiting. Waking slightly late is safe:
  			// the vblank schedule is absolute, so no drift accumulates and the loop
  			// re-checks against the target.
