@@ -33,8 +33,9 @@
      SDL_emscriptenvideo.c), the engine draws its 4:3 picture in the middle with black bars (web/boot.js sends the resizes) */
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
   #screen:fullscreen { border: 0; border-radius: 0; box-shadow: none; }
-  #fullscreen { position: absolute; right: .7rem; bottom: .7rem; z-index: 4; padding: .1rem .5rem; font-size: 1.1rem; line-height: 1.3; opacity: .6; }
-  #fullscreen:hover, #fullscreen:focus-visible { opacity: 1; }
+  #fullscreen, #mute { position: absolute; right: .7rem; bottom: .7rem; z-index: 4; padding: .1rem .5rem; font-size: 1.1rem; line-height: 1.3; opacity: .6; }
+  #mute { right: 3.4rem; }
+  #fullscreen:hover, #fullscreen:focus-visible, #mute:hover, #mute:focus-visible { opacity: 1; }
   #setup { width: min(440px, 100%); padding: 2rem; text-align: center; }
   #setup h2 { margin-top: 0; }
   #setup p { color: var(--muted); }
@@ -71,6 +72,7 @@
   #room label { display: grid; grid-template-columns: 4rem 1fr; } /* same width for every select */
   #lobby input, #lobby select { flex: 1; min-width: 0; padding: .4rem .6rem; background: var(--lo); color: var(--text); border: 2px solid; border-color: var(--ink) var(--hi) var(--hi) var(--ink); border-radius: 3px; font: inherit; }
   #lobby input:focus, #lobby select:focus { border-color: var(--yellow); outline: none; }
+  #lobby input[type=range] { padding: 0; background: none; border: 0; accent-color: var(--yellow); }
   #lobby select option { background: var(--box-2); }
   #lobby select:disabled { opacity: .65; }
   #lobby .note { text-align: center; margin: 0; }
@@ -98,6 +100,30 @@
   #characters button:hover:not(:disabled) { border-color: var(--yellow); filter: none; }
   #characters button.mine { background: linear-gradient(var(--yellow), var(--orange)); color: #2a1200; border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
   #characters button.taken { opacity: .45; cursor: not-allowed; }
+  #characters button { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+  #characters img { height: 2.2rem; image-rendering: pixelated; }
+  /* room: two columns when the lobby is wide enough (characters | race settings), one below */
+  #lobby { container-type: inline-size; }
+  #lobby:has(#room:not([hidden])) { width: 980px; }
+  .cols { display: grid; gap: .8rem 1.6rem; }
+  .col { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  /* wide: sound & display under the characters; narrow: in source order, last */
+  @container (min-width: 600px) {
+    .cols { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; grid-template-areas: "chars race" "sound race"; }
+    .col-chars { grid-area: chars; } .col-race { grid-area: race; } .col-sound { grid-area: sound; }
+    #characters button { font-size: .68rem; overflow-wrap: anywhere; }
+  }
+  /* track carousel */
+  #track-pick { display: flex; align-items: center; gap: .5rem; }
+  #track-pick button { padding: .5rem .7rem; }
+  #track-pick figure { flex: 1; margin: 0; text-align: center; }
+  #track-img { width: 100%; max-width: 338px; aspect-ratio: 169 / 71; object-fit: cover; image-rendering: pixelated; background: var(--lo); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+  #track-img:not([src]) { visibility: hidden; height: 0; border: 0; box-shadow: none; }
+  #track-name { margin-top: .3rem; font: italic 900 1rem "Arial Black", "Trebuchet MS", sans-serif; text-transform: uppercase; color: var(--text); text-shadow: 2px 2px 0 var(--ink); }
+  #track-icons { display: flex; justify-content: center; gap: .4rem; }
+  #track-icons:empty { display: none; }
+  #track-icons img { width: 22%; image-rendering: pixelated; border: 2px solid var(--ink); opacity: .55; }
+  #track-icons img.current { opacity: 1; border-color: var(--yellow); }
   #characters button.taken::before { content: "🔒 "; }
   /* controls panel */
   aside { min-height: 0; overflow-y: auto; padding: 1rem 1.2rem; }
@@ -128,7 +154,8 @@
      under the thumb), the buttons on the right, small ones on top; the game shows through */
   #touch { display: none; position: absolute; inset: 0; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body.touch #screen:not(:has(#canvas[hidden], #lobby:not([hidden]), #loading:not([hidden]), #setup:not([hidden]), #pause:not([hidden]))) #touch { display: block; }
-  body.touch #fullscreen { right: auto; left: .7rem; top: .7rem; bottom: auto; }
+  body.touch #fullscreen, body.touch #mute { right: auto; left: .7rem; top: .7rem; bottom: auto; }
+  body.touch #mute { left: 3.4rem; }
   body.touch .keyboard-only { display: none; }
   /* shown clearly when the race starts, then faded out (web/boot.js adds .faded) except the button under a finger */
   #touch [data-action], #touch-steer .base { transition: opacity .6s; }
@@ -158,7 +185,8 @@
     /* the lobby and the disc picker don't fit a small 4:3 screen: it grows to their height while they are shown;
        the lobby stays positioned (relative + z-index), or the absolute canvas would cover it and take its clicks */
     #screen:has(#lobby:not([hidden]), #setup:not([hidden])) { aspect-ratio: auto; max-height: none; width: 100%; }
-    #lobby { position: relative; z-index: 1; width: 100%; max-width: none; max-height: none; margin: 0; }
+    /* also beats the wide room's 980 px; the bottom margin keeps Back clear of the mute and fullscreen buttons */
+    #lobby, #lobby:has(#room:not([hidden])) { position: relative; z-index: 1; width: 100%; max-width: none; max-height: none; margin: 0 0 3rem; }
   }
   /* phones: the wide uppercase button type would wrap to two lines */
   @media (max-width: 600px) { button { font-size: .78rem; padding: .5rem .7rem; letter-spacing: 0; } #lobby { padding: 1rem; } #characters { grid-template-columns: repeat(2, 1fr); } #standings, #cheats { grid-template-columns: 1fr; } }
@@ -170,8 +198,8 @@
   <section id="screen">
     <div id="setup" class="card">
       <h2>Disc image</h2>
-      <p>Pick or drop your <code>ctr-u.bin</code> (NTSC-U, raw 2352 BIN). It stays in this browser, remembered for next time: nothing is sent to the server.</p>
-      <label class="file">Choose or drop the file
+      <p>Crash Team Racing · NTSC-U · raw BIN (2352)</p>
+      <label class="file" id="pick">Choose or drop the file
         <input type="file" id="disc" accept=".bin">
       </label>
       <button id="start" disabled>Start</button>
@@ -182,6 +210,7 @@
     <div id="toast" hidden role="status"></div>
     <div id="stats" hidden></div>
     <button id="fullscreen" class="secondary" type="button" title="Fullscreen" aria-label="Fullscreen" hidden>⛶</button>
+    <button id="mute" class="secondary" type="button" title="Mute" aria-label="Mute" aria-pressed="false" hidden>🔊</button>
     <div id="touch" aria-hidden="true">
       <div id="touch-steer"><div class="base"><div class="knob"></div></div></div>
       <div id="touch-top">
@@ -227,25 +256,41 @@
           <button id="copy" class="secondary">Copy code</button>
         </div>
         <p id="room-status" hidden></p>
-        <ul id="players"></ul>
-        <h3>Character</h3>
-        <div id="characters"></div>
-        <h3>Race <span id="host-only"></span></h3>
-        <label>Mode <select id="mode"><option value="0">Single race</option></select></label>
-        <label>Track <select id="track"></select></label>
-        <label>Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>7</option></select></label>
-        <label>Bots <select id="difficulty"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option><option value="3">Extreme</option></select></label>
-        <h3>Cheats</h3>
-        <label>Items <select id="item"><option value="0">Normal</option><option value="1024">Infinite masks</option><option value="2048">Infinite turbos</option><option value="4194304">Infinite bombs</option></select></label>
-        <div id="cheats">
-          <label><input type="checkbox" value="512"> Max Wumpa</label>
-          <label><input type="checkbox" value="65536"> Super engine</label>
-          <label><input type="checkbox" value="524288"> Icy tracks</label>
-          <label><input type="checkbox" value="1048576"> Super turbo pads</label>
-          <label><input type="checkbox" value="134217728"> Turbo counter</label>
+        <div class="cols">
+          <div class="col col-chars">
+            <ul id="players"></ul>
+            <h3>Character</h3>
+            <div id="characters"></div>
+          </div>
+          <div class="col col-race">
+            <h3>Race <span id="host-only"></span></h3>
+            <!-- the select stays the value (settings, server sync, tests); the carousel shows and changes it -->
+            <select id="track" hidden></select>
+            <div id="track-pick">
+              <button type="button" id="track-prev" class="secondary" aria-label="Previous track">◀</button>
+              <figure><img id="track-img" alt=""><figcaption id="track-name"></figcaption></figure>
+              <button type="button" id="track-next" class="secondary" aria-label="Next track">▶</button>
+            </div>
+            <div id="track-icons"></div>
+            <label>Mode <select id="mode"><option value="0">Single race</option></select></label>
+            <label>Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>7</option></select></label>
+            <label>Bots <select id="difficulty"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option><option value="3">Extreme</option></select></label>
+            <h3>Cheats</h3>
+            <label>Items <select id="item"><option value="0">Normal</option><option value="1024">Infinite masks</option><option value="2048">Infinite turbos</option><option value="4194304">Infinite bombs</option></select></label>
+            <div id="cheats">
+              <label><input type="checkbox" value="512"> Max Wumpa</label>
+              <label><input type="checkbox" value="65536"> Super engine</label>
+              <label><input type="checkbox" value="524288"> Icy tracks</label>
+              <label><input type="checkbox" value="1048576"> Super turbo pads</label>
+              <label><input type="checkbox" value="134217728"> Turbo counter</label>
+            </div>
+          </div>
+          <div class="col col-sound">
+            <h3>Sound &amp; display</h3>
+            <label>Rendering <select id="render"><option value="8">Sharp</option><option value="1">Original</option></select></label>
+            <label>Volume <input type="range" id="volume" min="0" max="100" step="5" value="100"></label>
+          </div>
         </div>
-        <h3>Display</h3>
-        <label>Rendering <select id="render"><option value="8">Sharp</option><option value="1">Original</option></select></label>
         <ol id="standings" hidden></ol>
         <p class="note" id="room-note"></p>
         <div class="row"><button id="leave" class="secondary">Back</button><button id="go">Start race</button></div>

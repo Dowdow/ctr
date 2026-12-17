@@ -14,7 +14,7 @@ index ecbb23d..318ceff 100644
  			gGT->msInThisLEV += gGT->elapsedTimeMS;
  			if (gGT->trafficLightsTimer > 0)
 diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
-index 4ae9c8f..8fdb1cc 100644
+index 4ae9c8f..b6b6daf 100644
 --- a/game/MAIN/MainInit_Drivers.c
 +++ b/game/MAIN/MainInit_Drivers.c
 @@ -1,4 +1,7 @@
@@ -25,16 +25,16 @@ index 4ae9c8f..8fdb1cc 100644
  
  // NOTE(aalhendi): Sibling MAIN units address g_gameTrackerPtr via $gp in retail.
  extern struct GameTracker *g_gameTrackerPtr CTR_PSX_MATCH_SECTION(".sdata");
-@@ -18,6 +21,9 @@ void MainInit_Drivers(struct GameTracker *gGT)
- 		BOTS_Adv_AdjustDifficulty();
+@@ -12,6 +15,9 @@ void MainInit_Drivers(struct GameTracker *gGT)
+ 		gGT->drivers[i] = NULL;
  	}
  
 +#ifdef CTR_WEB
-+	WebNet_BeforeDriverBirth();
++	WebNet_BeforeDriverBirth(); // before the starting grid draws from the RNGs
 +#endif
- 	GhostReplay_Init1();
- 
- 	if (LOAD_IsOpen_RacingOrBattle())
+ 	GAME_TRACKER->numBotsNextGame = 0;
+ 	if ((gGT->gameMode1 & (GAME_CUTSCENE | ADVENTURE_ARENA | MAIN_MENU)) == 0)
+ 	{
 @@ -26,7 +32,12 @@ void MainInit_Drivers(struct GameTracker *gGT)
  	}
  

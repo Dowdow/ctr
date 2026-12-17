@@ -1,14 +1,15 @@
 #pragma once // included by MainMain.c (boot) and MainRaceTrack.c (patches 005/006)
-// Race-only mode (web): every load that is not a race (main menu, intro, cutscenes, adventure...)
-// is replaced by the HTML lobby, then by the race picked there.
+// Race-only mode (web): every load that is not a race (main menu, intro, cutscenes, adventure...) loads the main
+// menu level instead, which runs behind the HTML lobby (its checkered flag and music, no player input), until the
+// page starts the race picked there (WebRace_Start).
 // Included into the game's unity TU by patches 005/006 (direct access to GAME_TRACKER and the enums).
 #include <emscripten.h>
+#include "web_icons.c" // lobby icons, read from the main menu level
 
-// Show the lobby (web/boot.js) and wait for "Start race". Returns track | character << 8 | laps << 16 | cup << 24
-// (cup: 0 = single race, 1..4 = arcade cup, solo only: online cups are run by the room).
-EM_ASYNC_JS(int, WebRace_WaitLobby, (void), {
-	return await Module.ctrLobby();
-});
+// Show the lobby (web/boot.js); the main menu keeps running behind it.
+EM_JS(void, WebRace_JsShowLobby, (void), { Module.ctrLobby(); });
+internal void WebRace_MenuFrame(struct GamepadSystem *gs); // below, called every frame by WebNet_InstallRemotePads
+internal void WebRace_ApplyVolume(void);
 
 // --- Online race (lockstep) ----------------------------------------------------------
 // Every client simulates the same race: humans are drivers 0..humans-1 everywhere, bots fill the rest.
@@ -413,7 +414,7 @@ internal u32 WebNet_Hash(void)
 internal void WebNet_Trace(void)
 {
 	struct GameTracker *gt = GAME_TRACKER;
-	u32 v[15 + 8 * 15];
+	u32 v[17 + 8 * 17];
 	int n = 0;
 	v[n++] = (u32)randomNumber;
 	v[n++] = PSX_BIOS_GetRandSeed();
@@ -430,6 +431,8 @@ internal void WebNet_Trace(void)
 	v[n++] = (u32)gt->JitPools.oscillator.taken.count;
 	v[n++] = (u32)gt->JitPools.rain.taken.count;
 	v[n++] = gt->gameMode1 & ~(ROLLING_ITEM | AKU_SONG | UKA_SONG); // audio flags, per client (local HUD / local driver)
+	v[n++] = (u32)gt->timer; // frame counter: its parity gates particle spawns (exhaust, sparks: VehEmitter.c)
+	v[n++] = (u32)gt->elapsedEventTime; // race clock: counts on in the main menu (reset when the lockstep starts)
 	for (int i = 0; i < 8; i++)
 	{
 		struct Driver *d = gt->drivers[i];
@@ -448,6 +451,8 @@ internal void WebNet_Trace(void)
 		v[n++] = d ? (u32)d->jump_CooldownMS : 0;
 		v[n++] = d ? (u32)(d->actionsFlagSet & ~ACTION_TRACKER_TARGETED) : 0; // that flag is set by the local HUD only
 		v[n++] = (u32)g_gamepadsPtr->gamepad[i].buttonsTapped;
+		v[n++] = d ? (u32)d->botData.botAccel : 0; // start-line acceleration and path: drawn from the RNGs at load
+		v[n++] = d ? (u32)d->botData.botPath : 0;
 	}
 	WebNet_JsTrace(g_netFrame, v, n);
 }
@@ -462,6 +467,8 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
 	g_webFrames++;
+	WebRace_ApplyVolume();
+	WebRace_MenuFrame(gs);
 	// finish order for the room's cup standings, also on the solo path (an online room with only the host in it;
 	// offline the page sends nothing); read only, the same frame on every client
 	if ((gt->gameMode1 & END_OF_RACE) && gt->levelID <= TURBO_TRACK)
@@ -506,6 +513,14 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 		g_netFinishFrames = -1;
 		g_netEndFrames = 0;
 		g_netLocalPrev = 0;
+		// state the main menu advances, reset here where every client is at the same point: the menu runs behind the
+		// lobby a different time on each client. The particles' RNG (MainInit.c values; the load after driver birth
+		// still draws from it), the frame counter, whose parity gates particle spawns (VehEmitter.c), and the event
+		// clock, which only stops counting once the traffic lights start (MainFrame.c).
+		gt->deadcoed_struct.state0 = 0x30215400;
+		gt->deadcoed_struct.state1 = 0x493583fe;
+		gt->timer = 0;
+		gt->elapsedEventTime = 0;
 	}
 
 	struct GamepadBuffer *local = &gs->gamepad[0];
@@ -606,18 +621,58 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	// a race (including "Retry") goes through unchanged
 	if (levelID >= 0 && levelID <= TURBO_TRACK)
 		return levelID;
+	// anything else: the main menu level, on its title screen (no menu boxes: WebRace_MenuFrame), behind the lobby;
+	// it runs as one local player (an online race's humans and views would reach its 4-player tables)
+	g_netHumans = 1;
+	g_netMe = 0;
+	mainMenuState = MAIN_MENU_TITLE;
+	g_loadingAddBitsConfig0 |= MAIN_MENU;
+	return MAIN_MENU_LEVEL;
+}
 
-	// the skipped main menu would have replaced the race music: silence everything while the lobby is shown
-	howl_StopAudio(1, 1, 1);
-	Channel_UpdateChannels(); // the stop is sent to the sound chip at the next vblank, which never comes while the lobby waits
-	const int cfg = WebRace_WaitLobby();
+// Volume from the page (lobby slider and mute button, web/boot.js): percent of the engine's default volumes (the
+// original options menu's sliders, HOWL_Load.c), applied at the next frame.
+static int g_webVolume = 100, g_webVolumeApplied = -1;
+EMSCRIPTEN_KEEPALIVE void WebRace_SetVolume(int percent)
+{
+	g_webVolume = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+}
+internal void WebRace_ApplyVolume(void)
+{
+	// a load saves the FX volume and writes it back at its end (LOAD_TenStages.c): apply again once it is over
+	if (GAME_TRACKER->gameMode1 & LOADING)
+		g_webVolumeApplied = -1;
+	if (g_webVolume == g_webVolumeApplied)
+		return;
+	g_webVolumeApplied = g_webVolume;
+	howl_VolumeSet(HOWL_VOLUME_TYPE_FX, (u8)(215 * g_webVolume / 100));
+	howl_VolumeSet(HOWL_VOLUME_TYPE_MUSIC, (u8)(175 * g_webVolume / 100));
+	howl_VolumeSet(HOWL_VOLUME_TYPE_VOICE, (u8)(255 * g_webVolume / 100));
+	// CD audio (race intro, final lap, results) reads its volume when it starts: update the one playing (CDSYS.c)
+	const s16 xa = (s16)((XA_Playing_Category == CDSYS_XA_TYPE_MUSIC ? vol_Music : vol_Voice) << CDSYS_XA_VOLUME_SHIFT);
+	SpuSetCommonCDVolume(xa, xa);
+}
+
+// Set by the page's "Start race" (web/boot.js), read by WebRace_MenuFrame: track | character << 8 | laps << 16 |
+// cup << 24 (cup: 0 = single race, 1..4 = arcade cup, solo only: online cups are run by the room); -1 = none.
+static int g_webStartConfig = -1;
+static int g_webLobbyShown;
+EMSCRIPTEN_KEEPALIVE void WebRace_Start(int config)
+{
+	g_webStartConfig = config;
+}
+
+// Leaves the running main menu for the race picked in the lobby, as the original's track select does
+// (MM_TrackSelect.c, QueueLoadTrack.c).
+internal void WebRace_StartRace(int cfg)
+{
 	int track = cfg & 0xff, character = (cfg >> 8) & 0xff, laps = (cfg >> 16) & 0xff, cup = (cfg >> 24) & 0xff;
 	if (track > TURBO_TRACK) track = CRASH_COVE;
 	if (character > NITROS_OXIDE) character = CRASH_BANDICOOT;
 	if (laps != 1 && laps != 3 && laps != 5 && laps != 7) laps = 3;
 
 	struct GameTracker *gt = GAME_TRACKER;
-	// loading the main menu used to close the "Quit? yes/no" box; we skip that menu, so close it here
+	MM_Title_KillThread(); // while MAIN_MENU is still set: the title's objects would dangle after the level unloads
 	ptrActiveMenu = NULL;
 	gt->gameMode1 &= ~(BATTLE_MODE | ADVENTURE_MODE | TIME_TRIAL | ADVENTURE_ARENA | ADVENTURE_CUP | MAIN_MENU);
 	gt->gameMode1 |= ARCADE_MODE;
@@ -639,7 +694,7 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	g_characterIDs[0] = (s16)character;
 	WebNet_ReadRace(character);
 	// solo cup: the engine's own arcade cup (as the original cup menu sets it up, MM_CupSelect.c); its standings
-	// screen loads each next track (a race: passes above) and Gem Stone Valley at the end, which brings the lobby back
+	// screen loads each next track (a race: passes through) and Gem Stone Valley at the end, which brings the lobby back
 	if (cup >= 1 && cup <= 4 && g_netHumans <= 1)
 	{
 		gt->gameMode2 |= CUP_ANY_KIND;
@@ -649,7 +704,41 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 			gt->cup.points[i] = 0;
 		track = ArcadeCups[cup - 1].CupTrack[0].trackID;
 	}
-	return (s16)track;
+	gt->currLEV = track;
+	MainRaceTrack_RequestLoad((s16)track);
+}
+
+// Every frame (WebNet_InstallRemotePads, after the pads are read): while the main menu level runs behind the lobby,
+// no input reaches it, no demo race starts, no menu box shows; the lobby opens once it is loaded.
+internal void WebRace_MenuFrame(struct GamepadSystem *gs)
+{
+	struct GameTracker *gt = GAME_TRACKER;
+	if (gt->levelID != MAIN_MENU_LEVEL || (gt->gameMode1 & LOADING))
+	{
+		g_webLobbyShown = 0;
+		return;
+	}
+	for (int i = 0; i < 8; i++)
+	{
+		struct GamepadBuffer *p = &gs->gamepad[i];
+		p->buttonsHeldCurrFrame = p->buttonsTapped = p->buttonsReleased = 0;
+		p->stickLX = p->stickLY = p->stickRX = p->stickRY = p->inputStickLX = p->inputStickLY = 0x80; // centred
+	}
+	gs->anyoneHeldCurr = gs->anyoneTapped = gs->anyoneReleased = gs->anyoneHeldPrev = 0;
+	gt->demoCountdownTimer = TITLE_DEMO_IDLE_FRAMES; // the title's idle timer would start a demo race
+	mm_menuMain.state |= INVISIBLE;
+	if (!g_webLobbyShown)
+	{
+		g_webLobbyShown = 1;
+		WebIcons_SendAll(); // first time only
+		WebRace_JsShowLobby();
+	}
+	if (g_webStartConfig >= 0)
+	{
+		const int cfg = g_webStartConfig;
+		g_webStartConfig = -1;
+		WebRace_StartRace(cfg);
+	}
 }
 
 // Read by the page's keyboard (web/pads.js) every vblank: an engine menu is open (pause, end of race), menu keys apply.

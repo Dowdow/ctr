@@ -255,7 +255,7 @@ index 3ccf69a..bda0c7a 100644
  											                                ((gGT->gameMode1 & PAUSE_ALL) == 0)))) ||
  											     ((pausePad->buttonsTapped & BTN_START) != 0)) &&
 diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
-index 8fdb1cc..79e4f9e 100644
+index b6b6daf..3d9509a 100644
 --- a/game/MAIN/MainInit_Drivers.c
 +++ b/game/MAIN/MainInit_Drivers.c
 @@ -99,7 +99,7 @@ void MainInit_Drivers(struct GameTracker *gGT)

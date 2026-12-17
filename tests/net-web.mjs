@@ -85,7 +85,7 @@ await a.waitForFunction(() => (n) => document.querySelectorAll('#players li').le
 // FINISH=1 runs a cup (Wumpa Cup: Crash Cove, then Tiger Temple)
 const track = process.env.FINISH === '1' ? '3' : process.env.TRACK || '14';
 if (process.env.FINISH === '1') await a.selectOption('#mode', '1');
-else await a.selectOption('#track', track);
+else await a.evaluate((t) => { const s = document.getElementById('track'); s.value = t; s.dispatchEvent(new Event('change')); }, track); // hidden behind the carousel
 await b.waitForFunction((t) => document.getElementById('track').value === t, track, { timeout: 5000 });
 log.push('[test] guest sees the host track');
 // CHEATS=1: every cheat on (infinite bombs as the starting item) and extreme bots: the race must stay in sync
@@ -176,16 +176,21 @@ if (finish) {
   await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
   await Promise.all([a, b].map((p) => p.keyboard.up('ArrowUp')));
   log.push('[test] both back in the room');
-  // the lobby must be silent: the engine waits there before the vblank that would send its "stop all sounds" to the
-  // sound chip (src/web_race.c sends it at once), so the last race's engine and music voices used to keep playing
-  const peak = await a.evaluate(async () => {
+  // the main menu runs behind the lobby (src/web_race.c): its music plays, and the mute button silences it
+  // (the engine's volumes, CD audio included); the last race's engine voices must be gone
+  const peak = () => a.evaluate(async () => {
     const S = Module.SDL3, an = S.audioContext.createAnalyser();
     S.audio_playback.scriptProcessorNode.connect(an);
     const buf = new Float32Array(an.fftSize); let max = 0;
-    for (let i = 0; i < 15; i++) { await new Promise((r) => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); for (const v of buf) max = Math.max(max, Math.abs(v)); }
+    for (let i = 0; i < 10; i++) { await new Promise((r) => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); for (const v of buf) max = Math.max(max, Math.abs(v)); }
     return max;
   });
-  log.push(`[test] lobby ${peak < 0.01 ? 'silent' : 'NOT SILENT'} (sound peak ${peak.toFixed(3)})`);
+  const music = await peak();
+  await a.click('#mute');
+  await a.waitForTimeout(300);
+  const muted = await peak();
+  await a.click('#mute');
+  log.push(`[test] lobby sound: music ${music.toFixed(3)}, muted ${muted.toFixed(3)}${music > 0.01 && muted < 0.005 ? ' OK' : ' FAILED'}`);
   await a.screenshot({ path: `${out}/net-a-room.png` });
   if (finish === '1') {
   // cup standings: the same on both pages, then the second race starts by itself (countdown) on the cup's next track
@@ -205,6 +210,11 @@ if (finish) {
   await a.waitForTimeout(12000);
   await a.screenshot({ path: `${out}/net-a-race2.png` });
   await b.screenshot({ path: `${out}/net-b-race2.png` });
+  // the second race starts after the main menu ran behind the room (src/web_race.c): its traces must match too
+  await b.waitForFunction(() => Math.max(-1, ...net.traces.keys()) >= 450, null, { timeout: 40000, polling: 250 }).catch(() => {});
+  const t2 = await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]]));
+  const diff2 = await a.evaluate((t) => net.traceDiff(new Map(t.map(([f, v]) => [f, Uint32Array.from(v)]))), t2);
+  log.push(diff2.length ? `[test] TRACE DIFF race 2 (first frame per field): ${diff2.slice(0, 15).map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`).join(', ')}` : `[test] race 2 traces identical (${t2.length} frames)`);
   // ?testfinish applies to every race of the page: this one ends by itself too (the humans start on their last lap),
   // so the checks below (they need a running race) are left to the default run
   await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));

@@ -16,7 +16,17 @@ await page.goto(url);
 await page.setInputFiles('#disc', bin);
 await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 60000 });
 // the disc is remembered in the browser (OPFS): a new tab can start without picking it again
-await page.waitForSelector('#forget:not([hidden])', { timeout: 60000 }).catch(() => {});
+// wait until the stored copy is complete (Forget shows as soon as a disc is picked, before the copy is written)
+const stored = async (pg) => {
+  for (let i = 0; i < 240; i++) { // up to 2 min; page.evaluate awaits the promise (waitForFunction may not)
+    if (await pg.evaluate(() => navigator.storage.getDirectory().then((d) => d.getFileHandle('ctr-u.bin'))
+      .then((h) => h.getFile()).then((f) => f.size === 605698800, () => false))) return true;
+    await pg.waitForTimeout(500);
+  }
+  return false;
+};
+await stored(page);
+await page.screenshot({ path: `${out}/web-disc.png` }); // disc picked: no drop zone, Forget shown
 const tab = await browser.newPage();
 await tab.goto(url);
 const remembered = await tab.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 })
@@ -30,7 +40,7 @@ const unreadable = await tab.waitForFunction(() => /Could not read the disc/.tes
 log.push(`[test] forgotten disc at Start: ${unreadable && await tab.isVisible('#setup') ? 'OK' : 'FAILED'}`);
 await tab.close();
 await page.setInputFiles('#disc', bin); // remembered again
-await page.waitForSelector('#forget:not([hidden])', { timeout: 60000 });
+await stored(page);
 // start from the remembered copy, like a returning player: the engine reads it from the browser's storage all along
 await page.reload();
 await page.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
@@ -38,6 +48,9 @@ await page.click('#start');
 // race-only mode: the lobby must open, start the default race
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
+// lobby icons read from the disc at boot (src/web_icons.c): every character portrait and arcade track thumbnail
+const lobbyIcons = await page.evaluate(() => [icons.character.filter(Boolean).length, icons.track.filter(Boolean).length]);
+log.push(`[test] lobby icons: ${lobbyIcons[0]} characters, ${lobbyIcons[1]} tracks${lobbyIcons[0] === 16 && lobbyIcons[1] === 18 ? ' OK' : ' WRONG'}`);
 // keyboard layout learned from typed letters (Firefox has no layout map): an AZERTY "z" on the W key, "q" on the A key
 // shows Z and Q in the controls panel instead of W and A
 const icons = () => page.evaluate(() => [...document.querySelectorAll('#controls img')].map((i) => i.src.match(/keyboard_(\w+)\.svg/)?.[1]).filter(Boolean));
@@ -53,9 +66,17 @@ await page.setViewportSize({ width: 500, height: 900 });
 const narrowClicks = await Promise.all(['#go', '#leave', '#characters button', '#difficulty'].map((sel) =>
   page.click(sel, { trial: true, timeout: 3000 }).then(() => 'ok', () => sel)));
 log.push(`[test] narrow lobby clicks: ${narrowClicks.every((r) => r === 'ok') ? 'OK' : `FAILED (covered: ${narrowClicks.filter((r) => r !== 'ok').join(', ')})`}`);
+await page.screenshot({ path: `${out}/web-room-narrow.png`, fullPage: true });
 await page.setViewportSize({ width: 1280, height: 960 });
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
-if (process.env.TRACK) await page.selectOption('#track', process.env.TRACK);
+// the track select is hidden behind the carousel (web/boot.js): set it as the carousel does
+const pickTrack = (pg, t) => pg.evaluate((t) => { const s = document.getElementById('track'); s.value = t; s.dispatchEvent(new Event('change')); }, t);
+// track carousel: ▶ then ◀ moves the hidden select and the shown name, back where it was
+const carousel = [await page.inputValue('#track')];
+await page.click('#track-next'); carousel.push(await page.inputValue('#track'), await page.textContent('#track-name'));
+await page.click('#track-prev'); carousel.push(await page.inputValue('#track'));
+log.push(`[test] track carousel: ${carousel.join(' → ')}${carousel[1] !== carousel[0] && carousel[3] === carousel[0] && carousel[2] ? ' OK' : ' WRONG'}`);
+if (process.env.TRACK) await pickTrack(page, process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
 await page.screenshot({ path: `${out}/web-solo-room.png` });
 log.push(`[test] solo race, character ${await page.evaluate(() => soloCharacter)}, track ${await page.inputValue('#track')}`);

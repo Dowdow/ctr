@@ -10,9 +10,9 @@ const BUILD = '__BUILD__';     // replaced by the Docker build: the server refus
 // ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
 // tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
 const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng0', 'particleRng1', 'threads', 'instances',
-  'smallStacks', 'mediumStacks', 'largeStacks', 'particles', 'oscillators', 'rain', 'gameMode1',
+  'smallStacks', 'mediumStacks', 'largeStacks', 'particles', 'oscillators', 'rain', 'gameMode1', 'timer', 'eventTime',
   ...Array.from({ length: 8 }, (_, d) => ['x', 'y', 'z', 'speed', 'item', 'numItems', 'wumpa', 'reserves', 'kartState', 'noItemTimer', 'itemRollTimer',
-    'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped'].map((f) => `driver${d}.${f}`)).flat()];
+    'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped', 'botAccel', 'botPath'].map((f) => `driver${d}.${f}`)).flat()];
 
 /** @typedef {[number, number]} Pad  buttons, sticks (lx | ly << 8 | rx << 16 | ry << 24) */
 /** @typedef {{ slot: number, character: number }} RosterEntry */

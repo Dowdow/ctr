@@ -49,7 +49,9 @@ function setDisc(file, remembered = false) {
   disc = file;
   discRemembered = remembered;
   $('status').textContent = file ? `${remembered ? 'Remembered disc' : file.name} — ${(file.size / 1048576).toFixed(0)} MB` : '';
-  $('forget').hidden = !remembered;
+  // one disc at a time: the drop zone comes back once it is forgotten
+  $('forget').hidden = !file;
+  $('pick').hidden = !!file;
   if (file && !remembered && file.size === DISC_SIZE) rememberDisc(file);
   refresh();
 }
@@ -69,13 +71,13 @@ $('forget').onclick = () => {
   });
 };
 // drag and drop on the disc panel
-$('setup').addEventListener('dragover', (e) => { e.preventDefault(); $('setup').classList.add('drag'); });
+$('setup').addEventListener('dragover', (e) => { e.preventDefault(); if (!disc) $('setup').classList.add('drag'); });
 $('setup').addEventListener('dragleave', (e) => { if (!$('setup').contains(/** @type {Node} */ (e.relatedTarget))) $('setup').classList.remove('drag'); });
 $('setup').addEventListener('drop', (e) => {
   e.preventDefault();
   $('setup').classList.remove('drag');
   const file = e.dataTransfer.files[0];
-  if (file) setDisc(file);
+  if (file && !disc) setDisc(file);
 });
 // a file dropped anywhere else would make the browser open it in place of the page
 addEventListener('dragover', (e) => e.preventDefault());
@@ -138,7 +140,7 @@ $('start').addEventListener('click', async () => {
   // the engine looks for the image by name and opens it: an empty file stands in, its sectors come from ctrDisc
   Module.FS.mkdirTree('/assets');
   Module.FS.writeFile('/assets/ctr-u.bin', new Uint8Array(0));
-  $('setup').hidden = true; $('canvas').hidden = false; $('canvas').focus();
+  $('setup').hidden = true; $('canvas').hidden = false; $('loading').hidden = false; $('canvas').focus();
   Module.callMain([]);
 });
 
@@ -190,8 +192,7 @@ const trackSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($(
 TRACKS.map((n, i) => /** @type {[string, number]} */ ([n, i])).sort(([a], [b]) => a.localeCompare(b)).forEach(([n, i]) => trackSelect.add(new Option(n, String(i))));
 $('track').value = '3'; // Crash Cove
 let online = false, soloCharacter = 0;
-/** @type {((config: number) => void) | null} resolves Module.ctrLobby() */
-let engineWaiting = null;
+let lobbyOpen = false; // the engine runs its main menu behind the lobby until WebRace_Start
 
 /** @param {'home' | 'room'} id */
 const show = (id) => { $('home').hidden = id !== 'home'; $('room').hidden = id !== 'room'; };
@@ -209,23 +210,57 @@ $('fullscreen').onclick = () => {
   $('canvas').focus();
 };
 
-// Called by the engine (src/web_race.c) whenever it would go to a menu; resolves when a race starts.
-Module.ctrLobby = () => new Promise((resolve) => {
-  if (!windowReady) { windowReady = true; resizeGame(); $('fullscreen').hidden = !document.fullscreenEnabled; }
-  engineWaiting = resolve;
+// Lobby icons from the player's disc (src/web_icons.c, once at boot): kept in memory for this visit only
+/** @type {{ character: string[], track: string[] }} data: URLs by character ID / track level ID */
+const icons = { character: [], track: [] };
+Module.ctrIcon = (kind, index, w, h, rgba) => {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), w, h), 0, 0);
+  (kind ? icons.track : icons.character)[index] = c.toDataURL();
+};
+/** @param {string | undefined} src @param {string} alt */
+const iconImg = (src, alt) => { const i = document.createElement('img'); i.src = src; i.alt = alt; return i; };
+// track carousel: shows the track select's value (its thumbnail and name); in a cup, the cup's four tracks below
+function renderTrackIcons() {
+  const track = Number($('track').value), cup = CUPS[Number($('mode').value) - 1];
+  const img = /** @type {HTMLImageElement} */ (/** @type {unknown} */ ($('track-img')));
+  if (icons.track[track]) img.src = icons.track[track]; else img.removeAttribute('src');
+  $('track-name').textContent = TRACKS[track];
+  $('track-prev').disabled = $('track-next').disabled = $('track').disabled;
+  const tracks = /** @type {number[]} */ (cup ? cup[1] : []);
+  $('track-icons').replaceChildren(...tracks.filter((t) => icons.track[t]).map((t) => {
+    const i = iconImg(icons.track[t], TRACKS[t]);
+    i.className = t === track ? 'current' : '';
+    return i;
+  }));
+}
+/** @param {number} step */
+function stepTrack(step) {
+  const n = trackSelect.options.length;
+  trackSelect.selectedIndex = (trackSelect.selectedIndex + step + n) % n;
+  trackSelect.dispatchEvent(new Event('change'));
+}
+
+// Called by the engine (src/web_race.c) once its main menu level runs (it stays behind the lobby until a race starts).
+Module.ctrLobby = () => {
+  if (!windowReady) { windowReady = true; resizeGame(); $('fullscreen').hidden = !document.fullscreenEnabled; $('mute').hidden = false; applyVolume(); }
+  $('loading').hidden = true; // the boot's: the main menu level is loaded
+  renderCharacters(online ? undefined : soloCharacter); renderTrackIcons();
+  lobbyOpen = true;
   $('lobby').hidden = false;
   $('pause').hidden = true;
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
-});
+};
 /** @param {number} track @param {number} character @param {number} laps cup: 1..4 = the engine's arcade cup (solo) */
 function startRace(track, character, laps, cup = 0) {
-  if (!engineWaiting) return;
+  if (!lobbyOpen) return;
+  lobbyOpen = false;
   $('lobby').hidden = true;
   $('loading').hidden = false;
   hideLoadingWhenReady();
   $('canvas').focus();
-  engineWaiting(track | (character << 8) | (laps << 16) | (cup << 24));
-  engineWaiting = null;
+  Module._WebRace_Start(track | (character << 8) | (laps << 16) | (cup << 24));
 }
 
 // characters: 4×4 buttons; online, characters taken by someone else are locked
@@ -234,7 +269,8 @@ function renderCharacters(mine, takenBy = new Map()) {
   $('characters').replaceChildren(...CHARACTERS.map((name, i) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = name;
+    if (icons.character[i]) b.append(iconImg(icons.character[i], ''));
+    b.append(name);
     const locked = online && takenBy.has(i);
     b.className = i === mine ? 'mine' : locked ? 'taken' : '';
     b.disabled = locked;
@@ -264,7 +300,7 @@ $('solo').onclick = () => {
   $('standings').hidden = $('room-status').hidden = true;
   soloMode();
   $('host-only').textContent = '';
-  note('room-note', '7 bots fill the grid.');
+  note('room-note', '');
   $('leave').textContent = 'Back';
   renderCharacters(soloCharacter);
   show('room');
@@ -332,6 +368,7 @@ net.onRoom = (room) => {
   lockOptions(!host);
   $('go').disabled = !host || racing.length > 0;
   $('track').disabled = !host || !!cup;
+  renderTrackIcons();
   $('host-only').textContent = host ? '' : '(chosen by the host)';
   $('go').textContent = running ? `Next race (${room.cupRace + 1}/4)` : cup ? `Start the cup${over ? ' again' : ''}` : 'Start race';
   renderStandings(room);
@@ -395,6 +432,9 @@ net.onStart = (m) => { stopCountdown(); startRace(m.track, net.race.characters[n
 const sendSettings = () => net.send({ t: 'settings', track: Number($('track').value), laps: Number($('laps').value), cup: Number($('mode').value),
   cheats: cheatsValue(), difficulty: Number($('difficulty').value) });
 for (const e of [$('track'), $('laps'), $('difficulty'), $('item'), ...cheatBoxes()]) e.onchange = () => online ? sendSettings() : saveSoloOptions();
+$('track').addEventListener('change', renderTrackIcons);
+$('track-prev').onclick = () => stepTrack(-1);
+$('track-next').onclick = () => stepTrack(1);
 $('mode').onchange = () => online ? sendSettings() : soloMode();
 // solo cup: the engine's own cup (standings screen between races, like the original), it starts on the cup's first track
 function soloMode() {
@@ -402,6 +442,7 @@ function soloMode() {
   if (cup) $('track').value = String(cup[1][0]);
   $('track').disabled = !!cup;
   $('go').textContent = cup ? 'Start the cup' : 'Start race';
+  renderTrackIcons();
 }
 $('go').onclick = () => {
   if (online) return net.send({ t: 'start' });
@@ -410,6 +451,20 @@ $('go').onclick = () => {
 };
 function leaveRoom() { stopCountdown(); online = false; net.leave(); history.replaceState(null, '', location.pathname); }
 $('leave').onclick = () => { if (online) leaveRoom(); show('home'); };
+
+// Volume (lobby slider) and mute (button on the game screen): the engine's own volumes (WebRace_SetVolume),
+// remembered in this browser
+const volumeInput = $('volume');
+volumeInput.value = localStorage.getItem('ctr-volume') ?? '100';
+let muted = localStorage.getItem('ctr-muted') === '1';
+function applyVolume() {
+  Module._WebRace_SetVolume(muted ? 0 : Number(volumeInput.value));
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  $('mute').title = muted ? 'Unmute' : 'Mute';
+  $('mute').setAttribute('aria-pressed', String(muted));
+}
+volumeInput.oninput = () => { localStorage.setItem('ctr-volume', volumeInput.value); if (Number(volumeInput.value)) muted = false; localStorage.setItem('ctr-muted', '0'); applyVolume(); };
+$('mute').onclick = () => { muted = !muted; localStorage.setItem('ctr-muted', muted ? '1' : '0'); applyVolume(); $('canvas').focus(); };
 
 // Hidden tab: the engine drops to ~1 frame/s (timers are throttled), so the music, ticked once per frame, would hang
 // on held notes. Mute it, except during an online race, which keeps real-time speed (src/web_platform.c).

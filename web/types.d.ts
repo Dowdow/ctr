@@ -11,8 +11,10 @@ interface CtrModule {
   printErr: (text: string) => void;
   onRuntimeInitialized: () => void;
   onAbort: () => void;
-  /** set by the page, awaited by the engine (src/web_race.c, WebRace_WaitLobby): track | character << 8 | laps << 16 */
-  ctrLobby?: () => Promise<number>;
+  /** set by the page, called by the engine once its main menu runs behind the lobby (src/web_race.c) */
+  ctrLobby?: () => void;
+  /** src/web_icons.c: one lobby icon (kind 0 = character, 1 = track level ID), w x h RGBA */
+  ctrIcon?: (kind: number, index: number, w: number, h: number, rgba: Uint8Array) => void;
   /** set by the page, called by the engine with the local pad's taps during an online race (WebNet_JsMenu) */
   ctrPauseMenu?: (tapped: number) => void;
   /** set by the page at Start, read by the engine for every disc sector (src/web_disc.c) */
@@ -29,6 +31,10 @@ interface CtrModule {
   _WebRace_MenuOpen?: () => number;
   _WebRace_Frames?: () => number;
   _WebRace_IsLoading?: () => number;
+  /** track | character << 8 | laps << 16 | cup << 24: leaves the main menu for this race */
+  _WebRace_Start?: (config: number) => void;
+  /** 0-100 % of the engine's default volumes, applied at the next frame */
+  _WebRace_SetVolume?: (percent: number) => void;
   /** engine window size, width << 16 | height (tests) */
   _WebRace_WindowSize?: () => number;
   _WebPlatform_RenderScale?: () => number;
