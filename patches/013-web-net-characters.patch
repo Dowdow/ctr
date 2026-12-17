@@ -22,7 +22,7 @@ index 4f30888..b477e87 100644
  		// arcade mpk
  		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_1PARCADEPACK + g_characterIDs[0], NULL, callback);
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index e6c6a0d..268be12 100644
+index 6d61adc..2f60258 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
 @@ -417,6 +417,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru

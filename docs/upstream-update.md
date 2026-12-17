@@ -3,7 +3,8 @@
 `upstream/` is pinned to one ctr-native commit; our changes to it live in `patches/`. Upstream moves fast
 (mostly refactors of `game/`: decompiler names, register pins, file splits), so update often and in small
 steps. Written from the first real update (2026-12-15: `8701b4e89` → `654b71bd6`, 47 commits, 4 patches
-broken, 8 hunks to redo, no new audit site).
+broken, 8 hunks to redo, no new audit site). Second one: 2026-12-18, `654b71bd6` → `3e2c68d27`, 31 commits in three
+tested steps, 2 hunks to redo, 1 misplaced by fuzz, no new audit site.
 
 Never run `git submodule update --remote`: it moves the pin without this procedure.
 
@@ -48,6 +49,11 @@ What the first update needed (typical cases):
   `226_00_DrawLevelOvr1P.c` → `RenderLevel/DrawLevel_NativeScratch.c`): grep for a distinctive line
   of the hunk (comment, constant) in `.patch-work/game`.
 - a hunk whose context lost a line (a removed barrier macro): redo the same one-line change.
+- **a hunk can apply in the wrong place without any error**: `start` lists every hunk applied with fuzz
+  (`FUZZY hunk in …`); open each one and check it sits where the change belongs. Second update (2026-12-18):
+  upstream re-indented the bot rank block of `BOTS_ThTick_Drive`, and the `CTR_BOT_RANK` line of patch 011
+  applied with fuzz 2, 188 lines up, after an unrelated block with the same context. The compiler only caught
+  it because the variable is not in scope there; a misplaced hook that compiles would be silent.
 
 Keep the rules of `CLAUDE.md`: hooks only (one-word macro or `#ifdef CTR_WEB`), never copy a function.
 

@@ -173,19 +173,19 @@ index 4c130ea..3664ce8 100644
  	CTR_GteSetTransMatrix(m);
  }
 diff --git a/game/BOTS.c b/game/BOTS.c
-index 4ca65a1..2d8389b 100644
+index 108c599..7d0d4e6 100644
 --- a/game/BOTS.c
 +++ b/game/BOTS.c
 @@ -2567,7 +2567,7 @@ DriveActiveAfterStartGate:
- 	if ((GAME_TRACKER->boolDemoMode != 0) && ((botDriver->botData.botFlags & BOT_FLAG_DEMO_CAMERA_STARTED) == 0) && (botThread->modelIndex == DYNAMIC_PLAYER))
- 	{
- 		botDriver->botData.botFlags |= BOT_FLAG_DEMO_CAMERA_STARTED;
--		CAM_EndOfRace(&GAME_TRACKER->cameraDC[botDriver->driverID], botDriver);
-+		CAM_EndOfRace(CTR_DRIVER_CAMERA(GAME_TRACKER, botDriver->driverID), botDriver);
- 	}
+ 		    (botThread->modelIndex == DYNAMIC_PLAYER))
+ 		{
+ 			botDriver->botData.botFlags |= BOT_FLAG_DEMO_CAMERA_STARTED;
+-			CAM_EndOfRace(&GAME_TRACKER->cameraDC[botDriver->driverID], botDriver);
++			CAM_EndOfRace(CTR_DRIVER_CAMERA(GAME_TRACKER, botDriver->driverID), botDriver);
+ 		}
  
- 	if ((botDriver->botData.botFlags & BOT_FLAG_STARTLINE_INIT_DONE) == 0)
-@@ -3952,24 +3952,24 @@ DriveAdvanceNavAfterStartGate:;
+ 		if ((botDriver->botData.botFlags & BOT_FLAG_STARTLINE_INIT_DONE) == 0)
+@@ -3954,24 +3954,24 @@ DriveAdvanceNavAfterStartGate:;
  
  				RotTrans(&v, &v2, &l3);
  
@@ -217,7 +217,7 @@ index 4ca65a1..2d8389b 100644
  			}
  
  			botDriver->botData.aiPhysics.speedLinear = 0;
-@@ -4959,7 +4959,7 @@ void BOTS_Driver_Convert(struct Driver *driver)
+@@ -4957,7 +4957,7 @@ void BOTS_Driver_Convert(struct Driver *driver)
  
  	if ((oldActionFlagsSet & ACTION_RACE_FINISHED) != 0)
  	{
@@ -596,7 +596,7 @@ index 90b899d..844eefe 100644
  		battleResultPass = 0;
  		if ((GAME_TRACKER->gameMode1 & LIFE_LIMIT) != 0)
 diff --git a/game/Vehicle/VehPickupItem.c b/game/Vehicle/VehPickupItem.c
-index 3bda4e5..5cf28fe 100644
+index 2405ae3..4c3408c 100644
 --- a/game/Vehicle/VehPickupItem.c
 +++ b/game/Vehicle/VehPickupItem.c
 @@ -351,7 +351,12 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
@@ -640,11 +640,11 @@ index 3bda4e5..5cf28fe 100644
  			continue;
  		}
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index c737b07..a18153f 100644
+index da2079b..a763221 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
-@@ -338,7 +338,7 @@ fallback:
- }
+@@ -337,7 +337,7 @@ fallback:
+ 	}
  
  finish:
 -	GAME_TRACKER->cameraDC[driver->driverID].flags |= 1;
@@ -652,7 +652,7 @@ index c737b07..a18153f 100644
  }
  
  void VehStuckProc_MaskGrab_Particles(struct Driver *d)
-@@ -394,7 +394,7 @@ void VehStuckProc_MaskGrab_Update(struct Thread *t, struct Driver *d)
+@@ -393,7 +393,7 @@ void VehStuckProc_MaskGrab_Update(struct Thread *t, struct Driver *d)
  	}
  
  	// CameraDC flag
@@ -661,7 +661,7 @@ index c737b07..a18153f 100644
  
  	VehStuckProc_MaskGrab_FindDestPos(d, d->lastValid);
  
-@@ -782,25 +782,30 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+@@ -781,25 +781,30 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
  
  		RotTrans(&plantVector, &camVec, gteFlags);
  
@@ -696,7 +696,7 @@ index c737b07..a18153f 100644
  
  		// get distance between car and camera
  		dist = SquareRoot0_stub(CTR_MipsAddLo(CTR_MipsMulLo(camX, camX), CTR_MipsMulLo(camZ, camZ)));
-@@ -810,9 +815,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+@@ -809,9 +814,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
  		cameraYOffset = camY;
  		cameraPitch = ratan2(cameraYOffset, dist);
  		gameTracker = GAME_TRACKER;
@@ -708,7 +708,7 @@ index c737b07..a18153f 100644
  	}
  }
  
-@@ -966,8 +971,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
+@@ -965,8 +970,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
  		return;
  	}
  
@@ -719,7 +719,7 @@ index c737b07..a18153f 100644
  
  	d->posCurr.y = CTR_MipsSubLo(d->posCurr.y, VEH_STUCK_REV_MASK_DESCENT_STEP);
  
-@@ -1259,7 +1264,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
+@@ -1258,7 +1263,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
  		d->actionsFlagSet &= ~ACTION_TOUCH_GROUND;
  
  		// CameraDC flag
@@ -728,7 +728,7 @@ index c737b07..a18153f 100644
  	}
  
  	d->boolFirstFrameSinceRevEngine = true;
-@@ -2193,7 +2198,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2192,7 +2197,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  	inst->vertSplit = (s16)CTR_MipsSra(d->quadBlockHeight, VEH_WARP_POSITION_SHIFT);
  
  	// CameraDC, freecam mode

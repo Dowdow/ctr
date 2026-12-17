@@ -11,6 +11,8 @@ matters, what we did about it, and what is left.
 - Rechecked on 2026-12-15 against upstream `654b71bd6` (47 commits later, see `docs/upstream-update.md`):
   same hits apart from renames, no new site. Files and line numbers may have moved: search by function name.
   Same day: local input outside the pads (developer keys, window events), see its section below.
+- Rechecked on 2026-12-18 against upstream `3e2c68d27` (31 commits later): 646 hits before and after, the only
+  changed lines lost a register hint (`BOTS.c` demo camera, `threadBuckets[PLAYER].thread`), same code, no new site.
 - Searched: `numPlyrCurrGame`, `numPlyrNextGame`, `drivers[0]`, `threadBuckets[PLAYER]`,
   `DYNAMIC_PLAYER`, `gamepad[0]`, `AnyPlayerTap` / `buttonTapPerPlayer` in `upstream/game`.
   Skipped: menus (230), adventure hub (232), cutscenes/podium (233), and code reachable only in

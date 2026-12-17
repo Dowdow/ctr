@@ -8,6 +8,7 @@
 #   scripts/edit-patches.sh finish   # rewrite patches/*.patch from the commits, check they apply, delete .patch-work/
 # After an upstream update, start applies what it can: a hunk that fails is left in a .rej file next to its
 # file (not committed). Make the change by hand, commit it as a fixup of that patch, delete the .rej, finish.
+# It also lists hunks applied with fuzz (FUZZY): check each one landed where it belongs.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/.patch-work"
@@ -28,7 +29,9 @@ start)
   printf '*.rej\n*.orig\n' >> .git/info/exclude # failed hunks must never end up in a patch
   for p in "$ROOT"/patches/*.patch; do
     [ -e "$p" ] || continue
-    patch -s -p1 --forward --batch --no-backup-if-mismatch < "$p" > /dev/null || echo "FAILED hunks in $(basename "$p")"
+    out="$(patch -p1 --forward --batch --no-backup-if-mismatch < "$p" 2>&1)" || echo "FAILED hunks in $(basename "$p")"
+    # a hunk applied with fuzz may sit in the wrong place without any error (same context elsewhere): check it by hand
+    echo "$out" | awk -v p="$(basename "$p")" '/^patching file/ { f = $3 } /with fuzz/ { print "FUZZY hunk in " p ": " f ", " $0 }'
     git add -A && git commit -qm "$(basename "$p" .patch)"
   done
   echo "Ready: edit files in .patch-work/ and commit (see the header of this script)."

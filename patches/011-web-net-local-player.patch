@@ -70,7 +70,7 @@ index 89c6a18..6753518 100644
  		return;
  	}
 diff --git a/game/BOTS.c b/game/BOTS.c
-index 2d8389b..3d3c9d3 100644
+index 7d0d4e6..17e138e 100644
 --- a/game/BOTS.c
 +++ b/game/BOTS.c
 @@ -1637,11 +1637,11 @@ void BOTS_Adv_AdjustDifficulty(void)
@@ -87,7 +87,7 @@ index 2d8389b..3d3c9d3 100644
  		{
  			BOTS_Adv_CopySpawnOrder((const u8 *)&g_botsData.kartSpawnOrder + offsetof(struct KartSpawnOrderTable, VS_3P_4P_1));
  		}
-@@ -1862,7 +1862,7 @@ void BOTS_UpdateGlobals(void)
+@@ -1861,7 +1861,7 @@ void BOTS_UpdateGlobals(void)
  	struct GameTracker *gGT;
  	u32 botFlag;
  
@@ -97,13 +97,13 @@ index 2d8389b..3d3c9d3 100644
  		EngineSound_NearestAIs();
  	}
 @@ -2767,6 +2767,7 @@ DriveActiveAfterStartGate:
- 			{
- 				driverRank--;
- 			}
-+			driverRank = CTR_BOT_RANK(GAME_TRACKER, driverRank);
+ 				{
+ 					driverRank--;
+ 				}
++				driverRank = CTR_BOT_RANK(GAME_TRACKER, driverRank);
  
- 			if (((GAME_TRACKER->gameMode1 & ADVENTURE_CUP) != 0) || ((GAME_TRACKER->gameMode2 & CUP_ANY_KIND) != 0))
- 			{
+ 				if (((GAME_TRACKER->gameMode1 & ADVENTURE_CUP) != 0) || ((GAME_TRACKER->gameMode2 & CUP_ANY_KIND) != 0))
+ 				{
 @@ -3719,7 +3720,7 @@ DriveAdvanceNavAfterStartGate:;
  				{
  					int landingDistXZ;
@@ -122,7 +122,7 @@ index 2d8389b..3d3c9d3 100644
  					{
  						OtherFX_Play_Echo(8, 1, (newActionsFlags & ACTION_ENGINE_ECHO) != 0);
  					}
-@@ -4371,7 +4372,7 @@ FinishHazardTimerUpdate:
+@@ -4373,7 +4374,7 @@ FinishHazardTimerUpdate:
  		VehEmitter_DriverMain(botThread, botDriver);
  	}
  
@@ -131,7 +131,7 @@ index 2d8389b..3d3c9d3 100644
  	{
  		EngineSound_Player(botDriver);
  	}
-@@ -4473,7 +4474,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
+@@ -4475,7 +4476,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
  
  		if (damageType == 4)
  		{
@@ -140,7 +140,7 @@ index 2d8389b..3d3c9d3 100644
  			{
  				OtherFX_Play(0x69, 1);
  			}
-@@ -4539,7 +4540,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
+@@ -4541,7 +4542,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
  		u32 damageFlags;
  		driverVictim->botData.aiPhysics.turboMeter = 0;
  
@@ -558,10 +558,10 @@ index df0e3c8..57aa508 100644
  			      canPlayFeedback != 0)) &&
  			    (selfDriver->kartState != KS_BLASTED) && (selfDriver->invincibleTimer == 0) && (otherDriver->kartState != KS_BLASTED) &&
 diff --git a/game/Vehicle/VehPhysForce.c b/game/Vehicle/VehPhysForce.c
-index 71de821..b0ddf60 100644
+index a105458..632c286 100644
 --- a/game/Vehicle/VehPhysForce.c
 +++ b/game/Vehicle/VehPhysForce.c
-@@ -2816,7 +2816,7 @@ void VehPhysForce_TranslateMatrix(struct Thread *thread, struct Driver *driver)
+@@ -2815,7 +2815,7 @@ void VehPhysForce_TranslateMatrix(struct Thread *thread, struct Driver *driver)
  		}
  		else if (inst->scale.y == 0)
  		{
@@ -571,7 +571,7 @@ index 71de821..b0ddf60 100644
  				OtherFX_Play_Echo(VEH_PHYS_FORCE_SQUISH_RESTORE_SFX, 1, (driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
  			}
 diff --git a/game/Vehicle/VehPhysGeneral.c b/game/Vehicle/VehPhysGeneral.c
-index c1e812e..ef4f3a4 100644
+index 3f96239..967b474 100644
 --- a/game/Vehicle/VehPhysGeneral.c
 +++ b/game/Vehicle/VehPhysGeneral.c
 @@ -1675,7 +1675,7 @@ void VehPhysGeneral_SetHeldItem(struct Driver *driver)
@@ -584,7 +584,7 @@ index c1e812e..ef4f3a4 100644
  	if ((GAME_TRACKER->gameMode1 & BATTLE_MODE) != 0)
  	{
 diff --git a/game/Vehicle/VehPhysProc.c b/game/Vehicle/VehPhysProc.c
-index 02046e8..679ddbf 100644
+index 5c35bd1..7df1797 100644
 --- a/game/Vehicle/VehPhysProc.c
 +++ b/game/Vehicle/VehPhysProc.c
 @@ -1550,8 +1550,8 @@ CheckJumpDone:
@@ -599,10 +599,10 @@ index 02046e8..679ddbf 100644
  
  void VehPhysProc_Driving_Update(struct Thread *t, struct Driver *d)
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index a18153f..376e256 100644
+index a763221..04bb888 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
-@@ -2186,7 +2186,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2185,7 +2185,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  
  	engine = MetaDataCharacters[g_characterIDs[d->driverID]].engineID;
  

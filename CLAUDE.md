@@ -163,7 +163,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 Roadmap (agreed with the user on 2026-12-16, in order; tags `X.Y.Z`):
 1. Done on 2026-12-17: phone play (Android, checked by the user: memory and lockstep fine over 5G with a 40 ms ping). The touch stick accelerates, there is no boot jingle, the touch buttons use the user's layout with a drift stick, a race covers the window (fullscreen and landscape on Android), the narrow lobby has a menu band and a sticky Start race.
 2. Later (user's idea, 2026-12-17, spike after the upstream update): adventure mode back, with the memory card kept in the browser and save import/export. Adventure code is only bypassed; patches 005/006 intercept every level > `TURBO_TRACK` (adventure hubs included), so the lobby would hand control to the original menus for it.
-2. Upstream update, then `0.13.0` final security and performance pass (maybe bundle the page): the official beta.
+2. Upstream update (done on 2026-12-18: `654b71bd6` → `3e2c68d27` in three tested steps, patches 010/011 fixed), then `0.13.0` final security and performance pass (maybe bundle the page): the official beta.
 3. The user brings new ideas; `1.0.0` decided from their tests.
 
 Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
