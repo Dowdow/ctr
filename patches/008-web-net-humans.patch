@@ -1,5 +1,5 @@
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index 494aca3..e50016b 100644
+index 1b7fef1..a39f2ea 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
 @@ -129,6 +129,10 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem

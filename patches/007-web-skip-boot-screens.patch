@@ -1,5 +1,5 @@
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index 8b6bacb..cc05ae6 100644
+index ace45a5..e6c6a0d 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
 @@ -111,7 +111,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru

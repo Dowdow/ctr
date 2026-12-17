@@ -227,7 +227,7 @@ index 4ca65a1..2d8389b 100644
  
  	{
 diff --git a/game/CAM.c b/game/CAM.c
-index 07fc332..7d078d1 100644
+index d824871..6f73ccd 100644
 --- a/game/CAM.c
 +++ b/game/CAM.c
 @@ -1375,7 +1375,7 @@ void CAM_ThTick(struct Thread *t)
@@ -240,7 +240,7 @@ index 07fc332..7d078d1 100644
  			u16 nextZoomToggle = (u16)(cDC->zoomToggleState + 1);
  
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index e50016b..78cafa0 100644
+index a39f2ea..4d7e01d 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
 @@ -67,7 +67,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
@@ -596,10 +596,10 @@ index 90b899d..844eefe 100644
  		battleResultPass = 0;
  		if ((GAME_TRACKER->gameMode1 & LIFE_LIMIT) != 0)
 diff --git a/game/Vehicle/VehPickupItem.c b/game/Vehicle/VehPickupItem.c
-index ca37c02..5055a37 100644
+index 3bda4e5..5cf28fe 100644
 --- a/game/Vehicle/VehPickupItem.c
 +++ b/game/Vehicle/VehPickupItem.c
-@@ -383,7 +383,12 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+@@ -351,7 +351,12 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
  	target = NULL;
  	closestDistance = MISSILE_TARGET_DISTANCE_SENTINEL;
  
@@ -612,7 +612,7 @@ index ca37c02..5055a37 100644
  	{
  		struct PushBuffer *pushBuffer = &GAME_TRACKER->pushBuffer[driver->driverID];
  
-@@ -490,7 +495,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+@@ -458,7 +463,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
  		// Driver 5's view height lands on the high half of DecalMP[1].inst
  		// (NULL or negative 0x80xxxxxx on PS1), so it never locks onto a target.
  		// Skip before reading either half of the host pointer on native.
@@ -621,7 +621,7 @@ index ca37c02..5055a37 100644
  		{
  			continue;
  		}
-@@ -501,7 +506,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+@@ -469,7 +474,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
  		{
  			continue;
  		}
@@ -630,7 +630,7 @@ index ca37c02..5055a37 100644
  		{
  			continue;
  		}
-@@ -511,7 +516,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
+@@ -479,7 +484,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
  		{
  			continue;
  		}
@@ -640,7 +640,7 @@ index ca37c02..5055a37 100644
  			continue;
  		}
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index dabeede..68521ab 100644
+index c737b07..a18153f 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
 @@ -338,7 +338,7 @@ fallback:
@@ -728,7 +728,7 @@ index dabeede..68521ab 100644
  	}
  
  	d->boolFirstFrameSinceRevEngine = true;
-@@ -2206,7 +2211,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2193,7 +2198,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  	inst->vertSplit = (s16)CTR_MipsSra(d->quadBlockHeight, VEH_WARP_POSITION_SHIFT);
  
  	// CameraDC, freecam mode
@@ -738,7 +738,7 @@ index dabeede..68521ab 100644
  	d->funcPtrs[DRIVER_FUNC_AUDIO] = VehPhysProc_Driving_Audio;
  	d->funcPtrs[DRIVER_FUNC_PHYS_ANGULAR] = VehStuckProc_Warp_PhysAngular;
 diff --git a/include/common.h b/include/common.h
-index 3573332..f9c816e 100644
+index 65f9c7c..6928309 100644
 --- a/include/common.h
 +++ b/include/common.h
 @@ -591,4 +591,18 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)

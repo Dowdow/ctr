@@ -150,7 +150,7 @@ index 2d8389b..3d3c9d3 100644
  			OtherFX_Play(0x5a, 1);
  		}
 diff --git a/game/CAM.c b/game/CAM.c
-index 7d078d1..50450ab 100644
+index 6f73ccd..9646dcc 100644
 --- a/game/CAM.c
 +++ b/game/CAM.c
 @@ -1177,7 +1177,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
@@ -242,7 +242,7 @@ index 6f944c0..c739580 100644
  					if (CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 30) == 0)
  					{
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index 78cafa0..f05dc31 100644
+index 4d7e01d..0603547 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
 @@ -469,7 +469,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
@@ -268,7 +268,7 @@ index b6b6daf..3d9509a 100644
  		EngineAudio_InitOnce(0x10, HOWL_SFX_CENTER_NO_DISTORTION);
  		EngineAudio_InitOnce(0x11, HOWL_SFX_CENTER_NO_DISTORTION);
 diff --git a/game/MAIN/MainVisibility.c b/game/MAIN/MainVisibility.c
-index d4540fc..2a81877 100644
+index 51fa25d..2f58c51 100644
 --- a/game/MAIN/MainVisibility.c
 +++ b/game/MAIN/MainVisibility.c
 @@ -189,7 +189,7 @@ void MainFrame_VisMemFullFrame(struct GameTracker *gGT, struct Level *suppliedLe
@@ -368,7 +368,7 @@ index ee1b332..bbc7f19 100644
  	if (!(m->state & ONLY_DRAW_TITLE) && (m->state & RECTMENU_DRAW_CALLBACK_FLAGS) != RECTMENU_DRAW_CALLBACK_FLAGS)
  	{
 diff --git a/game/RenderBucket/RenderBucket_NativeQueue.c b/game/RenderBucket/RenderBucket_NativeQueue.c
-index 98bea91..5c8581e 100644
+index 3c323f7..86a6184 100644
 --- a/game/RenderBucket/RenderBucket_NativeQueue.c
 +++ b/game/RenderBucket/RenderBucket_NativeQueue.c
 @@ -182,7 +182,7 @@ static void RenderBucket_ApplyOwnerPushBufferGate(struct Instance *inst, int pla
@@ -492,10 +492,10 @@ index 5938d70..d073b42 100644
  		inst->flags |= OWNER_PUSHBUFFER_GATE;
  	}
 diff --git a/game/Vehicle/VehEmitter.c b/game/Vehicle/VehEmitter.c
-index 80c97cd..f03390e 100644
+index d98970a..71080c0 100644
 --- a/game/Vehicle/VehEmitter.c
 +++ b/game/Vehicle/VehEmitter.c
-@@ -3044,7 +3044,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
+@@ -3032,7 +3032,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
  	playerModelIndex = DYNAMIC_PLAYER;
  	CTR_PSX_KEEP_VALUE(playerModelIndex);
  
@@ -504,7 +504,7 @@ index 80c97cd..f03390e 100644
  	{
  		register TerrainFlags terrainFlagsValue CTR_PSX_REGISTER("$11");
  		register int soundID CTR_PSX_REGISTER("$17") = -1;
-@@ -3238,7 +3238,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
+@@ -3226,7 +3226,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
  				register struct Thread *wallThread CTR_PSX_REGISTER("$11");
  
  				VEH_EMITTER_LOAD_THREAD_ARGUMENT_AFTER(wallThread, thread, wallSound);
@@ -513,10 +513,10 @@ index 80c97cd..f03390e 100644
  				{
  					u32 *wallAudioPtr = &d->driverAudioPtrs[2];
  					u32 wallAudioFlags = (u32)(s16)d->engineVol << 16;
-@@ -3326,7 +3326,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
+@@ -3314,7 +3314,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
  		VEH_EMITTER_LOAD_THREAD_ARGUMENT_AFTER(skidThread, thread, playerModel);
  		skidModelIndex = skidThread->modelIndex;
- 		VEH_EMITTER_ZERO_AFTER_LOAD(skidFlags, skidModelIndex);
+ 		skidFlags = 0;
 -		if (skidModelIndex != playerModel)
 +		if (skidModelIndex != playerModel || !CTR_IS_LOCAL_HUMAN(skidThread))
  		{
@@ -571,10 +571,10 @@ index 71de821..b0ddf60 100644
  				OtherFX_Play_Echo(VEH_PHYS_FORCE_SQUISH_RESTORE_SFX, 1, (driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
  			}
 diff --git a/game/Vehicle/VehPhysGeneral.c b/game/Vehicle/VehPhysGeneral.c
-index 97826e3..9a08475 100644
+index c1e812e..ef4f3a4 100644
 --- a/game/Vehicle/VehPhysGeneral.c
 +++ b/game/Vehicle/VehPhysGeneral.c
-@@ -1694,7 +1694,7 @@ void VehPhysGeneral_SetHeldItem(struct Driver *driver)
+@@ -1675,7 +1675,7 @@ void VehPhysGeneral_SetHeldItem(struct Driver *driver)
  	struct GameTracker *gGT;
  
  	// NOTE(aalhendi): Retail classifies the field before choosing the mode-specific item set.
@@ -584,10 +584,10 @@ index 97826e3..9a08475 100644
  	if ((GAME_TRACKER->gameMode1 & BATTLE_MODE) != 0)
  	{
 diff --git a/game/Vehicle/VehPhysProc.c b/game/Vehicle/VehPhysProc.c
-index a567334..454d6da 100644
+index 02046e8..679ddbf 100644
 --- a/game/Vehicle/VehPhysProc.c
 +++ b/game/Vehicle/VehPhysProc.c
-@@ -1555,8 +1555,8 @@ CheckJumpDone:
+@@ -1550,8 +1550,8 @@ CheckJumpDone:
  
  void VehPhysProc_Driving_Audio(struct Thread *t, struct Driver *d)
  {
@@ -599,10 +599,10 @@ index a567334..454d6da 100644
  
  void VehPhysProc_Driving_Update(struct Thread *t, struct Driver *d)
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index 68521ab..5d66c88 100644
+index a18153f..376e256 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
-@@ -2199,7 +2199,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2186,7 +2186,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  
  	engine = MetaDataCharacters[g_characterIDs[d->driverID]].engineID;
  
@@ -634,7 +634,7 @@ index 254ce3e..f9fb40b 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index f9c816e..ec8f5e1 100644
+index 6928309..eda812b 100644
 --- a/include/common.h
 +++ b/include/common.h
 @@ -605,4 +605,25 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
