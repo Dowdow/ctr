@@ -44,10 +44,24 @@ await stored(page);
 // start from the remembered copy, like a returning player: the engine reads it from the browser's storage all along
 await page.reload();
 await page.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+// boot: silent until the main menu level is loaded (its music); the original intro jingle used to play a moment before
+await page.evaluate(() => {
+  const w = /** @type {any} */ (window); w.bootPeak = 0; w.bootLoading = false;
+  let an = null; const buf = new Float32Array(2048);
+  const timer = setInterval(() => {
+    const S = Module.SDL3, loading = Module._WebRace_IsLoading?.() === 1;
+    if (loading) w.bootLoading = true;
+    else if (w.bootLoading) { clearInterval(timer); w.bootDone = true; return; } // menu level loaded: its music may start
+    if (!an && S?.audio_playback?.scriptProcessorNode) { an = S.audioContext.createAnalyser(); an.fftSize = 2048; S.audio_playback.scriptProcessorNode.connect(an); }
+    if (an) { an.getFloatTimeDomainData(buf); for (const v of buf) w.bootPeak = Math.max(w.bootPeak, Math.abs(v)); }
+  }, 20);
+});
 await page.click('#start');
 // race-only mode: the lobby must open, start the default race
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
+const boot = await page.evaluate(() => ({ peak: /** @type {any} */ (window).bootPeak, done: /** @type {any} */ (window).bootDone }));
+log.push(`[test] boot silent: peak ${boot.peak.toFixed(3)}${boot.done && boot.peak < 0.005 ? ' OK' : ` FAILED${boot.done ? '' : ' (loading never seen)'}`}`);
 // lobby icons read from the disc at boot (src/web_icons.c): every character portrait and arcade track thumbnail
 const lobbyIcons = await page.evaluate(() => [icons.character.filter(Boolean).length, icons.track.filter(Boolean).length]);
 log.push(`[test] lobby icons: ${lobbyIcons[0]} characters, ${lobbyIcons[1]} tracks${lobbyIcons[0] === 16 && lobbyIcons[1] === 18 ? ' OK' : ' WRONG'}`);

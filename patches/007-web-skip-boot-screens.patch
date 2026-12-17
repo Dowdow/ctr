@@ -12,17 +12,17 @@ index 34ee301..3e39117 100644
  			// TIM has no XA, so keep it visible until the intro CSEQ reaches
  			// the point retail normally reaches while loading the ND crate.
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index 7d8fe6e..c0969da 100644
+index 7d8fe6e..23f43f8 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
-@@ -216,6 +216,7 @@ static inline void Main_StateZeroBody(void)
+@@ -211,6 +211,7 @@ static inline void Main_StateZeroBody(void)
+ 
+ 	VSyncCallback(MainDrawCb_Vsync);
+ 
++#ifndef CTR_WEB // web: no intro jingle (it played briefly before the main menu level) nor publisher screen at boot, the page shows a loading screen
+ 	Music_SetIntro();
+ 	CseqMusic_StopAll();
  	CseqMusic_Start(CSEQ_SONG_LEVEL, 0, NULL, 0, 0);
- 	Music_Start(0);
- 
-+#ifndef CTR_WEB // web: no publisher screen at boot, the page shows a loading screen
- 	// "Start your engines, for Sony Computer..."
- 	CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 0x50);
- 
 @@ -229,6 +230,7 @@ static inline void Main_StateZeroBody(void)
  		CDSYS_XAPauseAtEnd();
  	}

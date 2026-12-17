@@ -61,7 +61,7 @@ index 4ae9c8f..b6b6daf 100644
  					BOTS_Driver_Init(i);
  				}
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index c0969da..3a46ac4 100644
+index 23f43f8..fd0bfae 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -455,6 +455,9 @@ int main(void)
