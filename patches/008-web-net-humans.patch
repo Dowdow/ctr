@@ -14,7 +14,7 @@ index 1b7fef1..a39f2ea 100644
  			gGT->msInThisLEV += gGT->elapsedTimeMS;
  			if (gGT->trafficLightsTimer > 0)
 diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
-index 4ae9c8f..b6b6daf 100644
+index 4ae9c8f..16421df 100644
 --- a/game/MAIN/MainInit_Drivers.c
 +++ b/game/MAIN/MainInit_Drivers.c
 @@ -1,4 +1,7 @@
@@ -35,28 +35,21 @@ index 4ae9c8f..b6b6daf 100644
  	GAME_TRACKER->numBotsNextGame = 0;
  	if ((gGT->gameMode1 & (GAME_CUTSCENE | ADVENTURE_ARENA | MAIN_MENU)) == 0)
  	{
-@@ -26,7 +32,12 @@ void MainInit_Drivers(struct GameTracker *gGT)
+@@ -26,7 +32,7 @@ void MainInit_Drivers(struct GameTracker *gGT)
  	}
  
  	// Head insertion requires reverse births to preserve player thread order.
-+#ifdef CTR_WEB
-+	// web: online humans beyond the local split-screen views are player karts too
-+	for (i = WebNet_NumHumans(gGT->numPlyrCurrGame) - 1; i >= 0; i--)
-+#else
- 	for (i = gGT->numPlyrCurrGame - 1; i >= 0; i--)
-+#endif
+-	for (i = gGT->numPlyrCurrGame - 1; i >= 0; i--)
++	for (i = CTR_NUM_PLAYER_KARTS(gGT, gGT->numPlyrCurrGame) - 1; i >= 0; i--)
  	{
  		struct Driver *player = VehBirth_Player(i);
  		if (player != NULL)
-@@ -76,7 +87,11 @@ void MainInit_Drivers(struct GameTracker *gGT)
+@@ -76,7 +82,7 @@ void MainInit_Drivers(struct GameTracker *gGT)
  					break;
  				}
  				}
-+#ifdef CTR_WEB
-+				for (i = WebNet_NumHumans(playerCount); i < count; i++)
-+#else
- 				for (i = playerCount; i < count; i++)
-+#endif
+-				for (i = playerCount; i < count; i++)
++				for (i = CTR_NUM_PLAYER_KARTS(gGT, playerCount); i < count; i++)
  				{
  					BOTS_Driver_Init(i);
  				}

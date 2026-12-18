@@ -59,7 +59,7 @@ EM_JS(int, WebNet_JsTestItems, (void), { return Module.ctrNet.testItems ? 1 : 0;
 EM_JS(int, WebNet_JsTestFinish, (void), { return Module.ctrNet.testFinish; });
 EM_JS(void, WebNet_JsTrace, (int frame, const u32 *v, int n), { Module.ctrNet.trace(frame, HEAPU32.slice(v >> 2, (v >> 2) + n)); });
 
-internal void WebNet_ReadRace(int localCharacter)
+internal void WebNet_ReadRace(void)
 {
 	g_netHumans = WebNet_JsHumans();
 	if (g_netHumans > 8) // g_netPads / g_netChars hold 8 drivers

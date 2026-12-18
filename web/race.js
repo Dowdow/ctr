@@ -80,15 +80,12 @@ $('copy').onclick = () => {
   copyText(code).finally(() => note('room-note', `Code ${code} copied: send it to your friends.`));
 };
 
-// Remove the loading screen once the engine has started, then finished, loading the track.
-/** @type {ReturnType<typeof setInterval> | undefined} cleared when done, or if the engine aborts mid-load */
-let loadingTimer;
-function hideLoadingWhenReady() {
-  let seenLoading = false;
-  clearInterval(loadingTimer);
-  loadingTimer = setInterval(() => {
-    const loading = Module._WebRace_IsLoading?.();
-    if (loading) seenLoading = true;
-    else if (seenLoading) { clearInterval(loadingTimer); $('loading').hidden = true; $('canvas').focus(); }
-  }, 250);
-}
+// Remove the loading screen once the engine has loaded the track: it calls ctrLoaded at the end of every level load
+// (src/web_lockstep.c); after a race start the next one is the race's.
+let awaitingLoad = false;
+function hideLoadingWhenReady() { awaitingLoad = true; }
+Module.ctrLoaded = () => {
+  if (!awaitingLoad) return;
+  awaitingLoad = false;
+  $('loading').hidden = true; $('canvas').focus();
+};

@@ -255,10 +255,10 @@ index 4d7e01d..0603547 100644
  											                                ((gGT->gameMode1 & PAUSE_ALL) == 0)))) ||
  											     ((pausePad->buttonsTapped & BTN_START) != 0)) &&
 diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
-index b6b6daf..3d9509a 100644
+index 16421df..c86ea30 100644
 --- a/game/MAIN/MainInit_Drivers.c
 +++ b/game/MAIN/MainInit_Drivers.c
-@@ -99,7 +99,7 @@ void MainInit_Drivers(struct GameTracker *gGT)
+@@ -90,7 +90,7 @@ void MainInit_Drivers(struct GameTracker *gGT)
  		}
  	}
  
@@ -634,10 +634,10 @@ index 254ce3e..f9fb40b 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index 6928309..eda812b 100644
+index 6928309..f726bc7 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -605,4 +605,25 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+@@ -605,4 +605,27 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
  #define CTR_DRIVER_BLUR(gt, driver, pb, strength) DISPLAY_Blur_Main((pb), (strength))
  #endif
  
@@ -660,6 +660,8 @@ index 6928309..eda812b 100644
 +#define CTR_VIEWED_HUMAN_NEXT(gt, thread) ((thread)->siblingThread)
 +#define CTR_ENGINE_SOUND_SLOT(gt, driverID) (driverID)
 +#define CTR_NUM_OTHER_KARTS(gt) ((gt)->numBotsNextGame)
++// player karts born for `views` local views (online: every human, patch 008)
++#define CTR_NUM_PLAYER_KARTS(gt, views) (views)
 +#endif
 +
  #endif

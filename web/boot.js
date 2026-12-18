@@ -18,7 +18,7 @@ var Module = {
   printErr: (t) => console.error(t),
   onRuntimeInitialized() { engineReady = true; if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.'; refresh(); },
   // the engine crashed: leave the room, or the others would wait for our inputs (a lost player becomes a bot)
-  onAbort: () => { net.leave(); clearInterval(loadingTimer); },
+  onAbort: () => net.leave(),
 };
 
 function refresh() { $('start').disabled = !(disc && engineReady); }

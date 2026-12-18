@@ -4,6 +4,9 @@
 global_variable u32 g_webFrames; // game frames since start, solo too: the page's frame rate counter (WebRace_Frames)
 global_variable int g_netResultSent; // finish order of this race given to the page (WebNet_JsResult)
 global_variable int g_soloTestFinishDone; // ?testfinish applied to this solo race
+global_variable int g_webWasLoading;      // a level was loading last frame
+// A level finished loading: the page removes its loading screen (web/race.js), no polling.
+EM_JS(void, WebRace_JsLoaded, (void), { Module.ctrLoaded?.(); });
 
 // Finish order for the room's cup standings, also on the solo path (an online room with only the host in it;
 // offline the page sends nothing); read only, the same frame on every client.
@@ -182,6 +185,10 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
 	g_webFrames++;
+	const int loading = (gt->gameMode1 & LOADING) != 0;
+	if (g_webWasLoading && !loading)
+		WebRace_JsLoaded();
+	g_webWasLoading = loading;
 	WebRace_ApplyVolume();
 	WebRace_MenuFrame(gs);
 	WebNet_SendResult(gt);

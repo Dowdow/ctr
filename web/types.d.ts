@@ -17,6 +17,8 @@ interface CtrModule {
   ctrIcon?: (kind: number, index: number, w: number, h: number, rgba: Uint8Array) => void;
   /** set by the page, called by the engine with the local pad's taps during an online race (WebNet_JsMenu) */
   ctrPauseMenu?: (tapped: number) => number;
+  /** set by the page, called by the engine each time a level finishes loading (src/web_lockstep.c) */
+  ctrLoaded?: () => void;
   /** set by the page at Start, read by the engine for every disc sector (src/web_disc.c) */
   ctrDisc?: ReturnType<typeof discReader>;
   /** most times the PSX resolution the engine draws at (src/web_platform.c), 8 when unset */

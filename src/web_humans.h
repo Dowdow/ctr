@@ -24,6 +24,7 @@ static int WebHumans_FlyInSkip(int tapped);
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng);
 static int WebHumans_EngineSlot(int driverID);
 static int WebHumans_OtherKarts(struct GameTracker *gt);
+static int WebNet_NumHumans(int localViews);
 
 // number of human drivers (rules: item odds, bot targets, starting grid, results icons)
 #define CTR_NUM_HUMANS(gt) WebHumans_Count(gt)
@@ -51,3 +52,5 @@ static int WebHumans_OtherKarts(struct GameTracker *gt);
 #define CTR_ENGINE_SOUND_SLOT(gt, driverID) WebHumans_EngineSlot(driverID)
 // karts not driven by this client's humans: bots, plus the other humans online (AI engine channels, bot items)
 #define CTR_NUM_OTHER_KARTS(gt) WebHumans_OtherKarts(gt)
+// player karts born at race start (patch 008, MainInit_Drivers.c): online every human, not only the local views
+#define CTR_NUM_PLAYER_KARTS(gt, views) WebNet_NumHumans(views)

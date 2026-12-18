@@ -1,8 +1,8 @@
-#pragma once // included by MainMain.c (boot) and MainRaceTrack.c (patches 005/006)
+#pragma once // included by MainMain.c, MainRaceTrack.c, MainInit_Drivers.c and LOAD_Assets.c (patches 005, 006, 008, 013)
 // Race-only mode (web): every load that is not a race (main menu, intro, cutscenes, adventure...) loads the main
 // menu level instead, which runs behind the HTML lobby (its checkered flag and music, no player input), until the
 // page starts the race picked there (WebRace_Start).
-// Included into the game's unity TU by patches 005/006 (direct access to GAME_TRACKER and the enums).
+// Included into the game's unity TU by those patches (direct access to GAME_TRACKER and the enums).
 #include <emscripten.h>
 #include "web_icons.c" // lobby icons, read from the main menu level
 

@@ -114,6 +114,8 @@ const net = {
     if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
     else if (m.t === 'room') this.onRoom?.(m);
     else if (m.t === 'error') this.onError?.(m.message);
+    // a roster without us (cannot happen with this server): not our race, the others don't wait for us
+    else if (m.t === 'start' && !m.roster.some((p) => p.slot === this.slot)) console.error('[net] start without us ignored');
     else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty); this.onStart?.(m); }
     else if (m.t === 'left') { const d = this.driverOf?.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
     else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);

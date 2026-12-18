@@ -27,9 +27,13 @@ internal int WebIcons_Send(int kind, int index, int id)
 	const int perWord = depth == 0 ? 4 : depth == 1 ? 2 : 1; // texels in one 16-bit VRAM word
 	static u16 clut[256], row[MAX];
 	static u8 rgba[MAX * MAX * 4];
-	if (depth < 2)
-		NativeRenderer_ReadVRAM(clut, (t->clut & 0x3F) * 16, t->clut >> 6, depth == 0 ? 16 : 256, 1);
+	const int clutX = (t->clut & 0x3F) * 16, clutY = t->clut >> 6, clutLen = depth == 0 ? 16 : 256;
 	const int x0 = t->u0 / perWord, words = (t->u0 + w - 1) / perWord - x0 + 1;
+	// inside the 1024x512 VRAM (NativeRenderer_ReadVRAM does not clip): a bad layout skips the icon
+	if (depth > 2 || pageX + x0 + words > 1024 || pageY + t->v0 + h > 512 || (depth < 2 && (clutX + clutLen > 1024 || clutY >= 512)))
+		return 0;
+	if (depth < 2)
+		NativeRenderer_ReadVRAM(clut, clutX, clutY, clutLen, 1);
 	for (int y = 0; y < h; y++)
 	{
 		NativeRenderer_ReadVRAM(row, pageX + x0, pageY + t->v0 + y, words, 1);

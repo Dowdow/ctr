@@ -77,7 +77,7 @@ internal void WebRace_StartRace(int cfg)
 	if (difficulty == 3)
 		gt->gameMode2 |= CHEAT_SUPERHARD;
 	g_characterIDs[0] = (s16)character;
-	WebNet_ReadRace(character);
+	WebNet_ReadRace();
 	// solo cup: the engine's own arcade cup (as the original cup menu sets it up, MM_CupSelect.c); its standings
 	// screen loads each next track (a race: passes through) and Gem Stone Valley at the end, which brings the lobby back
 	if (cup >= 1 && cup <= 4 && g_netHumans <= 1)
