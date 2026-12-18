@@ -1,0 +1,16 @@
+# Weekly update proposals (pull requests) for everything pinned: base images (by digest), GitHub Actions (by commit),
+# the server's crates and the type checker.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: cargo
+    directory: /server
+    schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }

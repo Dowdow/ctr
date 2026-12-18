@@ -18,6 +18,9 @@ TEST="${TEST:-smoke-web}"
 # seconds of racing: solo counts from the end of loading (15 s covers the flyover), net-web from the start
 SECS="${1:-$([ "$TEST" = smoke-web ] && echo 15 || echo 40)}"
 docker build -q --target prod -t ctr:web . >/dev/null
+docker build -q --target browser-test -t ctr:browser-test . >/dev/null  # Playwright + Mesa, built once
+LOG="out/$([ "$TEST" = smoke-web ] && echo web || echo net).log"
+mkdir -p out && rm -f "$LOG"  # a test that dies before writing its log must not leave the previous run's
 docker network create ctrnet >/dev/null 2>&1 || true
 docker compose down >/dev/null 2>&1 || true  # frees port 8080
 docker rm -f ctr-web >/dev/null 2>&1 || true
@@ -29,8 +32,7 @@ if [ -n "${LATENCY:-}" ]; then
 fi
 # the browser shares the server container's network: http://localhost is a secure origin (OPFS, remembered disc)
 docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e SCALE="${SCALE:-}" -e CHEATS="${CHEATS:-}" -e FINISH="${FINISH:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
-  mcr.microsoft.com/playwright:v1.57.0-noble \
-  sh -c "{ [ -z \"\$CHROME_GL\" ] || { apt-get update -qq && apt-get install -y -qq libgl1-mesa-dri libegl1 libgles2; } >/dev/null 2>&1; } && npm i -s playwright@1.57.0 >/dev/null 2>&1 && cp /t/$TEST.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
+  ctr:browser-test sh -c "cp /t/$TEST.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
 # a check that logged a failure fails the run (the tests write it to their log and go on, to report every check)
-LOG="out/$([ "$TEST" = smoke-web ] && echo web || echo net).log"
+[ -s "$LOG" ] || { echo "FAILED: no $LOG (the test died before writing it)"; exit 1; }
 if grep -E "$FAIL_MARKERS" "$LOG"; then echo "FAILED: see $LOG"; exit 1; fi
