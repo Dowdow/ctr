@@ -29,6 +29,10 @@ target_include_directories(ctr_web PRIVATE ${CTR_UPSTREAM}/include ${CTR_UPSTREA
 target_compile_definitions(ctr_web PRIVATE
     CTR_NATIVE CTR_WEB
     CTR_NATIVE_VERSION=\"web\" CTR_NATIVE_BUILD_ID=\"web\")
+# Measured on 2026-12-18 (gzipped wasm 764 KB): -O3 gives 782 KB and nothing measurable (the race is capped at 30 fps
+# and rendering-bound); -sASYNCIFY_IGNORE_INDIRECT gives 663 KB but the engine never reaches the lobby (it yields
+# under indirect calls: listing them all with ASYNCIFY_ADD would crash on any path missed). The function names
+# (--profiling-funcs) cost 24 KB, kept for readable crash stacks.
 target_compile_options(ctr_web PRIVATE -O2 -Wno-everything)
 target_link_libraries(ctr_web SDL3::SDL3)
 target_link_options(ctr_web PRIVATE

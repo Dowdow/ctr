@@ -27,7 +27,7 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
                    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 /// Browser features the page never uses, denied (fullscreen, gamepads and screen orientation stay allowed).
-const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()";
+const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()";
 
 #[derive(Clone)]
 struct AppState {
