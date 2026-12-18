@@ -8,7 +8,7 @@ static int g_webIconsDone; // 0 until the main menu level has been read once
 
 void NativeRenderer_ReadVRAM(u16 *dst, int x, int y, int dstW, int dstH);
 
-// web/boot.js: kind 0 = character (index 0-15), 1 = track (level ID); w x h RGBA pixels at rgba
+// web/lobby.js: kind 0 = character (index 0-15), 1 = track (level ID); w x h RGBA pixels at rgba
 EM_JS(void, WebIcons_JsIcon, (int kind, int index, int w, int h, const u8 *rgba), {
 	Module.ctrIcon?.(kind, index, w, h, HEAPU8.slice(rgba, rgba + w * h * 4));
 });

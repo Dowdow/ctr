@@ -4,7 +4,7 @@
 // client would slow down to ~1 frame/s and, in lockstep, everyone would wait for it. While hidden the wait yields
 // through MessageChannel messages instead (not throttled) until the vblank is due, so the race keeps real-time
 // speed (also when several players are hidden, or while a track loads). SDL's own yield at each buffer swap
-// (emscripten_sleep(0)) is turned off meanwhile. The player can't steer: web/boot.js sends neutral inputs.
+// (emscripten_sleep(0)) is turned off meanwhile. The player can't steer: web/race.js sends neutral inputs.
 #include <emscripten.h>
 
 // web/net.js: hidden, in a room, at least one other human still in the race (alone, nobody waits for us)

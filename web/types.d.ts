@@ -41,7 +41,7 @@ interface CtrModule {
   _WebRender_SharpFrames?: () => number;
 }
 
-/** Chrome only: the label of each key code on the player's keyboard layout (web/boot.js, controls panel). */
+/** Chrome only: the label of each key code on the player's keyboard layout (web/controls.js, controls panel). */
 interface Navigator {
   keyboard?: { getLayoutMap(): Promise<Map<string, string>> };
 }

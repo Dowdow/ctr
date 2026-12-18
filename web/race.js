@@ -1,0 +1,94 @@
+// The race screen: volume and mute, sound of a hidden tab, frame rate / ping counter, the online race menu,
+// the loading screen.
+
+// Volume (lobby slider) and mute (button on the game screen): the engine's own volumes (WebRace_SetVolume),
+// remembered in this browser
+const volumeInput = $('volume');
+volumeInput.value = localStorage.getItem('ctr-volume') ?? '100';
+let muted = localStorage.getItem('ctr-muted') === '1';
+function applyVolume() {
+  Module._WebRace_SetVolume?.(muted ? 0 : Number(volumeInput.value));
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  $('mute').title = muted ? 'Unmute' : 'Mute';
+  $('mute').setAttribute('aria-pressed', String(muted));
+}
+volumeInput.oninput = () => { localStorage.setItem('ctr-volume', volumeInput.value); if (Number(volumeInput.value)) muted = false; localStorage.setItem('ctr-muted', '0'); applyVolume(); };
+$('mute').onclick = () => { muted = !muted; localStorage.setItem('ctr-muted', muted ? '1' : '0'); applyVolume(); $('canvas').focus(); };
+
+// Hidden tab: the engine drops to ~1 frame/s (timers are throttled), so the music, ticked once per frame, would hang
+// on held notes. Mute it, except during an online race, which keeps real-time speed (src/web_platform.c).
+document.addEventListener('visibilitychange', () => {
+  const ctx = Module.SDL3?.audioContext; // SDL's own (tests/smoke-web.mjs checks this still works after an SDL update)
+  if (ctx) document.hidden && !net.hiddenRace() ? ctx.suspend() : ctx.resume();
+});
+
+// Frame rate of the engine (30 at full speed) and, online, round trip to the server: top right of the game screen.
+let lastFrames = 0;
+setInterval(() => {
+  const frames = Module._WebRace_Frames?.() ?? 0; // game frames (src/web_race.c), not vblanks (60 Hz)
+  $('stats').hidden = $('canvas').hidden || !$('lobby').hidden || !$('loading').hidden;
+  $('stats').textContent = `${frames - lastFrames} fps${net.ping !== null ? ` · ping ${net.ping} ms` : ''}`;
+  lastFrames = frames;
+}, 1000);
+
+// --- Online race menu ---
+// The original pause would freeze every player, so online START opens this menu instead and the race goes on
+// (our kart gets neutral inputs while it is open). Called by the engine every online race frame with the buttons
+// tapped on the local pad or keyboard (engine bits, src/web_race.c); returns 0 closed, 1 open, 2 quit.
+const BTN = { up: 0x1, down: 0x2, cross: 0x4010, start: 0x1000, triangle: 0x40000 };
+const MENU_ITEMS = ['resume', 'quit'];
+let menuItem = 0, menuClick = -1;
+function renderMenu() { MENU_ITEMS.forEach((id, i) => { $(id).className = i === menuItem ? '' : 'secondary'; }); }
+/** @param {boolean} open */
+function showMenu(open) {
+  $('pause').hidden = !open;
+  if (open) { menuItem = 0; renderMenu(); } else $('canvas').focus();
+}
+// applied at the next engine frame; Quit leaves the room at once (a race stalled on a peer then goes on alone)
+MENU_ITEMS.forEach((id, i) => { $(id).onclick = () => { menuClick = i; if (id === 'quit' && online) leaveRoom(); }; });
+Module.ctrPauseMenu = (tapped) => {
+  if (document.hidden) return 1; // hidden tab: the race goes on (src/web_platform.c), our kart gets neutral inputs
+  if ($('pause').hidden) {
+    menuClick = -1;
+    if (tapped & BTN.start) showMenu(true);
+    return $('pause').hidden ? 0 : 1;
+  }
+  if (tapped & BTN.up) menuItem = 0;
+  if (tapped & BTN.down) menuItem = MENU_ITEMS.length - 1;
+  renderMenu();
+  let choice = menuClick;
+  menuClick = -1;
+  if (tapped & BTN.cross) choice = menuItem;
+  if (tapped & (BTN.start | BTN.triangle)) choice = 0;
+  if (choice < 0) return 1;
+  showMenu(false);
+  if (MENU_ITEMS[choice] === 'resume') return 0;
+  if (online) leaveRoom();
+  return 2;
+};
+// navigator.clipboard only exists on https or localhost: fall back to a temporary text field
+/** @param {string} text */
+function copyText(text) {
+  const fallback = () => {
+    const t = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+  };
+  return (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).catch(fallback);
+}
+$('copy').onclick = () => {
+  const code = $('room-code').textContent;
+  copyText(code).finally(() => note('room-note', `Code ${code} copied: send it to your friends.`));
+};
+
+// Remove the loading screen once the engine has started, then finished, loading the track.
+/** @type {ReturnType<typeof setInterval> | undefined} cleared when done, or if the engine aborts mid-load */
+let loadingTimer;
+function hideLoadingWhenReady() {
+  let seenLoading = false;
+  clearInterval(loadingTimer);
+  loadingTimer = setInterval(() => {
+    const loading = Module._WebRace_IsLoading?.();
+    if (loading) seenLoading = true;
+    else if (seenLoading) { clearInterval(loadingTimer); $('loading').hidden = true; $('canvas').focus(); }
+  }, 250);
+}

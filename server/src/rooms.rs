@@ -48,7 +48,7 @@ impl Rooms {
     /// (address::limit_key). Returns the player's slot, or the reason shown to the player.
     #[allow(clippy::too_many_arguments)]
     pub fn join(&mut self, config: &Config, key: IpAddr, code: &str, name: String, create: bool, tx: Sender<Message>, kick: Arc<Notify>) -> Result<u8, &'static str> {
-        // same rules as the page (web/boot.js): codes of 4 letters or digits, names of 2 to 16 characters
+        // same rules as the page (web/lobby.js): codes of 4 letters or digits, names of 2 to 16 characters
         if code.len() != 4 {
             return Err("A room code has 4 letters or digits.");
         }

@@ -120,7 +120,7 @@ await page.evaluate(() => document.body.classList.remove('touch'));
 log.push(`[test] fullscreen room: ${fullRoom.join(', ')}${fullRoom.join() === 'screen reachable,screen reachable' ? ' OK' : ' FAILED'}`);
 await page.setViewportSize({ width: 1280, height: 960 });
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
-// the track select is hidden behind the carousel (web/boot.js): set it as the carousel does
+// the track select is hidden behind the carousel (web/lobby.js): set it as the carousel does
 const pickTrack = (pg, t) => pg.evaluate((t) => { const s = document.getElementById('track'); s.value = t; s.dispatchEvent(new Event('change')); }, t);
 // track carousel: ▶ then ◀ moves the hidden select and the shown name, back where it was
 const carousel = [await page.inputValue('#track')];
@@ -156,7 +156,7 @@ if (process.env.CUP) {
   process.exit(0);
 }
 await page.click('#go');
-// the race is loaded (the page's loading screen goes away, web/boot.js), then <seconds> of racing (flyover included)
+// the race is loaded (the page's loading screen goes away, web/race.js), then <seconds> of racing (flyover included)
 await page.waitForSelector('#loading', { state: 'hidden', timeout: 90000 });
 log.push('[test] race loaded');
 // internal resolution: 3 times the PSX one for the ~570 px high picture of this window (src/web_platform.c)
@@ -195,7 +195,7 @@ for (let t = 5; t <= Number(secs); t += 5) {
 }
 await page.screenshot({ path: `${out}/web.png` });
 // responsive page: at each window size the canvas pixels match its CSS size and the engine draws into that size
-// (SDL resize events sent by web/boot.js); narrow windows put the panel below the 4:3 game screen
+// (SDL resize events sent by web/lobby.js); narrow windows put the panel below the 4:3 game screen
 const sizes = [];
 // first at the size the page loaded with: SDL ignores a resize to the size it already has (src/web_platform.c)
 for (const size of [null, [1600, 900], [900, 1200], [500, 900], [1280, 960]]) {
@@ -210,7 +210,7 @@ for (const size of [null, [1600, 900], [900, 1200], [500, 900], [1280, 960]]) {
 const sized = sizes.every((s) => s.css === s.pixels && s.css === s.engine) && sizes.map((s) => s.below).join() === 'false,false,true,true,false';
 log.push(`[test] responsive: ${sized ? 'OK' : 'FAILED'} (${sizes.map((s) => `css ${s.css} canvas ${s.pixels} engine ${s.engine}${s.below ? ' panel below' : ''}`).join('; ')})`);
 await page.screenshot({ path: `${out}/web-responsive.png` });
-// frame rate counter over the game (web/boot.js): the engine at full speed runs 30 frames/s
+// frame rate counter over the game (web/race.js): the engine at full speed runs 30 frames/s
 const stats = await page.textContent('#stats');
 log.push(`[test] stats "${stats}": ${await page.isVisible('#stats') && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`);
 // keyboard (web/pads.js): Esc pauses (driving keys), then Enter confirms "Resume" (menu keys). The Esc that opened the
@@ -232,7 +232,7 @@ const before = log.length;
 for (const key of ['F1', 'F8']) await page.keyboard.press(key);
 await page.waitForTimeout(1000);
 // hidden tab in solo: sound muted (the music would hang on held notes at ~1 frame/s), back when shown again.
-// Also checks that SDL's audio context is still where web/boot.js looks for it (Module.SDL3.audioContext).
+// Also checks that SDL's audio context is still where web/race.js looks for it (Module.SDL3.audioContext).
 const audioState = () => page.evaluate(() => Module.SDL3?.audioContext?.state ?? 'no context');
 const setHidden = (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
 await setHidden(true); await page.waitForTimeout(500);

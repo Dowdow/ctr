@@ -23,8 +23,9 @@ use std::{
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
-/// The page loads only its own files and talks only to this server; wasm needs 'wasm-unsafe-eval'.
-const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+/// The page loads only its own files and talks only to this server; wasm needs 'wasm-unsafe-eval'. No inline style
+/// either (the CSS is in web/*.css; setting element.style from a script is still allowed).
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; \
                    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 /// Browser features the page never uses, denied (fullscreen, gamepads and screen orientation stay allowed).
 const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()";

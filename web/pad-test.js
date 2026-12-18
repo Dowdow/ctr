@@ -33,10 +33,12 @@ function frame() {
     html += '</div>';
     p.axes.forEach((a, i) => {
       s.min[i] = Math.min(s.min[i] ?? a, a); s.max[i] = Math.max(s.max[i] ?? a, a);
-      html += `<div class="axis">axis ${i} <span class="bar"><i style="left:${(a + 1) * 98}px"></i></span> ${a.toFixed(2)}` +
+      html += `<div class="axis">axis ${i} <span class="bar"><i data-left="${(a + 1) * 98}"></i></span> ${a.toFixed(2)}` +
         ` <small>(min ${s.min[i].toFixed(2)} max ${s.max[i].toFixed(2)})</small></div>`;
     });
     root.innerHTML += html + '</div>';
+    // positions set through the DOM: the CSP allows no style attribute in markup (no 'unsafe-inline')
+    for (const i of root.querySelectorAll('i[data-left]')) /** @type {HTMLElement} */ (i).style.left = `${/** @type {HTMLElement} */ (i).dataset.left}px`;
   }
   byId('log').textContent = log.join('\n');
   requestAnimationFrame(frame);

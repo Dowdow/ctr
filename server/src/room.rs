@@ -21,7 +21,7 @@ pub const MAX_PLAYERS: u8 = 8;
 pub const INPUT_LEN: usize = 12;
 /// Characters 0..15, any of them online (the web engine loads each human's model).
 pub const CHARACTERS: u8 = 16;
-/// Arcade cups (engine table `ArcadeCups`, upstream game/LOAD/LOAD_Level.c), same list in web/boot.js: Wumpa, Crystal,
+/// Arcade cups (engine table `ArcadeCups`, upstream game/LOAD/LOAD_Level.c), same list in web/lobby.js: Wumpa, Crystal,
 /// Nitro, Crash. Room setting `cup` = 1..4 (0 = single race).
 pub const CUPS: [[u8; 4]; 4] = [[3, 4, 2, 14], [6, 0, 1, 8], [9, 5, 10, 15], [12, 11, 7, 16]];
 /// Cheats the host may pick (engine `gameMode2` bits, include/namespace_Main.h): Max Wumpa, infinite masks /

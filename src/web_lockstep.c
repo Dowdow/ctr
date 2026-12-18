@@ -1,0 +1,205 @@
+// Each frame (patch 008): the lockstep pads installed for every human, the online menu, end of race, test switches.
+// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
+
+global_variable u32 g_webFrames; // game frames since start, solo too: the page's frame rate counter (WebRace_Frames)
+global_variable int g_netResultSent; // finish order of this race given to the page (WebNet_JsResult)
+global_variable int g_soloTestFinishDone; // ?testfinish applied to this solo race
+
+// Finish order for the room's cup standings, also on the solo path (an online room with only the host in it;
+// offline the page sends nothing); read only, the same frame on every client.
+internal void WebNet_SendResult(struct GameTracker *gt)
+{
+	if ((gt->gameMode1 & END_OF_RACE) && gt->levelID <= TURBO_TRACK)
+	{
+		if (!g_netResultSent)
+		{
+			u32 order[8];
+			int n = 0;
+			for (int i = 0; i < 8; i++)
+				if (gt->driversInRaceOrder[i])
+					order[n++] = (u32)g_characterIDs[gt->driversInRaceOrder[i]->driverID];
+			WebNet_JsResult(order, n);
+			g_netResultSent = 1;
+		}
+	}
+	else
+		g_netResultSent = 0;
+}
+
+// The HUD drew from its own rand() seed (WebNet_HudThread): back to the simulation's before it steps.
+internal void WebNet_RestoreSimSeed(void)
+{
+	if (g_netHudSeedActive)
+	{
+		g_netHudSeed = PSX_BIOS_GetRandSeed();
+		PSX_BIOS_SetRandSeed(g_netSimSeed);
+		g_netHudSeedActive = 0;
+	}
+}
+
+// Not an online race (solo, menus, loading). Tests (?testfinish in solo): the player starts on the last lap past the
+// start line, as online below.
+internal void WebNet_NotRacing(struct GameTracker *gt)
+{
+	if (g_netHumans <= 1 && gt->levelID <= TURBO_TRACK && !(gt->gameMode1 & LOADING) && gt->drivers[0] &&
+	    !g_soloTestFinishDone && WebNet_JsTestFinish())
+	{
+		gt->drivers[0]->lapIndex = (u8)(gt->numLaps - 1);
+		gt->drivers[0]->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+	}
+	g_soloTestFinishDone = !(gt->gameMode1 & LOADING);
+	g_netFrame = -1;
+}
+
+// First lockstep frame of a race: per-race state, and what the main menu advanced reset on every client.
+internal void WebNet_StartLockstep(struct GameTracker *gt)
+{
+	g_netFrame = 0;
+	for (int i = 0; i < 8; i++)
+		g_netPrevHeld[i] = g_netGone[i] = 0;
+	g_netFinishFrames = -1;
+	g_netEndFrames = 0;
+	g_netLocalPrev = 0;
+	// state the main menu advances, reset here where every client is at the same point: the menu runs behind the
+	// lobby a different time on each client. The particles' RNG (MainInit.c values; the load after driver birth
+	// still draws from it), the frame counter, whose parity gates particle spawns (VehEmitter.c), and the event
+	// clock, which only stops counting once the traffic lights start (MainFrame.c).
+	gt->deadcoed_struct.state0 = 0x30215400;
+	gt->deadcoed_struct.state1 = 0x493583fe;
+	gt->timer = 0;
+	gt->elapsedEventTime = 0;
+}
+
+// Sends our pad for frame + delay (neutral while the page's online menu is open) and gets every human's pad for this
+// frame into g_netPads, waiting for it if needed.
+internal void WebNet_ExchangePads(struct GamepadSystem *gs)
+{
+	struct GamepadBuffer *local = &gs->gamepad[0];
+	u32 localHeld = (u32)local->buttonsHeldCurrFrame, sticks = (u8)local->stickLX | ((u8)local->stickLY << 8);
+	const int menu = WebNet_JsMenu(localHeld & ~g_netLocalPrev);
+	g_netLocalPrev = localHeld;
+	if (menu != WEBNET_MENU_CLOSED)
+		localHeld = 0, sticks = 0x8080;
+	if (menu == WEBNET_MENU_QUIT) // the others see us gone (web/net.js); this frame still runs, with neutral inputs
+	{
+		mainMenuState = MAIN_MENU_TITLE;
+		MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
+	}
+	if (!WebNet_JsFrame(g_netFrame, localHeld, sticks, g_netPads))
+		WebNet_JsWaitFrame(g_netFrame, g_netPads);
+
+}
+
+// Every human's pad from the lockstep inputs (a departed one handed to the AI), the other slots neutral.
+internal void WebNet_InstallPads(struct GamepadSystem *gs, struct GameTracker *gt)
+{
+	gs->anyoneHeldCurr = gs->anyoneTapped = gs->anyoneReleased = gs->anyoneHeldPrev = 0;
+	for (int i = 0; i < g_netHumans; i++)
+	{
+		struct GamepadBuffer *pad = &gs->gamepad[i];
+		if ((g_netPads[i * 2] & WEBNET_GONE) && !g_netGone[i])
+		{
+			g_netGone[i] = 1;
+			if (gt->drivers[i] && (gt->gameMode1 & END_OF_RACE) == 0)
+				WebNet_HandToBot(gt->drivers[i]);
+		}
+		const int held = (int)(g_netPads[i * 2] & ~(WEBNET_GONE | BTN_START)); // no engine pause online (WebNet_JsMenu)
+		// "previous" must come from the lockstep inputs, not from the pad the engine just decoded on this machine
+		// (that one is the local player's own pad: taps would differ between clients and desync item use)
+		pad->buttonsHeldPrevFrame = g_netPrevHeld[i];
+		g_netPrevHeld[i] = held;
+		pad->buttonsHeldCurrFrame = held;
+		pad->buttonsTapped = held & ~pad->buttonsHeldPrevFrame;
+		pad->buttonsReleased = pad->buttonsHeldPrevFrame & ~held;
+		pad->stickLX = (s16)(g_netPads[i * 2 + 1] & 0xff);
+		pad->stickLY = (s16)((g_netPads[i * 2 + 1] >> 8) & 0xff);
+		pad->stickRX = pad->stickRY = 0x80;
+		gs->anyoneHeldCurr |= pad->buttonsHeldCurrFrame;
+		gs->anyoneTapped |= pad->buttonsTapped;
+		gs->anyoneReleased |= pad->buttonsReleased;
+		gs->anyoneHeldPrev |= pad->buttonsHeldPrevFrame;
+	}
+	// bots read their driver's pad too (bomb/potion direction): the slots past the humans hold this machine's extra pads
+	for (int i = g_netHumans; i < 8; i++)
+	{
+		struct GamepadBuffer *pad = &gs->gamepad[i];
+		pad->buttonsHeldCurrFrame = pad->buttonsHeldPrevFrame = pad->buttonsTapped = pad->buttonsReleased = 0;
+		pad->stickLX = pad->stickLY = pad->stickRX = pad->stickRY = 0x80;
+		pad->rwd = NULL;
+	}
+	WebView_RefreshScratch();
+
+}
+
+internal void WebNet_EndOfRace(struct GameTracker *gt)
+{
+	// end of race (patch 011, WebHumans_ToFinish): every human still connected finishes, or the time runs out
+	if (g_netFinishFrames >= 0)
+		g_netFinishFrames++;
+	else
+		for (int i = 0; i < g_netHumans; i++)
+			if (gt->drivers[i] && (gt->drivers[i]->actionsFlagSet & ACTION_RACE_FINISHED))
+				g_netFinishFrames = 0;
+	if ((gt->gameMode1 & END_OF_RACE) != 0)
+	{
+		// the solo end menu (Retry, Quit...) would read driver 0's pad for everyone: keep it closed
+		ptrActiveMenu = NULL;
+		// same frame on every client: back to the lobby (like "Quit"), the page then shows the room
+		if (++g_netEndFrames == WEBNET_END_FRAMES)
+		{
+			mainMenuState = MAIN_MENU_TITLE;
+			MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
+		}
+	}
+}
+
+// Tests only (server with CTR_TEST_MODE=1, web/net.js): ?testfinish, ?testitems.
+internal void WebNet_TestSwitches(struct GameTracker *gt)
+{
+	if (WebNet_JsTestFinish() && g_netFrame == 0)
+		for (int i = g_netHumans - WebNet_JsTestFinish(); i >= 0 && i < g_netHumans; i++)
+			if (gt->drivers[i])
+			{
+				gt->drivers[i]->lapIndex = (u8)(gt->numLaps - 1);
+				gt->drivers[i]->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+			}
+	if (WebNet_JsTestItems() && g_netFrame > 0 && g_netFrame % 150 == 0)
+	{
+		static const u8 items[] = {HELD_ITEM_SHIELD, HELD_ITEM_BOMB_1X, HELD_ITEM_MISSILE_1X, HELD_ITEM_TNT, HELD_ITEM_POTION,
+		                           HELD_ITEM_WARPBALL, HELD_ITEM_MASK, HELD_ITEM_CLOCK, HELD_ITEM_TURBO, HELD_ITEM_SPRING};
+		for (int i = 0; i < g_netHumans; i++)
+			if (gt->drivers[i])
+			{
+				gt->drivers[i]->heldItemID = items[(g_netFrame / 150 + i) % (sizeof(items) / sizeof(items[0]))];
+				gt->drivers[i]->numHeldItems = 1;
+			}
+	}
+}
+
+// Right after the engine decoded the local pads (patch 008, MainMain.c): replace every human's pad
+// with the lockstep inputs for this frame.
+internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
+{
+	struct GameTracker *gt = GAME_TRACKER;
+	g_webFrames++;
+	WebRace_ApplyVolume();
+	WebRace_MenuFrame(gs);
+	WebNet_SendResult(gt);
+	WebNet_RestoreSimSeed();
+	if (g_netHumans <= 1 || gt->levelID > TURBO_TRACK || (gt->gameMode1 & LOADING))
+	{
+		WebNet_NotRacing(gt);
+		return;
+	}
+	if (g_netFrame < 0)
+		WebNet_StartLockstep(gt);
+	WebNet_ExchangePads(gs);
+	WebNet_InstallPads(gs, gt);
+	if ((g_netFrame % 30) == 0)
+		WebNet_JsHash(g_netFrame, WebNet_Hash());
+	WebNet_EndOfRace(gt);
+	WebNet_TestSwitches(gt);
+	if (WebNet_JsTracing())
+		WebNet_Trace();
+	g_netFrame++;
+}

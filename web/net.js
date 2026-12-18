@@ -61,7 +61,7 @@ const net = {
   /** @type {ReturnType<typeof setInterval> | undefined} */
   pinger: undefined,
   code: '',
-  // set by boot.js
+  // set by web/lobby.js
   /** @type {((code: string) => void) | null} */ onWelcome: null,
   /** @type {((room: RoomMessage) => void) | null} */ onRoom: null,
   /** @type {((start: StartMessage) => void) | null} */ onStart: null,
@@ -138,7 +138,7 @@ const net = {
     this.myHashes = new Map(); this.theirHashes = [];
     for (let f = 0; f < delay; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
   },
-  // back in the lobby (web/boot.js, Module.ctrLobby): no race is running any more (a hidden tab in the room must not
+  // back in the lobby (web/lobby.js, Module.ctrLobby): no race is running any more (a hidden tab in the room must not
   // keep the race's real-time mode, src/web_platform.c), and inputs or departures for it no longer matter
   end() { this.driverOf = null; this.inputs = new Map(); this.theirHashes = []; },
   // connection lost: the other humans are treated as gone after their last input, so a race in progress goes on

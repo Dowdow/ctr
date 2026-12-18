@@ -63,7 +63,7 @@ COPY LICENSE ./public/licenses/LICENSE-GPL-3.0.txt
 COPY --from=sources /src/THIRD_PARTY_NOTICES.md ./public/licenses/ctr-native-THIRD_PARTY_NOTICES.md
 COPY --from=server-build /server/rust-crates.txt ./public/licenses/
 # build id = hash of what the browser loads (page + engine): clients from another build are refused by the server
-RUN v=$(cat public/*.js public/*.html public/ctr_web.wasm | sha256sum | cut -c1-12) \
+RUN v=$(cat public/*.js public/*.html public/*.css public/ctr_web.wasm | sha256sum | cut -c1-12) \
  && sed -i "s/__BUILD__/$v/" public/net.js && echo "$v" > version \
  && gzip -k -9 public/ctr_web.wasm public/ctr_web.js
 EXPOSE 8080

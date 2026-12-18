@@ -77,7 +77,7 @@ const pads = (() => {
   // Powerslide: hold one shoulder button to slide, tap the other for a boost (R1 Space, L1 Shift).
   // Two layouts: driving, and menus (original pause and end menus, the page's online menu), where the arrows
   // navigate and Enter confirms instead of accelerating and pausing. No Select (unused by the game) and no Tab:
-  // keys here are taken from the browser, Tab must still move the focus out of the game screen. web/boot.js lists them in the controls panel.
+  // keys here are taken from the browser, Tab must still move the focus out of the game screen. web/controls.js lists them in the controls panel.
   /** @type {Record<'race' | 'menu', Partial<Record<Action, string[]>>>} */
   const KEYS = {
     race: { cross: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
@@ -284,7 +284,7 @@ const pads = (() => {
   const profileText = (pad) => `  // ${pad.id}. Checked: ${navigator.userAgent.match(/(Firefox|Chrome)\/\d+/)?.[0] ?? 'browser?'}\n` +
     `  '${usbId(pad.id)}': ${JSON.stringify({ name: pad.id.replace(/\s*\(.*\)\s*$/, ''), ...layout(pad) })},`;
 
-  // inMenu: set by web/boot.js (an engine or page menu is open: menu keys)
+  // inMenu: set by web/controls.js (an engine or page menu is open: menu keys)
   const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys, listenTouch,
     /** @type {(() => void) | null} */
     onChange: null,
