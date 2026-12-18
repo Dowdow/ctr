@@ -7,17 +7,21 @@ const STANDARD = ['bottom face → ✕ accelerate', 'right face → ○ item', '
 const state = {};
 /** @type {string[]} press order */
 const log = [];
+/** @param {string} id */
+const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+/** pad names come from the device (USB descriptor): shown as text, not markup @param {string} s */
+const esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function frame() {
-  const pads = [...navigator.getGamepads()].filter(Boolean);
-  const root = document.getElementById('pads');
+  const pads = /** @type {Gamepad[]} */ ([...navigator.getGamepads()].filter(Boolean));
+  const root = /** @type {HTMLElement} */ (byId('pads'));
   if (pads.length) root.innerHTML = '';
   for (const p of pads) {
     const s = state[p.index] ??= { seen: new Set(), down: new Set(), min: [], max: [] };
     const standard = p.mapping === 'standard';
-    let html = `<div class="pad"><b>#${p.index} ${p.id}</b><br>mapping: ` +
+    let html = `<div class="pad"><b>#${p.index} ${esc(p.id)}</b><br>mapping: ` +
       (standard ? '<span class="ok">standard</span> (browser knows this pad)' :
-        `<span class="warn">"${p.mapping}"</span> (not standard: raw button order, SDL can only guess)`) +
+        `<span class="warn">"${esc(p.mapping)}"</span> (not standard: raw button order, SDL can only guess)`) +
       `<br>${p.buttons.length} buttons, ${p.axes.length} axes<div class="grid">`;
     p.buttons.forEach((b, i) => {
       const on = b.pressed || b.value > 0.5;
@@ -34,17 +38,17 @@ function frame() {
     });
     root.innerHTML += html + '</div>';
   }
-  document.getElementById('log').textContent = log.join('\n');
+  byId('log').textContent = log.join('\n');
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-document.getElementById('copy').onclick = async () => {
-  const pads = [...navigator.getGamepads()].filter(Boolean).map((p) => ({
+byId('copy').onclick = async () => {
+  const pads = /** @type {Gamepad[]} */ ([...navigator.getGamepads()].filter(Boolean)).map((p) => ({
     id: p.id, mapping: p.mapping, buttons: p.buttons.length, axes: p.axes.length,
     axisRange: p.axes.map((_, i) => [state[p.index]?.min[i], state[p.index]?.max[i]].map((v) => +(v ?? 0).toFixed(2))),
   }));
   const report = JSON.stringify({ browser: navigator.userAgent, pads, presses: log }, null, 1);
   await navigator.clipboard.writeText(report);
-  document.getElementById('copied').textContent = 'Copied.';
+  byId('copied').textContent = 'Copied.';
 };

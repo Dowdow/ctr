@@ -13,12 +13,12 @@ var Module = {
   ctrNet: net, // web/net.js
   ctrPads: pads, // web/pads.js
   // SDL listens to the keyboard on the canvas only (default: the whole window, which blocks typing in the lobby)
-  preRun: [() => { Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas'; }],
+  preRun: [() => { if (Module.ENV) Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas'; }],
   print: (t) => console.log(t),
   printErr: (t) => console.error(t),
   onRuntimeInitialized() { engineReady = true; if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.'; refresh(); },
   // the engine crashed: leave the room, or the others would wait for our inputs (a lost player becomes a bot)
-  onAbort: () => net.leave(),
+  onAbort: () => { net.leave(); clearInterval(loadingTimer); },
 };
 
 function refresh() { $('start').disabled = !(disc && engineReady); }
@@ -55,7 +55,7 @@ function setDisc(file, remembered = false) {
   if (file && !remembered && file.size === DISC_SIZE) rememberDisc(file);
   refresh();
 }
-$('disc').addEventListener('change', (e) => setDisc(/** @type {HTMLInputElement} */ (e.target).files[0] || null));
+$('disc').addEventListener('change', (e) => setDisc(/** @type {HTMLInputElement} */ (e.target).files?.[0] ?? null));
 // a copy cut short (tab closed mid-write) or of another size is dropped
 storage().then((dir) => dir.getFileHandle(DISC_FILE)).then((h) => h.getFile()).then((f) => {
   if (f.size !== DISC_SIZE) return storage().then((dir) => dir.removeEntry(DISC_FILE));
@@ -76,7 +76,7 @@ $('setup').addEventListener('dragleave', (e) => { if (!$('setup').contains(/** @
 $('setup').addEventListener('drop', (e) => {
   e.preventDefault();
   $('setup').classList.remove('drag');
-  const file = e.dataTransfer.files[0];
+  const file = e.dataTransfer?.files[0];
   if (file && !disc) setDisc(file);
 });
 // a file dropped anywhere else would make the browser open it in place of the page
@@ -125,11 +125,14 @@ $('start').addEventListener('click', async () => {
   $('start').disabled = true;
   // the stored copy stays readable for this page's whole session: "Forget" in another tab waits (see rememberDisc);
   // wait for the lock, a Forget may be deleting the file right now
+  /** @type {(() => void) | undefined} */
+  let releaseDisc;
   if (discRemembered && navigator.locks)
-    await new Promise((granted) => navigator.locks.request('ctr-disc', { mode: 'shared' }, () => { granted(undefined); return new Promise(() => {}); }));
-  Module.ctrDisc = discReader(disc);
+    await new Promise((granted) => navigator.locks.request('ctr-disc', { mode: 'shared' }, () => { granted(undefined); return new Promise((r) => { releaseDisc = () => r(undefined); }); }));
+  Module.ctrDisc = discReader(/** @type {File} */ (disc)); // Start is enabled only with a disc
   // the file may have moved, or been forgotten by another tab, since it was picked: check before the engine starts
   if (!(await Module.ctrDisc.fetch(16 * 2352))) { // the disc's volume descriptor, the engine's first read
+    releaseDisc?.(); // not playing from it after all: "Forget" in this tab must not wait for it
     setDisc(null);
     $('status').textContent = 'Could not read the disc: pick the file again.';
     return;
@@ -138,10 +141,10 @@ $('start').addEventListener('click', async () => {
   const scale = Number(new URLSearchParams(location.search).get('scale'));
   Module.ctrRenderScale = scale >= 1 && scale <= 8 ? scale : Number($('render').value);
   // the engine looks for the image by name and opens it: an empty file stands in, its sectors come from ctrDisc
-  Module.FS.mkdirTree('/assets');
-  Module.FS.writeFile('/assets/ctr-u.bin', new Uint8Array(0));
+  Module.FS?.mkdirTree('/assets');
+  Module.FS?.writeFile('/assets/ctr-u.bin', new Uint8Array(0));
   $('setup').hidden = true; $('canvas').hidden = false; $('loading').hidden = false; $('canvas').focus();
-  Module.callMain([]);
+  Module.callMain?.([]);
 });
 
 // --- Lobby ------------------------------------------------------------------------
@@ -169,9 +172,9 @@ function showCheats(cheats) {
 function lockOptions(disabled) { for (const e of [$('laps'), $('difficulty'), $('item'), ...cheatBoxes()]) e.disabled = disabled; }
 // short list for the room banner, e.g. "icy tracks, infinite bombs"
 /** @param {number} cheats */
-const cheatNames = (cheats) => [...$('item').querySelectorAll('option'), ...cheatBoxes().map((b) => b.parentElement)]
+const cheatNames = (cheats) => [...$('item').querySelectorAll('option'), ...cheatBoxes().map((b) => /** @type {HTMLElement} */ (b.parentElement))]
   .filter((e) => { const v = Number(/** @type {HTMLInputElement} */ (e.querySelector('input') ?? e).value); return v && cheats & v; })
-  .map((e) => e.textContent.trim().toLowerCase()).join(', ');
+  .map((e) => (e.textContent ?? '').trim().toLowerCase()).join(', ');
 // solo options are remembered in this browser
 const SOLO_OPTIONS = 'ctr-solo-options';
 function saveSoloOptions() { localStorage.setItem(SOLO_OPTIONS, JSON.stringify({ laps: $('laps').value, difficulty: $('difficulty').value, cheats: cheatsValue() })); }
@@ -230,11 +233,11 @@ const icons = { character: [], track: [] };
 Module.ctrIcon = (kind, index, w, h, rgba) => {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), w, h), 0, 0);
+  /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(rgba), w, h), 0, 0);
   (kind ? icons.track : icons.character)[index] = c.toDataURL();
 };
 /** @param {string | undefined} src @param {string} alt */
-const iconImg = (src, alt) => { const i = document.createElement('img'); i.src = src; i.alt = alt; return i; };
+const iconImg = (src, alt) => { const i = document.createElement('img'); if (src) i.src = src; i.alt = alt; return i; }; // no icon yet: no request for "undefined"
 // track carousel: shows the track select's value (its thumbnail and name); in a cup, the cup's four tracks below
 function renderTrackIcons() {
   const track = Number($('track').value), cup = CUPS[Number($('mode').value) - 1];
@@ -264,6 +267,7 @@ Module.ctrLobby = () => {
   lobbyOpen = true;
   $('lobby').hidden = false;
   $('pause').hidden = true;
+  net.end();
   if (online) { show('room'); net.send({ t: 'lobby' }); } else show('home');
 };
 /** @param {number} track @param {number} character @param {number} laps cup: 1..4 = the engine's arcade cup (solo) */
@@ -274,7 +278,7 @@ function startRace(track, character, laps, cup = 0) {
   $('loading').hidden = false;
   hideLoadingWhenReady();
   $('canvas').focus();
-  Module._WebRace_Start(track | (character << 8) | (laps << 16) | (cup << 24));
+  Module._WebRace_Start?.(track | (character << 8) | (laps << 16) | (cup << 24));
 }
 
 // characters: 4×4 buttons; online, characters taken by someone else are locked
@@ -335,7 +339,7 @@ function connect(code, create) {
   $('host').disabled = $('join').disabled = true;
   net.connect(playerName(), code, create);
 }
-$('host').onclick = () => connect(Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join(''), true);
+$('host').onclick = () => connect(Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[b % 24]).join(''), true);
 $('join').onclick = () => connect($('code').value.trim().toUpperCase(), false);
 $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('join').disabled) $('join').click(); });
 
@@ -472,7 +476,7 @@ const volumeInput = $('volume');
 volumeInput.value = localStorage.getItem('ctr-volume') ?? '100';
 let muted = localStorage.getItem('ctr-muted') === '1';
 function applyVolume() {
-  Module._WebRace_SetVolume(muted ? 0 : Number(volumeInput.value));
+  Module._WebRace_SetVolume?.(muted ? 0 : Number(volumeInput.value));
   $('mute').textContent = muted ? '🔇' : '🔊';
   $('mute').title = muted ? 'Unmute' : 'Mute';
   $('mute').setAttribute('aria-pressed', String(muted));
@@ -546,12 +550,15 @@ $('copy').onclick = () => {
 };
 
 // Remove the loading screen once the engine has started, then finished, loading the track.
+/** @type {ReturnType<typeof setInterval> | undefined} cleared when done, or if the engine aborts mid-load */
+let loadingTimer;
 function hideLoadingWhenReady() {
   let seenLoading = false;
-  const timer = setInterval(() => {
-    const loading = Module._WebRace_IsLoading();
+  clearInterval(loadingTimer);
+  loadingTimer = setInterval(() => {
+    const loading = Module._WebRace_IsLoading?.();
     if (loading) seenLoading = true;
-    else if (seenLoading) { clearInterval(timer); $('loading').hidden = true; $('canvas').focus(); }
+    else if (seenLoading) { clearInterval(loadingTimer); $('loading').hidden = true; $('canvas').focus(); }
   }, 250);
 }
 
@@ -625,14 +632,14 @@ addEventListener('keydown', (e) => {
 /** @param {string} code */
 function keyIcon(code) {
   const label = keyLabels?.get(code);
-  const name = KEY_ICONS[code] ?? (LETTER_ICONS.has(label) ? label : code.replace(/^Key/, '').toLowerCase());
+  const name = KEY_ICONS[code] ?? (label && LETTER_ICONS.has(label) ? label : code.replace(/^Key/, '').toLowerCase());
   return icon('keyboard_' + name, label?.toUpperCase() ?? code);
 }
 /** @param {string} spec */
 function keyIcons(spec) {
   const [layout, action] = /** @type {['race' | 'menu', Action]} */ (spec.split(':'));
   // the right Shift is the same action as the left one: not shown
-  return (action ? pads.KEYS[layout][action].filter((k) => k !== 'ShiftRight') : [spec]).map(keyIcon);
+  return (action ? (pads.KEYS[layout][action] ?? []).filter((k) => k !== 'ShiftRight') : [spec]).map(keyIcon);
 }
 
 /** @param {string} name @param {string} alt */
@@ -676,7 +683,7 @@ function renderControls() {
     const [label, gp, keys] = c;
     const cells = [document.createElement('td'), document.createElement('td'), document.createElement('td')];
     cells[0].textContent = label;
-    if (pad) cells[1].append(...gp.map((a) => icon(ICONS[fam][a], a)));
+    if (pad && fam) cells[1].append(...gp.map((a) => icon(ICONS[fam][a], a)));
     if (!isTouch()) cells[2].append(...keys.flatMap(keyIcons));
     else if (label === 'Fullscreen') cells[2].textContent = '⛶';
     else cells[2].append(...(TOUCH_ICONS[label] ?? []).map((a) => icon(ICONS.playstation[a] ?? a, a)));

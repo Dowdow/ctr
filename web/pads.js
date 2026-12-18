@@ -33,7 +33,17 @@ const pads = (() => {
   /** @type {() => Record<string, Layout>} */
   const profiles = () => (typeof PAD_PROFILES === 'object' ? PAD_PROFILES : {});
   /** @param {Gamepad} pad @returns {Layout | null} */
-  const saved = (pad) => { try { return JSON.parse(localStorage.getItem('ctr-pad:' + pad.id)); } catch { return null; } };
+  const saved = (pad) => {
+    if (!savedLayouts.has(pad.id)) {
+      let map = null;
+      try { map = JSON.parse(localStorage.getItem('ctr-pad:' + pad.id) ?? 'null'); } catch { /* not ours: the default layout */ }
+      savedLayouts.set(pad.id, map);
+    }
+    return savedLayouts.get(pad.id) ?? null;
+  };
+  /** @type {Map<string, Layout | null>} player remaps by pad id, read once (pads are read every vblank) */
+  const savedLayouts = new Map();
+  addEventListener('storage', () => savedLayouts.clear()); // remapped in another tab
   /** @param {Gamepad} pad */
   const source = (pad) => saved(pad) ? 'custom' : pad.mapping === 'standard' ? 'standard' : profiles()[usbId(pad.id)] ? 'profile' : 'guess';
   /** @param {Gamepad} pad @returns {Layout} */
@@ -224,7 +234,7 @@ const pads = (() => {
       const map = layout(pad);
       let held = CONNECTED;
       for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[/** @type {Action} */ (action)], /** @type {Action} */ (action))) held |= bit;
-      const [lx, ly, rx, ry] = (map.sticks || STANDARD.sticks).map((i) => stickByte(pad.axes[i]));
+      const [lx, ly, rx, ry] = (map.sticks || [0, 1, 2, 3]).map((i) => stickByte(pad.axes[i]));
       out[slot * 2] |= held;
       if (slot > 0 || !touchStick) out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
     });
@@ -244,7 +254,7 @@ const pads = (() => {
     /** @param {boolean} save */
     const finish = (save) => {
       remapping = false;
-      if (save) localStorage.setItem('ctr-pad:' + pad.id, JSON.stringify(map));
+      if (save) { localStorage.setItem('ctr-pad:' + pad.id, JSON.stringify(map)); savedLayouts.delete(pad.id); }
       onDone();
     };
     const tick = () => {
@@ -268,7 +278,7 @@ const pads = (() => {
     return { cancel: () => finish(false), skip: () => { if (++step === REMAP_ORDER.length) finish(true); } };
   }
   /** @param {Gamepad} pad */
-  const reset = (pad) => localStorage.removeItem('ctr-pad:' + pad.id);
+  const reset = (pad) => { localStorage.removeItem('ctr-pad:' + pad.id); savedLayouts.delete(pad.id); };
   // One entry for web/pad-profiles.js, from the player's saved layout.
   /** @param {Gamepad} pad */
   const profileText = (pad) => `  // ${pad.id}. Checked: ${navigator.userAgent.match(/(Firefox|Chrome)\/\d+/)?.[0] ?? 'browser?'}\n` +

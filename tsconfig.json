@@ -2,7 +2,7 @@
   // Type check of the page's plain JavaScript (JSDoc types), nothing is compiled: scripts/typecheck.sh
   "compilerOptions": {
     "allowJs": true, "checkJs": true, "noEmit": true,
-    "strict": false, "noImplicitAny": true,
+    "strict": false, "noImplicitAny": true, "strictNullChecks": true, // not the rest of strict
     "target": "es2022", "lib": ["es2022", "dom", "dom.iterable"],
     "types": []
   },

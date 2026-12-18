@@ -6,6 +6,11 @@ const URL_PARAMS = new URLSearchParams(location.search); // read at load: the pa
 const NEUTRAL = /** @type {Pad} */ ([0, 0x8080]);   // no button, sticks centred
 const GONE = /** @type {Pad} */ ([0x80000000, 0x8080]); // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
 const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
+// Frames ahead of the one played that a peer's input or hash may be for (20 s): a real peer is at most a few frames
+// ahead (it can't play a frame without our input for it); anything further is dropped, or a hostile peer could fill
+// the page's memory with frames it never plays.
+const MAX_AHEAD = 600;
+const MAX_HUMANS = 8;          // src/web_race.c holds 8 drivers' pads
 
 // ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
 // tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
@@ -99,6 +104,7 @@ const net = {
   leave() { const ws = this.ws; this.ws = null; this.slot = -1; this.stopPing(); ws?.close(); this.alone(); },
   stopPing() { clearInterval(this.pinger); this.ping = null; },
   // src/web_platform.c: hidden during an online race with another human still in it (alone, nobody waits for us)
+  // driverOf is set from "start" until end(): a race is running
   hiddenRace() { return document.hidden && !!this.ws && !!this.driverOf && [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d)); },
   /** @param {object} msg */
   send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
@@ -109,7 +115,7 @@ const net = {
     else if (m.t === 'room') this.onRoom?.(m);
     else if (m.t === 'error') this.onError?.(m.message);
     else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty); this.onStart?.(m); }
-    else if (m.t === 'left') { const d = this.driverOf.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
+    else if (m.t === 'left') { const d = this.driverOf?.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
     else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
     else if (m.t === 'pong' && typeof m.id === 'number') this.ping = Math.round(performance.now() - m.id);
   },
@@ -117,6 +123,7 @@ const net = {
   // --- lockstep -----------------------------------------------------------------
   /** @param {RosterEntry[]} roster */
   begin(roster, delay = 3, testMode = false, cheats = 0, difficulty = 1) {
+    roster = roster.slice(0, MAX_HUMANS);
     this.delay = delay;
     this.testItems = testMode && URL_PARAMS.has('testitems');
     this.testFinish = testMode ? Number(URL_PARAMS.get('testfinish')) || 0 : 0;
@@ -131,6 +138,9 @@ const net = {
     this.myHashes = new Map(); this.theirHashes = [];
     for (let f = 0; f < delay; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
   },
+  // back in the lobby (web/boot.js, Module.ctrLobby): no race is running any more (a hidden tab in the room must not
+  // keep the race's real-time mode, src/web_platform.c), and inputs or departures for it no longer matter
+  end() { this.driverOf = null; this.inputs = new Map(); this.theirHashes = []; },
   // connection lost: the other humans are treated as gone after their last input, so a race in progress goes on
   alone() {
     if (!this.driverOf) return;
@@ -148,9 +158,11 @@ const net = {
     const frame = dv.getUint32(1, true);
     // the first input for a frame is the one: a second one could reach some clients before they play the frame
     // and others after (desync); one for a frame already played would never be removed
-    if (frame <= this.played || this.inputs.get(frame)?.[d]) return;
-    if (!this.inputs.has(frame)) this.inputs.set(frame, []);
-    this.inputs.get(frame)[d] = [dv.getUint32(5, true), dv.getUint32(9, true)];
+    if (frame <= this.played || frame > this.played + MAX_AHEAD || this.inputs.get(frame)?.[d]) return;
+    const row = this.inputs.get(frame) ?? [];
+    this.inputs.set(frame, row);
+    // PSX buttons (16 bits) and the left stick (2 bytes) only: the GONE flag is set by this page, never by a peer
+    row[d] = [dv.getUint32(5, true) & 0xffff, dv.getUint32(9, true) & 0xffff];
     this.lastFrom.set(d, Math.max(frame, this.lastFrom.get(d) ?? 0));
     this.waiter?.();
   },
@@ -161,8 +173,9 @@ const net = {
     const target = f + this.delay;
     if (target > this.lastSent) {
       this.lastSent = target;
-      if (!this.inputs.has(target)) this.inputs.set(target, []);
-      this.inputs.get(target)[this.race.me] = [buttons, sticks];
+      const row = this.inputs.get(target) ?? [];
+      this.inputs.set(target, row);
+      row[this.race.me] = [buttons, sticks];
       const out = new DataView(new ArrayBuffer(12));
       out.setUint32(0, target, true); out.setUint32(4, buttons, true); out.setUint32(8, sticks, true);
       this.ws?.send(out.buffer);
@@ -175,7 +188,7 @@ const net = {
     const flat = new Uint32Array(this.race.humans * 2);
     for (let d = 0; d < this.race.humans; d++) {
       // disconnected: a relayed input that never came (the server drops messages for a full queue) won't come
-      const v = row[d] || ((this.left.has(d) && f > this.left.get(d)) || (!this.ws && d !== this.race.me) ? GONE : null);
+      const v = row[d] || (f > (this.left.get(d) ?? Infinity) || (!this.ws && d !== this.race.me) ? GONE : null);
       if (!v) return null;
       flat[d * 2] = v[0]; flat[d * 2 + 1] = v[1];
     }
@@ -201,12 +214,13 @@ const net = {
     h >>>= 0;
     this.myHashes.set(f, h);
     this.send({ t: 'hash', frame: f, hash: h });
-    this.theirHashes = this.theirHashes.filter((x) => !this.compare(x));
+    // compared now, or too old to ever be (a frame this page never hashes)
+    this.theirHashes = this.theirHashes.filter((x) => !this.compare(x) && x.frame > f - MAX_AHEAD);
   },
   /** @param {number} slot @param {number} frame @param {number} hash */
   checkHash(slot, frame, hash) {
     const x = { slot, frame, hash };
-    if (!this.compare(x)) this.theirHashes.push(x);
+    if (this.driverOf && frame <= this.played + MAX_AHEAD && !this.compare(x)) this.theirHashes.push(x);
   },
   /** @param {Hash} x */
   compare({ slot, frame, hash }) {

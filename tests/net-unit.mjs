@@ -5,7 +5,7 @@ import vm from 'vm';
 const fail = (m) => { console.error(`FAIL ${m}`); process.exit(1); };
 const ok = (m) => console.log(`ok   ${m}`);
 
-const ctx = { location: { search: '', protocol: 'http:', host: 'x' }, URLSearchParams, console, Map, Uint32Array, DataView, ArrayBuffer };
+const ctx = { location: { search: '', protocol: 'http:', host: 'x' }, document: { hidden: false }, URLSearchParams, console, Map, Uint32Array, DataView, ArrayBuffer, Infinity, WebSocket: { OPEN: 1 } };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(process.argv[2] || 'web/net.js', 'utf8') + '\nglobalThis.net = net;', ctx);
 const { net } = ctx;
@@ -18,6 +18,12 @@ const relayed = (slot, frame, buttons) => {
 
 net.slot = 0;
 net.ws = { send() {}, close() {}, readyState: 1 }; // connected (without a socket, the others count as gone)
+
+// someone leaves the room before any race: nothing to do (it threw: driverOf was still null)
+net.onText({ t: 'left', slot: 3, after: 0 });
+net.checkHash(3, 30, 1);
+if (net.theirHashes.length) fail('hash kept outside a race');
+ok('departure and hash before the first race ignored');
 net.begin([{ slot: 0, character: 0 }, { slot: 5, character: 1 }], 3);
 if (net.race.me !== 0 || net.race.humans !== 2) fail('roster');
 
@@ -49,4 +55,34 @@ net.onInput(relayed(5, 5, 9));
 if (net.frame(5, 0, 0x8080)?.[2] !== 9) fail('input sent before leaving not played');
 if ((net.frame(6, 0, 0x8080)?.[2] >>> 0) !== 0x80000000) fail('no GONE flag after the last frame');
 ok('a human who left: its inputs until it left, then GONE');
+
+// hostile peer (a modified page: the server relays whatever it sends)
+net.begin([{ slot: 0, character: 0 }, { slot: 5, character: 1 }], 3);
+for (let f = 0; f < 10; f++) { net.onInput(relayed(5, f + 3, 0)); net.frame(f, 0, 0x8080); }
+net.onInput(relayed(5, 13, 0xffffffff));
+if (net.inputs.get(13)[1][0] !== 0xffff) fail(`peer input not cut to the PSX buttons: ${net.inputs.get(13)[1][0].toString(16)}`);
+ok('peer buttons cut to the 16 PSX bits: a peer can\'t set the GONE flag (its kart handed to the AI)');
+const before = net.inputs.size;
+for (let f = 0; f < 50; f++) net.onInput(relayed(5, 100000 + f * 1000, 1));
+if (net.inputs.size !== before) fail('inputs for far future frames kept');
+for (let f = 0; f < 50; f++) net.checkHash(5, 1000000 + f * 30, 1);
+if (net.theirHashes.length) fail('hashes for far future frames kept');
+net.checkHash(5, 300, 1); // a real one, ahead of us
+net.hash(1000, 1);        // we are far past it and never hashed frame 300: dropped
+if (net.theirHashes.length) fail('old hash never compared kept');
+ok('far future inputs and hashes dropped, old hashes forgotten');
+net.begin(Array.from({ length: 12 }, (_, i) => ({ slot: i, character: i })), 3);
+if (net.race.humans !== 8) fail(`roster of 12 gave ${net.race.humans} humans (the engine holds 8)`);
+ok('roster cut to 8 humans');
+
+// back in the room: no race runs, a hidden tab must not keep the race's real-time mode (busy loop, sound)
+net.begin([{ slot: 0, character: 0 }, { slot: 5, character: 1 }], 3);
+ctx.document.hidden = true;
+if (!net.hiddenRace()) fail('hidden during a race with another human: not seen');
+net.end();
+if (net.hiddenRace()) fail('hidden in the room after a race: still taken for a race');
+net.onText({ t: 'left', slot: 5, after: 9 });
+net.onInput(relayed(5, 20, 1));
+if (net.left.size || net.inputs.size) fail('departure or input kept after the race');
+ok('after the race (end): not racing, departures and inputs ignored');
 console.log('all net.js checks passed');

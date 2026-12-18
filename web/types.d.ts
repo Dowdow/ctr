@@ -4,8 +4,8 @@
 /** The page's Module (web/boot.js) once ctr_web.js has filled it in. Only the members the page uses. */
 interface CtrModule {
   canvas: HTMLElement;
-  ctrNet: unknown;
-  ctrPads: unknown;
+  ctrNet: typeof net;
+  ctrPads: typeof pads;
   preRun: (() => void)[];
   print: (text: string) => void;
   printErr: (text: string) => void;
@@ -16,7 +16,7 @@ interface CtrModule {
   /** src/web_icons.c: one lobby icon (kind 0 = character, 1 = track level ID), w x h RGBA */
   ctrIcon?: (kind: number, index: number, w: number, h: number, rgba: Uint8Array) => void;
   /** set by the page, called by the engine with the local pad's taps during an online race (WebNet_JsMenu) */
-  ctrPauseMenu?: (tapped: number) => void;
+  ctrPauseMenu?: (tapped: number) => number;
   /** set by the page at Start, read by the engine for every disc sector (src/web_disc.c) */
   ctrDisc?: ReturnType<typeof discReader>;
   /** most times the PSX resolution the engine draws at (src/web_platform.c), 8 when unset */

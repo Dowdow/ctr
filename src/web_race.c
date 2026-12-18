@@ -74,9 +74,17 @@ internal void WebNet_ReadRace(int localCharacter)
 	g_netHumans = WebNet_JsHumans();
 	if (g_netHumans > 8) // g_netPads / g_netChars hold 8 drivers
 		g_netHumans = 8;
+	if (g_netHumans < 1)
+		g_netHumans = 1;
+	// values from the page (the server's roster): kept in range, they index engine tables
 	g_netMe = WebNet_JsMe();
+	if (g_netMe < 0 || g_netMe >= g_netHumans)
+		g_netMe = 0;
 	for (int i = 0; i < g_netHumans; i++)
-		g_netChars[i] = (s16)WebNet_JsCharacter(i);
+	{
+		const int c = WebNet_JsCharacter(i);
+		g_netChars[i] = (s16)(c >= 0 && c < 16 ? c : 0);
+	}
 	if (g_netHumans > 1)
 		g_characterIDs[0] = g_netChars[0]; // driver 0's character picks the arcade model pack
 }
