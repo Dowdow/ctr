@@ -21,9 +21,11 @@ check() {
 
 # its own server: the browser tests restart ctr-web
 docker rm -f ctr-web-srv >/dev/null 2>&1
-docker run -d --name ctr-web-srv --network ctrnet ctr:web >/dev/null
+# trusted proxy: the test picks its X-Forwarded-For addresses (Docker networks are in 172.16.0.0/12)
+docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:web >/dev/null
 {
   check typecheck scripts/typecheck.sh
+  check server-unit docker build -q --target server-test .
   check net-unit docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
   check server docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
   docker rm -f ctr-web-srv >/dev/null 2>&1

@@ -30,6 +30,8 @@ services:
     image: ghcr.io/dowdow/ctr:latest
     ports: ["8080:8080"]        # or "127.0.0.1:8080:8080" if the reverse proxy runs on the same machine
     restart: unless-stopped
+    environment:
+      TRUSTED_PROXIES: 172.16.0.0/12   # your reverse proxy's address (here: any Docker network); remove without a proxy
     # optional hardening, the server writes nothing and needs no privilege
     read_only: true
     cap_drop: [ALL]
@@ -43,16 +45,21 @@ Environment variables:
 | `PORT` | `8080` | port the server listens on (inside the container) |
 | `ROOT` | `public` | folder of the static files (relative to `/app`), only useful to serve a modified page |
 | `MAX_ROOMS` | `64` | rooms open at the same time (8 players each), new rooms are refused beyond |
+| `MAX_ROOMS_PER_ADDRESS` | `4` | rooms open at the same time created from one address (an IPv6 /64 counts as one) |
+| `TRUSTED_PROXIES` | unset | addresses or ranges of your reverse proxies, e.g. `172.16.0.0/12` (Docker networks) or `192.168.1.10`, comma separated: only their `X-Forwarded-For` is read. **Set it behind a reverse proxy**, else every player counts as the proxy's address (one shared limit for everyone) |
 | `INPUT_DELAY` | `3` | online input delay in frames (1–15, 1 frame ≈ 33 ms): raise it if races stutter over a slow connection |
 | `CTR_TEST_MODE` | unset | tests only: `1` lets pages use their simulation test switches; leave unset in production |
 
 The container runs as `nobody`, has a Docker healthcheck and stops cleanly on `docker stop`.
-`docker logs` shows one line per player joining or leaving a room.
+`docker logs` shows one line per player joining or leaving a room, and each refusal, with the player's address.
 The server sends a strict Content-Security-Policy and `nosniff` / `no-referrer` headers; add HSTS on the reverse proxy.
 A client flooding messages (more than 600 in 5 s, a race needs about 30 per second) is disconnected, and so is a player
 who sends no input for 30 s during a race (a frozen page would make the others wait).
 Room codes are short: an address that tries 10 unknown codes in a minute can't join any room until the minute ends.
-Behind a reverse proxy on a private network, the player's address is the last one the proxy adds to `X-Forwarded-For`.
+Behind a reverse proxy listed in `TRUSTED_PROXIES`, the player's address is the last one the proxy adds to
+`X-Forwarded-For` (without it the header is ignored: anyone could send one, and the log says so once).
+WebSockets opened by another site's page are refused: the browser's `Origin` must match the `Host` the proxy forwards
+(`proxy_set_header Host $host`, as below), or its `X-Forwarded-Host`.
 
 ### Behind a reverse proxy (HTTPS)
 
@@ -77,7 +84,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # per-player limits (unknown room codes)
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # per-player limits: set TRUSTED_PROXIES on the container
     }
 }
 ```

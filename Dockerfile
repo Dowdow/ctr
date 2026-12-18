@@ -51,6 +51,11 @@ WORKDIR /server
 COPY server/ ./
 RUN cargo build --release --locked && cargo about generate --locked about.hbs -o rust-crates.txt
 
+# --- Server unit tests (server/tests/, no network): docker build --target server-test . ---
+# Not part of the prod image; scripts/test-all.sh and the CI build this target.
+FROM server-build AS server-test
+RUN cargo test --release --locked
+
 # --- Final image (dev and prod): server + page + wasm, no game data --------------
 FROM alpine:3.25 AS prod
 WORKDIR /app

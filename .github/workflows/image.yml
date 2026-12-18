@@ -59,10 +59,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # server rules without a network (server/tests/), from the build cache of the image above
+      - name: Server unit tests
+        run: docker build --target server-test .
+
       - name: Test the server
         run: |
           docker network create ctrnet
-          docker run -d --name ctr-web --network ctrnet ctr:ci
+          docker run -d --name ctr-web --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:ci
           sleep 1
           docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
           docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js

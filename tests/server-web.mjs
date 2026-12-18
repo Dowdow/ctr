@@ -1,6 +1,9 @@
 // Server test (no browser, no disc): rooms and race rules, limits (oversized messages, floods, silent clients,
-// racers sending no input, unknown room codes), headers. ~50 s.
+// racers sending no input, unknown room codes, rooms per address, cross-origin sockets), headers. ~50 s.
+// The rules alone are unit tested in server/tests/ (no network); this one checks the running server from outside.
 // Usage: node server-web.mjs ws://host:port   (Node >= 22, global WebSocket)
+// The server must run as in production, plus TRUSTED_PROXIES covering this container's address (the test plays the
+// reverse proxy to pick its X-Forwarded-For addresses) and without CTR_TEST_MODE.
 import net from 'net';
 const base = process.argv[2] || 'ws://localhost:8080';
 const fail = (m) => { console.error(`FAIL ${m}`); process.exit(1); };
@@ -76,6 +79,7 @@ await new Promise((r) => setTimeout(r, 500));
 if (host.inputs.length) fail('input relayed from a player in the lobby');
 host.send(JSON.stringify({ t: 'start' }));
 await until('race started', () => [host, guest].every((ws) => ws.msgs.some((m) => m.t === 'start' && m.roster.length === 2)), 3000);
+if (host.msgs.find((m) => m.t === 'start').testMode !== false) fail('test mode is on (CTR_TEST_MODE): pages could use their test switches');
 guest.send(input(3));
 await until('race input relayed with the sender slot', () => host.inputs.some((b) => b.length === 13 && b[0] === 1 && b[1] === 3), 3000);
 host.send(JSON.stringify({ t: 'start' }));
@@ -176,7 +180,7 @@ if (host.readyState !== WebSocket.OPEN) fail('host dropped by the flood');
 ok('flooding client dropped, host kept');
 
 const page = await fetch(`${http}/`);
-for (const h of ['content-security-policy', 'x-content-type-options', 'referrer-policy'])
+for (const h of ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'permissions-policy'])
   if (!page.headers.get(h)) fail(`missing header ${h}`);
 ok('security headers present');
 
@@ -206,5 +210,23 @@ if (tries !== 10) fail(`unknown room codes: refused after ${tries} tries instead
 if (!/Too many/.test(await rawJoin(`/ws?room=${room}&name=Guess&v=${build}`, fakeIp))) fail('existing room joined after too many tries');
 if (/Too many/.test(await rawJoin(`/ws?room=${room}&name=Other&v=${build}`, 'X-Forwarded-For: 198.51.100.255\r\n'))) fail('another address refused');
 ok('unknown room codes: 10 tries per address, then refused (address from X-Forwarded-For)');
+
+// rooms per address (4 by default): one client can't take every room of the server. Each raw socket stays open 2 s.
+{
+  const from = `X-Forwarded-For: 198.51.100.${1 + Math.floor(Math.random() * 254)}\r\n`;
+  const answers = await Promise.all([...Array(5)].map(() => rawJoin(`/ws?room=${code()}&name=Hoarder&v=${build}&create=1`, from)));
+  const refused = answers.filter((a) => /Too many rooms/.test(a)).length;
+  if (refused !== 1) fail(`rooms per address: ${refused} of 5 refused instead of 1`);
+  // IPv6: counted per /64 (a home has billions of addresses)
+  const prefix = `X-Forwarded-For: 2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1`;
+  const answers6 = await Promise.all([...Array(5)].map((_, i) => rawJoin(`/ws?room=${code()}&name=Hoarder&v=${build}&create=1`, `${prefix}::${i + 1}\r\n`)));
+  if (answers6.filter((a) => /Too many rooms/.test(a)).length !== 1) fail('rooms per address: an IPv6 /64 is not one address');
+  ok('rooms per address: the 5th refused, IPv6 counted per /64');
+}
+
+// a WebSocket opened by another site's page (its visitors' browsers) is refused before it reaches a room
+if (!/^HTTP\/1.1 403/.test(await rawJoin(`/ws?room=${room}&name=Evil&v=${build}`, 'Origin: https://evil.example\r\n'))) fail('cross-origin WebSocket accepted');
+if (!/^HTTP\/1.1 101/.test(await rawJoin(`/ws?room=${room}&name=Same&v=${build}`, 'Origin: http://x\r\n'))) fail('same-origin WebSocket refused');
+ok('cross-origin WebSocket refused, same origin accepted');
 host.close();
 console.log('all server checks passed');
