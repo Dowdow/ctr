@@ -425,7 +425,7 @@ index 1693d02..33194a2 100644
  
  		trackDirection = &trackDir;
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index d9c5757..fc76db7 100644
+index d89ba9f..2e7a633 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
 @@ -237,7 +237,7 @@ void UI_RenderFrame_Racing(void)
@@ -437,7 +437,7 @@ index d9c5757..fc76db7 100644
  			{
  				// if & 8, remove bit 8,
  				// if !& 8, add bit 8,
-@@ -580,7 +580,7 @@ void UI_RenderFrame_Racing(void)
+@@ -585,7 +585,7 @@ void UI_RenderFrame_Racing(void)
  
  			if (((GAME_TRACKER->gameMode1 & (ARCADE_MODE | ADVENTURE_MODE)) != 0) && ((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0))
  			{
@@ -446,7 +446,7 @@ index d9c5757..fc76db7 100644
  			}
  
  			gameMode1 = GAME_TRACKER->gameMode1;
-@@ -715,7 +715,7 @@ void UI_RenderFrame_Racing(void)
+@@ -720,7 +720,7 @@ void UI_RenderFrame_Racing(void)
  
  		if (gGT->numPlyrCurrGame == 1)
  		{
@@ -455,7 +455,7 @@ index d9c5757..fc76db7 100644
  
  			turboThread = 0;
  
-@@ -929,7 +929,7 @@ void UI_RenderFrame_Racing(void)
+@@ -934,7 +934,7 @@ void UI_RenderFrame_Racing(void)
  
  	for (i = 0; i < (int)GAME_TRACKER->numPlyrCurrGame; i++)
  	{

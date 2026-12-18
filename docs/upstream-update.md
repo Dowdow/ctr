@@ -49,6 +49,10 @@ What the first update needed (typical cases):
   `226_00_DrawLevelOvr1P.c` → `RenderLevel/DrawLevel_NativeScratch.c`): grep for a distinctive line
   of the hunk (comment, constant) in `.patch-work/game`.
 - a hunk whose context lost a line (a removed barrier macro): redo the same one-line change.
+- **patch 008's comment-only hunks in `game/UI/UI_RenderFrame.c` fail**: they guard the Wumpa / jump meter block
+  that `src/web_race.c` (`WebNet_HudSimulationForOthers`) mirrors for the other online humans. Report upstream's
+  change into that function, then move the comments. The build applies patches with `--fuzz=0`, so this never
+  passes silently.
 - **a hunk can apply in the wrong place without any error**: `start` lists every hunk applied with fuzz
   (`FUZZY hunk in …`); open each one and check it sits where the change belongs. Second update (2026-12-18):
   upstream re-indented the bot rank block of `BOTS_ThTick_Drive`, and the `CTR_BOT_RANK` line of patch 011

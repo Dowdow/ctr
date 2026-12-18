@@ -208,7 +208,7 @@ const net = {
   /** @param {number[]} order */
   result(order) { this.send({ t: 'result', order }); },
 
-  // --- desync detection: every client hashes the karts' positions every 30 frames ---
+  // --- desync detection: every 30 frames each client hashes its simulation snapshot (src/web_race.c, WebNet_Hash) ---
   /** @param {number} f @param {number} h */
   hash(f, h) {
     h >>>= 0;

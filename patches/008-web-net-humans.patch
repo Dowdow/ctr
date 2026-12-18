@@ -75,7 +75,7 @@ index 23f43f8..fd0bfae 100644
  			// Start new frame (ClearOTagR)
  			MainFrame_ResetDB(GAME_TRACKER, g_gamepadsPtr);
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index 8c66cc1..0b43020 100644
+index 8c66cc1..e305f16 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
 @@ -276,6 +276,9 @@ void UI_RenderFrame_Racing(void)
@@ -88,7 +88,47 @@ index 8c66cc1..0b43020 100644
  	CTR_PSX_OBSERVE_VALUE(unusedZero);
  	CTR_PSX_OBSERVE_VALUE(unusedZero);
  
-@@ -688,7 +691,12 @@ void UI_RenderFrame_Racing(void)
+@@ -323,6 +326,7 @@ void UI_RenderFrame_Racing(void)
+ 			if ((GAME_TRACKER->gameMode1 & PAUSE_ALL) == 0)
+ 			{
+ 				// execute Jump meter and landing boost processes
++				// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
+ 				UI_JumpMeter_Update(playerStruct);
+ 			}
+ 
+@@ -363,6 +367,7 @@ void UI_RenderFrame_Racing(void)
+ 			// If game is not paused
+ 			if ((GAME_TRACKER->gameMode1 & PAUSE_ALL) == 0)
+ 			{
++				// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
+ 				if (playerStruct->PickupWumpaHUD.numCollected != 0)
+ 				{
+ 					struct Icon **iconPtrArray;
+@@ -377,6 +382,7 @@ void UI_RenderFrame_Racing(void)
+ 						              hud[UI_HUD_SLOT_FRUIT_MODEL].x, hud[UI_HUD_SLOT_FRUIT_MODEL].y, playerStruct->PickupWumpaHUD.cooldown, 5);
+ 
+ 						// subtract one from timer
++						// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
+ 						playerStruct->PickupWumpaHUD.cooldown--;
+ 					}
+ 					else
+@@ -389,6 +395,7 @@ void UI_RenderFrame_Racing(void)
+ 						    // If you're not in Adventure Arena
+ 						    ((GAME_TRACKER->gameMode1 & ADVENTURE_ARENA) == 0))
+ 						{
++							// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
+ 							RB_Player_ModifyWumpa(playerStruct, 1);
+ 						}
+ 
+@@ -398,6 +405,7 @@ void UI_RenderFrame_Racing(void)
+ 						// if timer is already running, set new timer value
+ 						if (playerStruct->PickupWumpaHUD.numCollected != 0)
+ 						{
++							// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
+ 							playerStruct->PickupWumpaHUD.cooldown = 5;
+ 						}
+ 					}
+@@ -688,7 +696,12 @@ void UI_RenderFrame_Racing(void)
  
  			offset += UI_HUD_SLOT_COUNT;
  

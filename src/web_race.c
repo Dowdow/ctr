@@ -404,25 +404,13 @@ internal struct Thread *WebNet_HudThread(struct Thread *first)
 	return first;
 }
 
-internal u32 WebNet_Hash(void)
-{
-	u32 h = 2166136261u ^ (u32)randomNumber;
-	for (int i = 0; i < 8; i++)
-	{
-		struct Driver *d = GAME_TRACKER->drivers[i];
-		if (!d) continue;
-		h = (h ^ (u32)d->posCurr.x) * 16777619u;
-		h = (h ^ (u32)d->posCurr.y) * 16777619u;
-		h = (h ^ (u32)d->posCurr.z) * 16777619u;
-	}
-	return h;
-}
+#define WEBNET_SNAPSHOT_LEN (17 + 8 * 17)
 
-// Field order must match TRACE_FIELDS in web/net.js.
-internal void WebNet_Trace(void)
+// The simulation state every client must agree on: RNGs, pools, per-driver fields. Field order must match
+// TRACE_FIELDS in web/net.js. Fields that legitimately differ per client (audio flags, local HUD) are masked.
+internal int WebNet_Snapshot(u32 v[WEBNET_SNAPSHOT_LEN])
 {
 	struct GameTracker *gt = GAME_TRACKER;
-	u32 v[17 + 8 * 17];
 	int n = 0;
 	v[n++] = (u32)randomNumber;
 	v[n++] = PSX_BIOS_GetRandSeed();
@@ -462,7 +450,25 @@ internal void WebNet_Trace(void)
 		v[n++] = d ? (u32)d->botData.botAccel : 0; // start-line acceleration and path: drawn from the RNGs at load
 		v[n++] = d ? (u32)d->botData.botPath : 0;
 	}
-	WebNet_JsTrace(g_netFrame, v, n);
+	return n;
+}
+
+// Desync check every 30 frames (web/net.js compares the players' hashes): FNV-1a over the whole snapshot, so a
+// difference in items, Wumpa fruit, RNGs or pools shows up too, not only once karts drive apart.
+internal u32 WebNet_Hash(void)
+{
+	u32 v[WEBNET_SNAPSHOT_LEN], h = 2166136261u;
+	const int n = WebNet_Snapshot(v);
+	for (int i = 0; i < n; i++)
+		h = (h ^ v[i]) * 16777619u;
+	return h;
+}
+
+// ?trace: the snapshot of every frame, compared by tests/net-web.mjs.
+internal void WebNet_Trace(void)
+{
+	u32 v[WEBNET_SNAPSHOT_LEN];
+	WebNet_JsTrace(g_netFrame, v, WebNet_Snapshot(v));
 }
 
 // Right after the engine decoded the local pads (patch 008, MainMain.c): replace every human's pad

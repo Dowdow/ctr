@@ -405,7 +405,7 @@ index 20307b8..96c1dfb 100644
  				if (
  				    // if this is lap 1, and if lap 1 should flash
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index 0b43020..d9c5757 100644
+index e305f16..d89ba9f 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
 @@ -300,7 +300,7 @@ void UI_RenderFrame_Racing(void)
@@ -417,7 +417,7 @@ index 0b43020..d9c5757 100644
  
  					// if "Time on clock" last 0xXX u8 is greater than 0x80 and less than 0xFF
  					if ((GAME_TRACKER->elapsedEventTime & 0x80) != 0)
-@@ -930,7 +930,7 @@ void UI_RenderFrame_Racing(void)
+@@ -935,7 +935,7 @@ void UI_RenderFrame_Racing(void)
  	for (i = 0; i < (int)GAME_TRACKER->numPlyrCurrGame; i++)
  	{
  		struct Driver *d = GAME_TRACKER->drivers[i];
