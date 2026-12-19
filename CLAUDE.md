@@ -173,7 +173,7 @@ Closed on 2026-12-19 for the beta, each with its reason, so they are not reopene
 
 ## Roadmap and releases
 
-- Releases and what each one brought: `CHANGELOG.md` (keep its "Unreleased" section up to date with each commit).
+- Releases and what each one brought: `CHANGELOG.md` (add an "Unreleased" section on top for the next changes, renamed to the version when tagged).
 - `0.13.0` is the official beta: during the beta the user brings new ideas from their tests; `1.0.0` decided from them.
 - Adventure mode: dropped for good (user's decision, 2026-12-19): the project offers races only, online or solo. Anyone who wants it can build it in their own fork.
 - Hosting: image `ghcr.io/dowdow/ctr` built by `.github/workflows/image.yml`: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.

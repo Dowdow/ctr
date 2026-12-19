@@ -3,7 +3,7 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
-## Unreleased (0.13.0, the beta)
+## 0.13.0 (2026-12-19), the beta
 
 - Upstream updated `654b71bd6` → `3e2c68d27` in three tested steps (patches 010/011 fixed); `apply-patches.sh` refuses fuzzy hunks.
 - Phones: the touch stick accelerates, drift stick (out of its circle = boost), a race covers the window
