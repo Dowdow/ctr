@@ -3,11 +3,25 @@
 // is driver n-1 (driver IDs 4..7 hit the engine's 4-player tables).
 // Checks lockstep through the console ("[net] in sync" / "[net] DESYNC") and captures both screens.
 // Usage: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
+
+import fs from 'node:fs';
 import { chromium } from 'playwright';
-import fs from 'fs';
+
 const [url, bin, secs = '40', out = '/out'] = process.argv.slice(2);
-const gl = process.env.CHROME_GL === 'gl' ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-const browser = await chromium.launch({ args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const gl =
+  process.env.CHROME_GL === 'gl'
+    ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const browser = await chromium.launch({
+  args: [
+    '--use-gl=angle',
+    ...gl,
+    '--js-flags=--max-old-space-size=4096',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+  ],
+});
 const log = [];
 // keep the console of a page that crashes (end of race bug): the log is written even when the test throws
 process.on('exit', () => fs.writeFileSync(`${out}/net.log`, log.join('\n')));
@@ -28,8 +42,10 @@ async function player(name, code) {
   await page.waitForSelector('#lobby:not([hidden])', { timeout: 90000 });
   // typed key by key: checks SDL does not swallow keyboard input outside the canvas
   await page.locator('#name').pressSequentially(name);
-  if (code) { await page.locator('#code').pressSequentially(code); await page.click('#join'); }
-  else await page.click('#host');
+  if (code) {
+    await page.locator('#code').pressSequentially(code);
+    await page.click('#join');
+  } else await page.click('#host');
   await page.waitForSelector('#room:not([hidden])', { timeout: 20000 });
   return page;
 }
@@ -44,23 +60,36 @@ async function pick(page, c) {
 // A ghost answers every relayed input frame with a neutral one and goes back to the room when the others do.
 function ghost(code, i) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${url.replace(/^http/, 'ws').replace(/\/?$/, '')}/ws?room=${code}&name=Ghost${i}&v=${ghostBuild}`);
+    const ws = new WebSocket(
+      `${url.replace(/^http/, 'ws').replace(/\/?$/, '')}/ws?room=${code}&name=Ghost${i}&v=${ghostBuild}`,
+    );
     ws.binaryType = 'arraybuffer';
-    let lastSent = 0, slot;
+    let lastSent = 0,
+      slot;
     ws.onmessage = (e) => {
       if (typeof e.data !== 'string') {
         const f = new DataView(e.data).getUint32(1, true);
         for (; lastSent < f; ) {
           const out = new DataView(new ArrayBuffer(12));
-          out.setUint32(0, ++lastSent, true); out.setUint32(4, 0, true); out.setUint32(8, 0x8080, true);
+          out.setUint32(0, ++lastSent, true);
+          out.setUint32(4, 0, true);
+          out.setUint32(8, 0x8080, true);
           ws.send(out.buffer);
         }
         return;
       }
       const m = JSON.parse(e.data);
-      if (m.t === 'welcome') { slot = m.slot; ws.send(JSON.stringify({ t: 'pick', character: chars[i] })); resolve(ws); }
-      else if (m.t === 'start') lastSent = (m.delay ?? 3) - 1;
-      else if (m.t === 'room' && m.players.some((p) => p.inLobby && p.slot !== slot) && m.players.some((p) => !p.inLobby && p.slot === slot)) ws.send(JSON.stringify({ t: 'lobby' }));
+      if (m.t === 'welcome') {
+        slot = m.slot;
+        ws.send(JSON.stringify({ t: 'pick', character: chars[i] }));
+        resolve(ws);
+      } else if (m.t === 'start') lastSent = (m.delay ?? 3) - 1;
+      else if (
+        m.t === 'room' &&
+        m.players.some((p) => p.inLobby && p.slot !== slot) &&
+        m.players.some((p) => !p.inLobby && p.slot === slot)
+      )
+        ws.send(JSON.stringify({ t: 'lobby' }));
       else if (m.t === 'error') reject(new Error(m.message));
     };
     ws.onerror = reject;
@@ -85,7 +114,12 @@ await a.waitForFunction(() => (n) => document.querySelectorAll('#players li').le
 // FINISH=1 runs a cup (Wumpa Cup: Crash Cove, then Tiger Temple)
 const track = process.env.FINISH === '1' ? '3' : process.env.TRACK || '14';
 if (process.env.FINISH === '1') await a.selectOption('#mode', '1');
-else await a.evaluate((t) => { const s = document.getElementById('track'); s.value = t; s.dispatchEvent(new Event('change')); }, track); // hidden behind the carousel
+else
+  await a.evaluate((t) => {
+    const s = document.getElementById('track');
+    s.value = t;
+    s.dispatchEvent(new Event('change'));
+  }, track); // hidden behind the carousel
 await b.waitForFunction((t) => document.getElementById('track').value === t, track, { timeout: 5000 });
 log.push('[test] guest sees the host track');
 // CHEATS=1: every cheat on (infinite bombs as the starting item) and extreme bots: the race must stay in sync
@@ -93,7 +127,13 @@ if (process.env.CHEATS) {
   await a.selectOption('#item', '4194304');
   for (const box of await a.$$('#cheats input')) await box.check();
   await a.selectOption('#difficulty', '3');
-  await b.waitForFunction(() => document.getElementById('difficulty').value === '3' && [...document.querySelectorAll('#cheats input')].every((i) => i.checked), null, { timeout: 5000 });
+  await b.waitForFunction(
+    () =>
+      document.getElementById('difficulty').value === '3' &&
+      [...document.querySelectorAll('#cheats input')].every((i) => i.checked),
+    null,
+    { timeout: 5000 },
+  );
   log.push('[test] guest sees the host cheats');
 }
 log.push(`[test] ${humans} players in the room, guest page is driver ${B}`);
@@ -111,32 +151,60 @@ if (!finish) {
   // ↓ (down: brakes, then reverses) puts the engine in reverse (ACTION_REVERSING_ENGINE = 0x20000), from a standstill
   // after the countdown (kartState KS_NORMAL = 0). Not measured by position: the bots behind push the kart at the start.
   const last = () => b.evaluate(() => Math.max(-1, ...net.traces.keys()));
-  await b.waitForFunction(() => { const f = Math.max(-1, ...net.traces.keys()); return f > 100 && net.traces.get(f)[TRACE_FIELDS.indexOf(`driver${net.race.me}.kartState`)] === 0; }, null, { timeout: 20000, polling: 100 });
+  await b.waitForFunction(
+    () => {
+      const f = Math.max(-1, ...net.traces.keys());
+      return f > 100 && net.traces.get(f)[TRACE_FIELDS.indexOf(`driver${net.race.me}.kartState`)] === 0;
+    },
+    null,
+    { timeout: 20000, polling: 100 },
+  );
   const f0 = await last();
   // held for 90 game frames, not a wall-clock time: with LATENCY the frame rate dips and 3 s once gave only 30 frames
   await b.keyboard.down('ArrowDown');
   await b.waitForFunction((f0) => Math.max(-1, ...net.traces.keys()) >= f0 + 90, f0, { timeout: 20000, polling: 100 });
   await b.keyboard.up('ArrowDown');
-  const reversing = await b.evaluate((f0) => [...net.traces].filter(([f, v]) => f > f0 && v[TRACE_FIELDS.indexOf(`driver${net.race.me}.actions`)] & 0x20000).length, f0);
-  log.push(`[test] reverse: ${reversing > 30 ? 'OK' : 'FAILED'} (reversing during ${reversing} of ${(await last()) - f0} frames)`);
+  const reversing = await b.evaluate(
+    (f0) =>
+      [...net.traces].filter(([f, v]) => f > f0 && v[TRACE_FIELDS.indexOf(`driver${net.race.me}.actions`)] & 0x20000)
+        .length,
+    f0,
+  );
+  log.push(
+    `[test] reverse: ${reversing > 30 ? 'OK' : 'FAILED'} (reversing during ${reversing} of ${(await last()) - f0} frames)`,
+  );
 }
 await b.keyboard.down('ArrowUp');
 let hostLeftAt; // last frame the host sent before leaving: after it the host races alone, its traces diverge
 if (finish === 'gone') {
   // the host leaves 1 s after the guest finished (before the 10 s timeout)
-  b.waitForFunction((B) => [...net.traces.values()].some((v) => v[TRACE_FIELDS.indexOf(`driver${B}.actions`)] & 0x2000000), B, { timeout: 60000, polling: 250 })
+  b.waitForFunction(
+    (B) => [...net.traces.values()].some((v) => v[TRACE_FIELDS.indexOf(`driver${B}.actions`)] & 0x2000000),
+    B,
+    { timeout: 60000, polling: 250 },
+  )
     .then(() => a.waitForTimeout(1000))
-    .then(() => a.evaluate(() => { const f = net.lastSent; net.ws.close(); return f; }))
-    .then((f) => { hostLeftAt = f; log.push(`[test] host left at frame ${f}`); }).catch(() => {});
-}
-else if (finish === 'timeout') { /* host stays still */ }
-else if (finish) setTimeout(() => a.keyboard.down('ArrowUp').catch(() => {}), 5000);
+    .then(() =>
+      a.evaluate(() => {
+        const f = net.lastSent;
+        net.ws.close();
+        return f;
+      }),
+    )
+    .then((f) => {
+      hostLeftAt = f;
+      log.push(`[test] host left at frame ${f}`);
+    })
+    .catch(() => {});
+} else if (finish === 'timeout') {
+  /* host stays still */
+} else if (finish) setTimeout(() => a.keyboard.down('ArrowUp').catch(() => {}), 5000);
 else await a.keyboard.down('ArrowUp');
 // the guest uses its items (X) twice a second: desyncs were reported when a guest fires items
 const fire = setInterval(() => b.keyboard.press('x').catch(() => {}), 500);
 for (let t = 5; t <= Number(secs); t += 5) {
   await a.waitForTimeout(5000);
-  if (finish === '1' && await a.isVisible('#room')) break; // the cup's next race would start by itself: check this one now
+  if (finish === '1' && (await a.isVisible('#room'))) break; // the cup's next race would start by itself: check this one now
   await a.screenshot({ path: `${out}/net-a-${String(t).padStart(2, '0')}.png` });
   await b.screenshot({ path: `${out}/net-b-${String(t).padStart(2, '0')}.png` });
 }
@@ -144,25 +212,43 @@ clearInterval(fire);
 // counter over the game: frame rate and, online, the round trip to the server (2× LATENCY with LATENCY=ms)
 const stats = await Promise.all([a, b].map((p) => p.textContent('#stats')));
 // only while racing: the end of race runs (FINISH) are back in the room by now, a host that left has no ping
-if (!finish) log.push(`[test] stats A "${stats[0]}", B "${stats[1]}": ${stats.every((s) => /^\d+ fps · ping \d+ ms$/.test(s)) ? 'OK' : 'FAILED'}`);
+if (!finish)
+  log.push(
+    `[test] stats A "${stats[0]}", B "${stats[1]}": ${stats.every((s) => /^\d+ fps · ping \d+ ms$/.test(s)) ? 'OK' : 'FAILED'}`,
+  );
 // compare the snapshots of both players: first frame and fields that differ
-const bTraces = (await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]])))
-  .filter(([f]) => hostLeftAt === undefined || f <= hostLeftAt - 15); // 15 = max input delay
+const bTraces = (await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]]))).filter(
+  ([f]) => hostLeftAt === undefined || f <= hostLeftAt - 15,
+); // 15 = max input delay
 const diff = await a.evaluate((t) => net.traceDiff(new Map(t.map(([f, v]) => [f, Uint32Array.from(v)]))), bTraces);
-const heldItems = await b.evaluate(() => [...net.traces.values()].filter((v) => v[TRACE_FIELDS.indexOf(`driver${net.race.me}.numItems`)] > 0).length);
+const heldItems = await b.evaluate(
+  () => [...net.traces.values()].filter((v) => v[TRACE_FIELDS.indexOf(`driver${net.race.me}.numItems`)] > 0).length,
+);
 log.push(`[test] traces: ${bTraces.length} frames, guest held an item during ${heldItems} frames`);
 // frame at which each human finished (ACTION_RACE_FINISHED = 0x2000000) and the race ended (END_OF_RACE = 0x200000),
 // from the guest's traces
-log.push(`[test] finished: ${await b.evaluate((B) => {
-  const first = (field, bit) => [...net.traces].find(([, v]) => v[TRACE_FIELDS.indexOf(field)] & bit)?.[0] ?? 'no';
-  return `driver0 ${first('driver0.actions', 0x2000000)}, driver${B} ${first(`driver${B}.actions`, 0x2000000)}, race end ${first('gameMode1', 0x200000)}`;
-}, B)}`);
+log.push(
+  `[test] finished: ${await b.evaluate((B) => {
+    const first = (field, bit) => [...net.traces].find(([, v]) => v[TRACE_FIELDS.indexOf(field)] & bit)?.[0] ?? 'no';
+    return `driver0 ${first('driver0.actions', 0x2000000)}, driver${B} ${first(`driver${B}.actions`, 0x2000000)}, race end ${first('gameMode1', 0x200000)}`;
+  }, B)}`,
+);
 if (process.env.CHEATS) {
   // Max Wumpa: every kart, bots included, has 99 fruit from the start (read from the guest's traces)
-  const wumpa = await b.evaluate(() => { const v = net.traces.get(Math.max(...net.traces.keys())); return Array.from({ length: 8 }, (_, d) => v[TRACE_FIELDS.indexOf(`driver${d}.wumpa`)]); });
+  const wumpa = await b.evaluate(() => {
+    const v = net.traces.get(Math.max(...net.traces.keys()));
+    return Array.from({ length: 8 }, (_, d) => v[TRACE_FIELDS.indexOf(`driver${d}.wumpa`)]);
+  });
   log.push(`[test] cheats applied: ${wumpa.every((w) => w === 99) ? 'OK' : `FAILED (wumpa ${wumpa})`}`);
 }
-log.push(diff.length ? `[test] TRACE DIFF (first frame per field): ${diff.slice(0, 15).map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`).join(', ')}` : '[test] traces identical');
+log.push(
+  diff.length
+    ? `[test] TRACE DIFF (first frame per field): ${diff
+        .slice(0, 15)
+        .map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`)
+        .join(', ')}`
+    : '[test] traces identical',
+);
 if (finish === 'gone') {
   // the host left: the guest's race ends without it and the guest goes back to the room
   await b.waitForSelector('#room:not([hidden])', { timeout: 60000 });
@@ -178,29 +264,44 @@ if (finish) {
   log.push('[test] both back in the room');
   // the main menu runs behind the lobby (src/web_race.c): its music plays, and the mute button silences it
   // (the engine's volumes, CD audio included); the last race's engine voices must be gone
-  const peak = () => a.evaluate(async () => {
-    const S = Module.SDL3, an = S.audioContext.createAnalyser();
-    S.audio_playback.scriptProcessorNode.connect(an);
-    const buf = new Float32Array(an.fftSize); let max = 0;
-    for (let i = 0; i < 10; i++) { await new Promise((r) => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); for (const v of buf) max = Math.max(max, Math.abs(v)); }
-    return max;
-  });
+  const peak = () =>
+    a.evaluate(async () => {
+      const S = Module.SDL3,
+        an = S.audioContext.createAnalyser();
+      S.audio_playback.scriptProcessorNode.connect(an);
+      const buf = new Float32Array(an.fftSize);
+      let max = 0;
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        an.getFloatTimeDomainData(buf);
+        for (const v of buf) max = Math.max(max, Math.abs(v));
+      }
+      return max;
+    });
   const music = await peak();
   await a.click('#mute');
   await a.waitForTimeout(300);
   const muted = await peak();
   await a.click('#mute');
-  log.push(`[test] lobby sound: music ${music.toFixed(3)}, muted ${muted.toFixed(3)}${music > 0.01 && muted < 0.005 ? ' OK' : ' FAILED'}`);
+  log.push(
+    `[test] lobby sound: music ${music.toFixed(3)}, muted ${muted.toFixed(3)}${music > 0.01 && muted < 0.005 ? ' OK' : ' FAILED'}`,
+  );
   await a.screenshot({ path: `${out}/net-a-room.png` });
   if (finish === '1') {
-  // cup standings: the same on both pages, then the second race starts by itself (countdown) on the cup's next track
-  await a.waitForSelector('#standings:not([hidden]) li', { timeout: 10000 });
-  const standings = await Promise.all([a, b].map((p) => p.evaluate(() => [...document.querySelectorAll('#standings li')].map((li) => li.textContent).join(' | '))));
-  const next = await b.evaluate(() => document.getElementById('track').value);
-  const total = standings[0].match(/\d+(?= \||$)/g).reduce((x, y) => x + Number(y), 0); // 9+6+3+1 per race
-  log.push(`[test] cup standings ${standings[0] === standings[1] && total === 19 ? 'OK' : `WRONG (${total} points)`}: ${standings[0]}; next track ${next === '4' ? 'OK' : `WRONG (${next})`}`);
-  await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 30000 })));
-  log.push('[test] second race started on both pages (cup countdown)');
+    // cup standings: the same on both pages, then the second race starts by itself (countdown) on the cup's next track
+    await a.waitForSelector('#standings:not([hidden]) li', { timeout: 10000 });
+    const standings = await Promise.all(
+      [a, b].map((p) =>
+        p.evaluate(() => [...document.querySelectorAll('#standings li')].map((li) => li.textContent).join(' | ')),
+      ),
+    );
+    const next = await b.evaluate(() => document.getElementById('track').value);
+    const total = standings[0].match(/\d+(?= \||$)/g).reduce((x, y) => x + Number(y), 0); // 9+6+3+1 per race
+    log.push(
+      `[test] cup standings ${standings[0] === standings[1] && total === 19 ? 'OK' : `WRONG (${total} points)`}: ${standings[0]}; next track ${next === '4' ? 'OK' : `WRONG (${next})`}`,
+    );
+    await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 30000 })));
+    log.push('[test] second race started on both pages (cup countdown)');
   } else {
     await a.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 10000 });
     await a.click('#go');
@@ -211,10 +312,19 @@ if (finish) {
   await a.screenshot({ path: `${out}/net-a-race2.png` });
   await b.screenshot({ path: `${out}/net-b-race2.png` });
   // the second race starts after the main menu ran behind the room (src/web_race.c): its traces must match too
-  await b.waitForFunction(() => Math.max(-1, ...net.traces.keys()) >= 450, null, { timeout: 40000, polling: 250 }).catch(() => {});
+  await b
+    .waitForFunction(() => Math.max(-1, ...net.traces.keys()) >= 450, null, { timeout: 40000, polling: 250 })
+    .catch(() => {});
   const t2 = await b.evaluate(() => [...net.traces].map(([f, v]) => [f, [...v]]));
   const diff2 = await a.evaluate((t) => net.traceDiff(new Map(t.map(([f, v]) => [f, Uint32Array.from(v)]))), t2);
-  log.push(diff2.length ? `[test] TRACE DIFF race 2 (first frame per field): ${diff2.slice(0, 15).map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`).join(', ')}` : `[test] race 2 traces identical (${t2.length} frames)`);
+  log.push(
+    diff2.length
+      ? `[test] TRACE DIFF race 2 (first frame per field): ${diff2
+          .slice(0, 15)
+          .map((d) => `${d.field}@${d.frame} (${d.mine} vs ${d.theirs})`)
+          .join(', ')}`
+      : `[test] race 2 traces identical (${t2.length} frames)`,
+  );
   // ?testfinish applies to every race of the page: this one ends by itself too (the humans start on their last lap),
   // so the checks below (they need a running race) are left to the default run
   await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
@@ -223,7 +333,12 @@ if (finish) {
   process.exit(0); // the log is written on exit (also closes the ghosts' sockets)
 }
 // a key held across an engine frame (32 ms, ~125 ms with LATENCY=150): a plain press can fall between two frames
-const tap = async (p, key) => { await p.keyboard.down(key); await p.waitForTimeout(250); await p.keyboard.up(key); await p.waitForTimeout(100); };
+const tap = async (p, key) => {
+  await p.keyboard.down(key);
+  await p.waitForTimeout(250);
+  await p.keyboard.up(key);
+  await p.waitForTimeout(100);
+};
 const frames = () => Promise.all([a, b].map((p) => p.evaluate(() => net.lastSent)));
 // online menu: START (Enter) opens the page's menu on B only, the race goes on, START closes it
 await tap(b, 'Enter');
@@ -232,8 +347,10 @@ const openAt = await frames();
 await a.waitForTimeout(2000);
 const openLater = await frames();
 await tap(b, 'Enter');
-log.push(`[test] menu: ${menuOpen && !(await a.isVisible('#pause')) && openLater[0] > openAt[0] && openLater[1] > openAt[1] && !(await b.isVisible('#pause')) ? 'OK' : 'FAILED'} ` +
-  `(B open ${menuOpen}, frames A ${openAt[0]}→${openLater[0]}, B ${openAt[1]}→${openLater[1]})`);
+log.push(
+  `[test] menu: ${menuOpen && !(await a.isVisible('#pause')) && openLater[0] > openAt[0] && openLater[1] > openAt[1] && !(await b.isVisible('#pause')) ? 'OK' : 'FAILED'} ` +
+    `(B open ${menuOpen}, frames A ${openAt[0]}→${openLater[0]}, B ${openAt[1]}→${openLater[1]})`,
+);
 // hidden tab: browsers run timers at most once a second there, which would slow the whole lockstep race down.
 // Simulated on B (headless pages are never hidden): document.hidden + setTimeout clamped to 1 s while hidden.
 await b.evaluate(() => {
@@ -242,48 +359,78 @@ await b.evaluate(() => {
   Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
   const st = window.setTimeout;
   window.setTimeout = (f, d, ...args) => st(f, hidden ? Math.max(d || 0, 1000) : d, ...args);
-  window.testHide = (h) => { hidden = h; document.dispatchEvent(new Event('visibilitychange')); };
+  window.testHide = (h) => {
+    hidden = h;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
   window.realHiddenRace = net.hiddenRace;
 });
-const fps = async (ms) => { const s0 = await frames(); await a.waitForTimeout(ms); const s1 = await frames(); return [s1[0] - s0[0], s1[1] - s0[1]].map((n) => Math.round(n * 1000 / ms)); };
+const fps = async (ms) => {
+  const s0 = await frames();
+  await a.waitForTimeout(ms);
+  const s1 = await frames();
+  return [s1[0] - s0[0], s1[1] - s0[1]].map((n) => Math.round((n * 1000) / ms));
+};
 const visible = await fps(2000);
-await b.evaluate(() => { net.hiddenRace = () => false; testHide(true); }); // control: without the fix
+await b.evaluate(() => {
+  net.hiddenRace = () => false;
+  testHide(true);
+}); // control: without the fix
 const slowed = await fps(3000);
-await b.evaluate(() => { net.hiddenRace = realHiddenRace; });           // with the fix
+await b.evaluate(() => {
+  net.hiddenRace = realHiddenRace;
+}); // with the fix
 await a.waitForTimeout(1500); // B catches up
 const kept = await fps(3000);
 await b.evaluate(() => testHide(false));
 await a.waitForTimeout(1500);
 const back = await fps(3000);
-log.push(`[test] hidden tab frames/s (A, B): visible ${visible}, hidden without fix ${slowed}, hidden ${kept}, visible again ${back}`);
-log.push(`[test] ${slowed[0] < visible[0] / 2 && kept[0] > visible[0] * 0.7 && back[0] > visible[0] * 0.7 ? 'hidden tab OK' : 'hidden tab FAILED'}`);
+log.push(
+  `[test] hidden tab frames/s (A, B): visible ${visible}, hidden without fix ${slowed}, hidden ${kept}, visible again ${back}`,
+);
+log.push(
+  `[test] ${slowed[0] < visible[0] / 2 && kept[0] > visible[0] * 0.7 && back[0] > visible[0] * 0.7 ? 'hidden tab OK' : 'hidden tab FAILED'}`,
+);
 // B loses its connection mid-race: both races must go on (B alone, A without B), B shows a notice
 await b.evaluate(() => net.ws.close());
 const before = await frames();
 await a.waitForTimeout(3000);
 const after = await frames();
-log.push(`[test] after disconnect: A ${before[0]}→${after[0]}, B ${before[1]}→${after[1]}, B notice: ${await b.textContent('#toast')}`);
-log.push(`[test] ${after[0] > before[0] && after[1] > before[1] && (await b.isVisible('#toast')) ? 'disconnect OK' : 'disconnect FAILED'}`);
+log.push(
+  `[test] after disconnect: A ${before[0]}→${after[0]}, B ${before[1]}→${after[1]}, B notice: ${await b.textContent('#toast')}`,
+);
+log.push(
+  `[test] ${after[0] > before[0] && after[1] > before[1] && (await b.isVisible('#toast')) ? 'disconnect OK' : 'disconnect FAILED'}`,
+);
 await b.screenshot({ path: `${out}/net-b-disconnected.png` });
 // on A, B's kart is now driven by the AI (ACTION_BOT = 0x100000) and keeps racing
 const botKart = await a.evaluate((B) => {
-  const frames = [...net.traces.keys()].sort((p, q) => p - q), at = (f, k) => net.traces.get(f)[TRACE_FIELDS.indexOf(k)] | 0;
-  const end = frames.at(-1), start = frames[frames.length - 61]; // the last 2 s
+  const frames = [...net.traces.keys()].sort((p, q) => p - q),
+    at = (f, k) => net.traces.get(f)[TRACE_FIELDS.indexOf(k)] | 0;
+  const end = frames.at(-1),
+    start = frames[frames.length - 61]; // the last 2 s
   const k = (f) => `driver${B}.${f}`;
   const moved = Math.hypot(at(end, k('x')) - at(start, k('x')), at(end, k('z')) - at(start, k('z'))) >> 8;
   return { bot: !!(at(end, k('actions')) & 0x100000), speed: at(end, k('speed')), moved };
 }, B);
-log.push(`[test] ${botKart.bot && botKart.moved > 100 ? 'bot took over OK' : 'bot took over FAILED'} (bot ${botKart.bot}, speed ${botKart.speed}, moved ${botKart.moved} in 2 s)`);
+log.push(
+  `[test] ${botKart.bot && botKart.moved > 100 ? 'bot took over OK' : 'bot took over FAILED'} (bot ${botKart.bot}, speed ${botKart.speed}, moved ${botKart.moved} in 2 s)`,
+);
 await a.screenshot({ path: `${out}/net-a-bot.png` });
 // A quits from the menu (down, then accelerate = ✕): back to the home screen
 await a.keyboard.up('ArrowUp');
 await tap(a, 'Enter');
 await tap(a, 'ArrowDown');
 await tap(a, 'Enter'); // menu keys: Enter confirms
-const quit = await a.waitForSelector('#home:not([hidden])', { timeout: 30000 }).then(() => true, () => false);
+const quit = await a.waitForSelector('#home:not([hidden])', { timeout: 30000 }).then(
+  () => true,
+  () => false,
+);
 log.push(`[test] ${quit && (await a.isVisible('#lobby')) ? 'quit OK' : 'quit FAILED'}`);
 await a.screenshot({ path: `${out}/net-a-quit.png` });
 fs.writeFileSync(`${out}/net.log`, log.join('\n'));
 await browser.close();
-ghosts.forEach((g) => g.close()); // open sockets would keep node running
-console.log(`net.log: ${log.filter((l) => l.includes('in sync')).length} in-sync checks, ${log.filter((l) => l.includes('DESYNC')).length} desyncs`);
+for (const g of ghosts) g.close(); // open sockets would keep node running
+console.log(
+  `net.log: ${log.filter((l) => l.includes('in sync')).length} in-sync checks, ${log.filter((l) => l.includes('DESYNC')).length} desyncs`,
+);

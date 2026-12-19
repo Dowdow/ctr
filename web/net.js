@@ -3,21 +3,57 @@
 // for frame + delay and plays frame N only once it has every human's pad for N.
 // The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
 const URL_PARAMS = new URLSearchParams(location.search); // read at load: the page then rewrites its URL (invite link)
-const NEUTRAL = /** @type {Pad} */ ([0, 0x8080]);   // no button, sticks centred
+const NEUTRAL = /** @type {Pad} */ ([0, 0x8080]); // no button, sticks centred
 const GONE = /** @type {Pad} */ ([0x80000000, 0x8080]); // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
-const BUILD = '__BUILD__';     // replaced by the Docker build: the server refuses pages from another build
+const BUILD = '__BUILD__'; // replaced by the Docker build: the server refuses pages from another build
 // Frames ahead of the one played that a peer's input or hash may be for (20 s): a real peer is at most a few frames
 // ahead (it can't play a frame without our input for it); anything further is dropped, or a hostile peer could fill
 // the page's memory with frames it never plays.
 const MAX_AHEAD = 600;
-const MAX_HUMANS = 8;          // src/web_race.c holds 8 drivers' pads
+const MAX_HUMANS = 8; // src/web_race.c holds 8 drivers' pads
 
 // ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
 // tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
-const TRACE_FIELDS = ['randomNumber', 'rand', 'advRng0', 'advRng1', 'particleRng0', 'particleRng1', 'threads', 'instances',
-  'smallStacks', 'mediumStacks', 'largeStacks', 'particles', 'oscillators', 'rain', 'gameMode1', 'timer', 'eventTime',
-  ...Array.from({ length: 8 }, (_, d) => ['x', 'y', 'z', 'speed', 'item', 'numItems', 'wumpa', 'reserves', 'kartState', 'noItemTimer', 'itemRollTimer',
-    'coyoteMS', 'jumpCooldownMS', 'actions', 'padTapped', 'botAccel', 'botPath'].map((f) => `driver${d}.${f}`)).flat()];
+const TRACE_FIELDS = [
+  'randomNumber',
+  'rand',
+  'advRng0',
+  'advRng1',
+  'particleRng0',
+  'particleRng1',
+  'threads',
+  'instances',
+  'smallStacks',
+  'mediumStacks',
+  'largeStacks',
+  'particles',
+  'oscillators',
+  'rain',
+  'gameMode1',
+  'timer',
+  'eventTime',
+  ...Array.from({ length: 8 }, (_, d) =>
+    [
+      'x',
+      'y',
+      'z',
+      'speed',
+      'item',
+      'numItems',
+      'wumpa',
+      'reserves',
+      'kartState',
+      'noItemTimer',
+      'itemRollTimer',
+      'coyoteMS',
+      'jumpCooldownMS',
+      'actions',
+      'padTapped',
+      'botAccel',
+      'botPath',
+    ].map((f) => `driver${d}.${f}`),
+  ).flat(),
+];
 
 /** @typedef {[number, number]} Pad  buttons, sticks (lx | ly << 8 | rx << 16 | ry << 24) */
 /** @typedef {{ slot: number, character: number }} RosterEntry */
@@ -39,7 +75,9 @@ const net = {
   /** @type {Map<number, Uint32Array>} frame -> snapshot, only with ?trace */
   traces: new Map(),
   /** @param {number} frame @param {Uint32Array} values */
-  trace(frame, values) { this.traces.set(frame, values); },
+  trace(frame, values) {
+    this.traces.set(frame, values);
+  },
   // For each field, the first frame where it differs from the other player's traces, earliest first:
   /** @param {Map<number, Uint32Array>} other */
   traceDiff(other) {
@@ -47,13 +85,17 @@ const net = {
     const first = new Map();
     for (const [f, mine] of [...this.traces].sort((p, q) => p[0] - q[0])) {
       const theirs = other.get(f);
-      if (theirs) TRACE_FIELDS.forEach((field, i) => { if (mine[i] !== theirs[i] && !first.has(field)) first.set(field, { field, frame: f, mine: mine[i], theirs: theirs[i] }); });
+      if (theirs)
+        TRACE_FIELDS.forEach((field, i) => {
+          if (mine[i] !== theirs[i] && !first.has(field))
+            first.set(field, { field, frame: f, mine: mine[i], theirs: theirs[i] });
+        });
     }
     return [...first.values()].sort((p, q) => p.frame - q.frame);
   },
   // read by the engine when the lobby resolves; cheats: engine bits, difficulty: bots 0-3 (src/web_race.c)
   race: { humans: 1, me: 0, characters: [0], cheats: 0, difficulty: 1 },
-  slot: -1,                    // our slot in the room, -1 = offline
+  slot: -1, // our slot in the room, -1 = offline
   /** @type {WebSocket | null} */
   ws: null,
   /** @type {number | null} last round trip to the server in ms, null = offline or not measured yet */
@@ -79,7 +121,7 @@ const net = {
   /** @type {Map<number, number>} driver -> last frame received from it */
   lastFrom: new Map(),
   lastSent: 0,
-  played: -1,                  // last frame handed to the engine
+  played: -1, // last frame handed to the engine
   /** @type {Map<number, number>} */
   myHashes: new Map(),
   /** @type {Hash[]} */
@@ -92,33 +134,72 @@ const net = {
   connect(name, code, create) {
     const q = new URLSearchParams({ room: code, name, v: BUILD, ...(create ? { create: '1' } : {}) });
     this.code = code;
-    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
+    this.ws = ws;
     ws.binaryType = 'arraybuffer';
-    clearInterval(this.pinger); this.ping = null;
+    clearInterval(this.pinger);
+    this.ping = null;
     this.pinger = setInterval(() => this.send({ t: 'ping', id: performance.now() }), 2000);
     // handlers ignore a socket we already left (its close can arrive after we joined another room)
-    ws.onmessage = (e) => { if (this.ws === ws) typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data)); };
-    ws.onclose = () => { if (this.ws !== ws) return; this.slot = -1; this.ws = null; this.stopPing(); this.alone(); this.onClose?.(); };
+    ws.onmessage = (e) => {
+      if (this.ws === ws)
+        typeof e.data === 'string' ? this.onText(JSON.parse(e.data)) : this.onInput(new DataView(e.data));
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.slot = -1;
+      this.ws = null;
+      this.stopPing();
+      this.alone();
+      this.onClose?.();
+    };
   },
   // left on purpose (lobby or the race menu): a race in progress goes on without the others, like a lost connection
-  leave() { const ws = this.ws; this.ws = null; this.slot = -1; this.stopPing(); ws?.close(); this.alone(); },
-  stopPing() { clearInterval(this.pinger); this.ping = null; },
+  leave() {
+    const ws = this.ws;
+    this.ws = null;
+    this.slot = -1;
+    this.stopPing();
+    ws?.close();
+    this.alone();
+  },
+  stopPing() {
+    clearInterval(this.pinger);
+    this.ping = null;
+  },
   // src/web_platform.c: hidden during an online race with another human still in it (alone, nobody waits for us)
   // driverOf is set from "start" until end(): a race is running
-  hiddenRace() { return document.hidden && !!this.ws && !!this.driverOf && [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d)); },
+  hiddenRace() {
+    return (
+      document.hidden &&
+      !!this.ws &&
+      !!this.driverOf &&
+      [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d))
+    );
+  },
   /** @param {object} msg */
-  send(msg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg)); },
+  send(msg) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  },
 
   /** @param {ServerMessage} m */
   onText(m) {
-    if (m.t === 'welcome') { this.slot = m.slot; this.onWelcome?.(this.code); }
-    else if (m.t === 'room') this.onRoom?.(m);
+    if (m.t === 'welcome') {
+      this.slot = m.slot;
+      this.onWelcome?.(this.code);
+    } else if (m.t === 'room') this.onRoom?.(m);
     else if (m.t === 'error') this.onError?.(m.message);
     // a roster without us (cannot happen with this server): not our race, the others don't wait for us
-    else if (m.t === 'start' && !m.roster.some((p) => p.slot === this.slot)) console.error('[net] start without us ignored');
-    else if (m.t === 'start') { this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty); this.onStart?.(m); }
-    else if (m.t === 'left') { const d = this.driverOf?.get(m.slot); if (d !== undefined) this.left.set(d, m.after); this.waiter?.(); }
-    else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
+    else if (m.t === 'start' && !m.roster.some((p) => p.slot === this.slot))
+      console.error('[net] start without us ignored');
+    else if (m.t === 'start') {
+      this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty);
+      this.onStart?.(m);
+    } else if (m.t === 'left') {
+      const d = this.driverOf?.get(m.slot);
+      if (d !== undefined) this.left.set(d, m.after);
+      this.waiter?.();
+    } else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
     else if (m.t === 'pong' && typeof m.id === 'number') this.ping = Math.round(performance.now() - m.id);
   },
 
@@ -130,28 +211,47 @@ const net = {
     this.testItems = testMode && URL_PARAMS.has('testitems');
     this.testFinish = testMode ? Number(URL_PARAMS.get('testfinish')) || 0 : 0;
     this.traces.clear();
-    this.race = { humans: roster.length, me: roster.findIndex((p) => p.slot === this.slot), characters: roster.map((p) => p.character), cheats, difficulty };
+    this.race = {
+      humans: roster.length,
+      me: roster.findIndex((p) => p.slot === this.slot),
+      characters: roster.map((p) => p.character),
+      cheats,
+      difficulty,
+    };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
     this.inputs = new Map();
     this.left = new Map();
     this.lastFrom = new Map();
     this.lastSent = delay - 1;
     this.played = -1;
-    this.myHashes = new Map(); this.theirHashes = [];
-    for (let f = 0; f < delay; f++) this.inputs.set(f, roster.map(() => NEUTRAL));
+    this.myHashes = new Map();
+    this.theirHashes = [];
+    for (let f = 0; f < delay; f++)
+      this.inputs.set(
+        f,
+        roster.map(() => NEUTRAL),
+      );
   },
   // back in the lobby (web/lobby.js, Module.ctrLobby): no race is running any more (a hidden tab in the room must not
   // keep the race's real-time mode, src/web_platform.c), and inputs or departures for it no longer matter
-  end() { this.driverOf = null; this.inputs = new Map(); this.theirHashes = []; },
+  end() {
+    this.driverOf = null;
+    this.inputs = new Map();
+    this.theirHashes = [];
+  },
   // connection lost: the other humans are treated as gone after their last input, so a race in progress goes on
   alone() {
     if (!this.driverOf) return;
-    for (const d of this.driverOf.values()) if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? this.delay - 1);
+    for (const d of this.driverOf.values())
+      if (d !== this.race.me && !this.left.has(d)) this.left.set(d, this.lastFrom.get(d) ?? this.delay - 1);
     this.waiter?.();
   },
   // ?testfinish works in solo without the server's test mode: nobody else's race to desync
   /** @param {number} character @param {number} cheats @param {number} difficulty */
-  solo(character, cheats = 0, difficulty = 1) { this.race = { humans: 1, me: 0, characters: [character], cheats, difficulty }; this.testFinish = Number(URL_PARAMS.get('testfinish')) || 0; },
+  solo(character, cheats = 0, difficulty = 1) {
+    this.race = { humans: 1, me: 0, characters: [character], cheats, difficulty };
+    this.testFinish = Number(URL_PARAMS.get('testfinish')) || 0;
+  },
 
   /** @param {DataView} dv slot (u8), frame, buttons, sticks (u32 little endian) */
   onInput(dv) {
@@ -179,7 +279,9 @@ const net = {
       this.inputs.set(target, row);
       row[this.race.me] = [buttons, sticks];
       const out = new DataView(new ArrayBuffer(12));
-      out.setUint32(0, target, true); out.setUint32(4, buttons, true); out.setUint32(8, sticks, true);
+      out.setUint32(0, target, true);
+      out.setUint32(4, buttons, true);
+      out.setUint32(8, sticks, true);
       this.ws?.send(out.buffer);
     }
     return this.collect(f);
@@ -192,7 +294,8 @@ const net = {
       // disconnected: a relayed input that never came (the server drops messages for a full queue) won't come
       const v = row[d] || (f > (this.left.get(d) ?? Infinity) || (!this.ws && d !== this.race.me) ? GONE : null);
       if (!v) return null;
-      flat[d * 2] = v[0]; flat[d * 2 + 1] = v[1];
+      flat[d * 2] = v[0];
+      flat[d * 2 + 1] = v[1];
     }
     this.inputs.delete(f);
     this.played = f;
@@ -201,14 +304,22 @@ const net = {
   /** @param {number} f @returns {Promise<Uint32Array>} */
   waitFrame(f) {
     return new Promise((resolve) => {
-      this.waiter = () => { const v = this.collect(f); if (v) { this.waiter = null; resolve(v); } };
+      this.waiter = () => {
+        const v = this.collect(f);
+        if (v) {
+          this.waiter = null;
+          resolve(v);
+        }
+      };
       this.waiter();
     });
   },
 
   // end of race (src/web_race.c): characters in finish order; the server counts the host's for the cup standings
   /** @param {number[]} order */
-  result(order) { this.send({ t: 'result', order }); },
+  result(order) {
+    this.send({ t: 'result', order });
+  },
 
   // --- desync detection: every 30 frames each client hashes its simulation snapshot (src/web_race.c, WebNet_Hash) ---
   /** @param {number} f @param {number} h */
@@ -227,8 +338,10 @@ const net = {
   /** @param {Hash} x */
   compare({ slot, frame, hash }) {
     if (!this.myHashes.has(frame)) return false;
-    if (this.myHashes.get(frame) !== hash) { console.error(`[net] DESYNC at frame ${frame} with slot ${slot}`); this.onDesync?.(slot); }
-    else if (frame % 300 === 0) console.log(`[net] in sync at frame ${frame} with slot ${slot}`);
+    if (this.myHashes.get(frame) !== hash) {
+      console.error(`[net] DESYNC at frame ${frame} with slot ${slot}`);
+      this.onDesync?.(slot);
+    } else if (frame % 300 === 0) console.log(`[net] in sync at frame ${frame} with slot ${slot}`);
     return true;
   },
 };

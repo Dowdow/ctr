@@ -12,8 +12,18 @@ function applyVolume() {
   $('mute').title = muted ? 'Unmute' : 'Mute';
   $('mute').setAttribute('aria-pressed', String(muted));
 }
-volumeInput.oninput = () => { localStorage.setItem('ctr-volume', volumeInput.value); if (Number(volumeInput.value)) muted = false; localStorage.setItem('ctr-muted', '0'); applyVolume(); };
-$('mute').onclick = () => { muted = !muted; localStorage.setItem('ctr-muted', muted ? '1' : '0'); applyVolume(); $('canvas').focus(); };
+volumeInput.oninput = () => {
+  localStorage.setItem('ctr-volume', volumeInput.value);
+  if (Number(volumeInput.value)) muted = false;
+  localStorage.setItem('ctr-muted', '0');
+  applyVolume();
+};
+$('mute').onclick = () => {
+  muted = !muted;
+  localStorage.setItem('ctr-muted', muted ? '1' : '0');
+  applyVolume();
+  $('canvas').focus();
+};
 
 // Hidden tab: the engine drops to ~1 frame/s (timers are throttled), so the music, ticked once per frame, would hang
 // on held notes. Mute it, except during an online race, which keeps real-time speed (src/web_platform.c).
@@ -37,15 +47,28 @@ setInterval(() => {
 // tapped on the local pad or keyboard (engine bits, src/web_race.c); returns 0 closed, 1 open, 2 quit.
 const BTN = { up: 0x1, down: 0x2, cross: 0x4010, start: 0x1000, triangle: 0x40000 };
 const MENU_ITEMS = ['resume', 'quit'];
-let menuItem = 0, menuClick = -1;
-function renderMenu() { MENU_ITEMS.forEach((id, i) => { $(id).className = i === menuItem ? '' : 'secondary'; }); }
+let menuItem = 0,
+  menuClick = -1;
+function renderMenu() {
+  MENU_ITEMS.forEach((id, i) => {
+    $(id).className = i === menuItem ? '' : 'secondary';
+  });
+}
 /** @param {boolean} open */
 function showMenu(open) {
   $('pause').hidden = !open;
-  if (open) { menuItem = 0; renderMenu(); } else $('canvas').focus();
+  if (open) {
+    menuItem = 0;
+    renderMenu();
+  } else $('canvas').focus();
 }
 // applied at the next engine frame; Quit leaves the room at once (a race stalled on a peer then goes on alone)
-MENU_ITEMS.forEach((id, i) => { $(id).onclick = () => { menuClick = i; if (id === 'quit' && online) leaveRoom(); }; });
+MENU_ITEMS.forEach((id, i) => {
+  $(id).onclick = () => {
+    menuClick = i;
+    if (id === 'quit' && online) leaveRoom();
+  };
+});
 Module.ctrPauseMenu = (tapped) => {
   if (document.hidden) return 1; // hidden tab: the race goes on (src/web_platform.c), our kart gets neutral inputs
   if ($('pause').hidden) {
@@ -71,7 +94,10 @@ Module.ctrPauseMenu = (tapped) => {
 function copyText(text) {
   const fallback = () => {
     const t = Object.assign(document.createElement('textarea'), { value: text });
-    document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+    document.body.append(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
   };
   return (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).catch(fallback);
 }
@@ -83,9 +109,12 @@ $('copy').onclick = () => {
 // Remove the loading screen once the engine has loaded the track: it calls ctrLoaded at the end of every level load
 // (src/web_lockstep.c); after a race start the next one is the race's.
 let awaitingLoad = false;
-function hideLoadingWhenReady() { awaitingLoad = true; }
+function hideLoadingWhenReady() {
+  awaitingLoad = true;
+}
 Module.ctrLoaded = () => {
   if (!awaitingLoad) return;
   awaitingLoad = false;
-  $('loading').hidden = true; $('canvas').focus();
+  $('loading').hidden = true;
+  $('canvas').focus();
 };

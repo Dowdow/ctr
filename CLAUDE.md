@@ -25,7 +25,7 @@ server/     Rust server (axum): static files with no-cache + WebSocket room rela
 scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.sh, smoke-web.sh, test-all.sh, typecheck.sh, hooks/pre-commit
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node, no browser/disc)
 .github/    workflows/image.yml: on push to main, type check, build the prod image, run the server unit tests + tests/server-web.mjs + net-unit.mjs, push to ghcr.io
-package.json, tsconfig.json  type check only (TypeScript pinned by package-lock.json), see "Type check"
+package.json, tsconfig.json, biome.json  checks only (TypeScript pinned by package-lock.json), see "Type check"
 Dockerfile  stages: sources → native → native-run, web-build, server-build → server-test (rustfmt + clippy, unit tests, cargo deny; not in prod) and prod; browser-test (Playwright for scripts/smoke-web.sh)
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
@@ -44,7 +44,7 @@ out/        local outputs (logs, screenshots), ignored
 ```sh
 git submodule update --init                       # after a clone
 git config core.hooksPath scripts/hooks           # after a clone: type check before each commit
-scripts/typecheck.sh                              # JSDoc type check of web/*.js (tsc in Docker, ~2 s)
+scripts/typecheck.sh [--write]                    # tsc (JSDoc types of web/*.js) + biome (lint, format of web/ and tests/), in Docker, ~3 s; --write fixes the format
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
 scripts/test-all.sh                               # every test below with a pass/fail summary (~10 min, logs in out/all/): run before a release
 scripts/smoke-web.sh                              # headless Chromium test (lobby → race, 15 s of racing after loading) → out/web-NN.png + out/web.log
@@ -94,11 +94,12 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Build flags: measured, kept as they are (`src/CMakeLists.txt` comment: `-O3` bigger for nothing, `ASYNCIFY_IGNORE_INDIRECT` breaks the boot, function names cost 3%).
 - wasm pitfall: every indirect call must match the exact signature ("function signature mismatch"). Thread callbacks (`ThreadFunc` = `void (*)(struct Thread *)`) were checked by script. `--profiling-funcs` puts function names in `out/web.log` stacks.
 
-## Type check
+## Type check, lint and format
 
 - `scripts/typecheck.sh`: `tsc -p tsconfig.json` (TypeScript 7, pinned in `package.json` / `package-lock.json`) in `node:22-alpine`, `node_modules` in the Docker volume `ctr-typecheck-modules` (nothing on the host, files mounted read-only). Covers `web/*.js` + `web/types.d.ts`; not `tests/` (Playwright is only installed in the test container).
-- Settings: `checkJs`, `noImplicitAny` (every parameter, empty array/Map and `null`-initialized variable needs a JSDoc type), `strictNullChecks` (since 0.13: it found the `left` message read before the first race; `$('id')` stays typed non-null, wasm exports and `Module.FS` are optional, called with `?.`). Not the rest of `strict`.
-- Required: CI step before the image build (`.github/workflows/image.yml`), and `scripts/hooks/pre-commit` (enable once per clone: `git config core.hooksPath scripts/hooks`; runs only when a `web/*.js`, `*.d.ts`, `tsconfig.json` or `package*.json` is staged).
+- Biome (`biome.json`, pinned in `package.json`): lint (recommended rules) and format (2 spaces, single quotes, 120 columns) of `web/*.js` and `tests/*.mjs`. In `web/` its `noUnusedVariables` and `useConst` are off: the page scripts share their top-level names, biome sees one file at a time (tsc's `noUnusedLocals` sees them all). Rust: `rustfmt` (`server/rustfmt.toml`, 120) and `clippy -D warnings` in the `server-test` stage.
+- tsc settings: `checkJs`, `noImplicitAny` (every parameter, empty array/Map and `null`-initialized variable needs a JSDoc type), `noUnusedLocals`, `strictNullChecks` (since 0.13: it found the `left` message read before the first race; `$('id')` stays typed non-null, wasm exports and `Module.FS` are optional, called with `?.`). Not the rest of `strict`.
+- Required: CI step before the image build (`.github/workflows/image.yml`), and `scripts/hooks/pre-commit` (enable once per clone: `git config core.hooksPath scripts/hooks`; runs only when a `web/*.js`, `*.d.ts`, `tests/*.mjs`, `tsconfig.json`, `biome.json` or `package*.json` is staged).
 - Shared types: server messages, pads and lockstep state in `web/net.js` (`ServerMessage`, `Pad`…), pad layouts in `web/pads.js` (`Action`, `Layout`), the Emscripten `Module` and the wasm exports in `web/types.d.ts` (add a new `EMSCRIPTEN_KEEPALIVE` export there). The scripts are classic `<script>` files sharing globals (`net`, `pads`, `PAD_PROFILES`, `Module`), so a typedef in one is visible in the others.
 - `$(id)` is typed `HTMLInputElement` (checks `.value` / `.disabled` names), a `<select>` needs a cast (`trackSelect`).
 

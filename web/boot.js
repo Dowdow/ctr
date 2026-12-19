@@ -13,12 +13,22 @@ var Module = {
   ctrNet: net, // web/net.js
   ctrPads: pads, // web/pads.js
   // SDL listens to the keyboard on the canvas only (default: the whole window, which blocks typing in the lobby)
-  preRun: [() => { if (Module.ENV) Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas'; }],
+  preRun: [
+    () => {
+      if (Module.ENV) Module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = 'canvas';
+    },
+  ],
   print: (t) => console.log(t),
   printErr: (t) => console.error(t),
-  onRuntimeInitialized() { engineReady = true; if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.'; refresh(); },
+  onRuntimeInitialized() {
+    engineReady = true;
+    if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.';
+    refresh();
+  },
   // the engine crashed: leave the room, or the others would wait for our inputs (a lost player becomes a bot)
   onAbort: () => net.leave(),
 };
 
-function refresh() { $('start').disabled = !(disc && engineReady); }
+function refresh() {
+  $('start').disabled = !(disc && engineReady);
+}

@@ -9,7 +9,24 @@
 // sticks: axis numbers of [left X, left Y, right X, right Y].
 const PAD_PROFILES = {
   // PowerA wired controller for Nintendo Switch. Checked: Chrome on Windows.
-  '20d6:a713': { name: 'PowerA Switch wired controller',
-    cross: 'b1', circle: 'b2', square: 'b0', triangle: 'b3', l1: 'b4', r1: 'b5', l2: 'b6', r2: 'b7',
-    select: 'b8', start: 'b9', l3: 'b10', r3: 'b11', up: 'h9', down: 'h9', left: 'h9', right: 'h9', sticks: [0, 1, 2, 5] },
+  '20d6:a713': {
+    name: 'PowerA Switch wired controller',
+    cross: 'b1',
+    circle: 'b2',
+    square: 'b0',
+    triangle: 'b3',
+    l1: 'b4',
+    r1: 'b5',
+    l2: 'b6',
+    r2: 'b7',
+    select: 'b8',
+    start: 'b9',
+    l3: 'b10',
+    r3: 'b11',
+    up: 'h9',
+    down: 'h9',
+    left: 'h9',
+    right: 'h9',
+    sticks: [0, 1, 2, 5],
+  },
 };

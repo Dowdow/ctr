@@ -3,6 +3,7 @@
   "compilerOptions": {
     "allowJs": true, "checkJs": true, "noEmit": true,
     "strict": false, "noImplicitAny": true, "strictNullChecks": true, // not the rest of strict
+    "noUnusedLocals": true, // across the page scripts (biome sees one file at a time)
     "target": "es2022", "lib": ["es2022", "dom", "dom.iterable"],
     "types": []
   },

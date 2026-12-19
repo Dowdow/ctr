@@ -139,7 +139,7 @@ TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # same with 50 ms added to eve
 docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
 # lockstep buffers of web/net.js (no browser, no server)
 docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
-# JSDoc types of the page (tsc, nothing is compiled); also run by CI and before each commit once hooks are enabled:
+# JSDoc types, lint and format of the page and tests (--write fixes the format); also run by CI and before each commit once hooks are enabled:
 scripts/typecheck.sh
 git config core.hooksPath scripts/hooks
 ```

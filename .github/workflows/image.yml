@@ -26,8 +26,8 @@ jobs:
         with:
           submodules: true
 
-      # JSDoc types of the page (tsconfig.json): no build step, the page is served as written
-      - name: Type check
+      # JSDoc types of the page (tsconfig.json), lint and format of the page and tests (biome.json)
+      - name: Type check and lint
         run: scripts/typecheck.sh
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

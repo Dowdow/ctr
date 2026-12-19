@@ -1,7 +1,8 @@
 #!/bin/sh
-# Refuses a commit whose page JavaScript does not type check (scripts/typecheck.sh, ~2 s).
+# Refuses a commit whose page or test JavaScript does not type check, lint or keep the format (scripts/typecheck.sh, ~3 s;
+# scripts/typecheck.sh --write fixes the format).
 # shortcut: checks the working tree, not the staged version (same unless part of a file is staged); CI checks the commit.
 # Enable once per clone: git config core.hooksPath scripts/hooks
-if git diff --cached --name-only | grep -qE '^(web/.*\.(js|d\.ts)|tsconfig\.json|package(-lock)?\.json)$'; then
-  scripts/typecheck.sh || { echo 'pre-commit: type check failed (scripts/typecheck.sh)'; exit 1; }
+if git diff --cached --name-only | grep -qE '^(web/.*\.(js|d\.ts)|tests/.*\.mjs|tsconfig\.json|biome\.json|package(-lock)?\.json)$'; then
+  scripts/typecheck.sh || { echo 'pre-commit: checks failed (scripts/typecheck.sh; format: scripts/typecheck.sh --write)'; exit 1; }
 fi

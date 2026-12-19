@@ -7,25 +7,60 @@
  * @typedef {Partial<Record<Action, string>> & { sticks?: number[], name?: string }} Layout */
 const pads = (() => {
   /** @type {Record<Action, number>} */
-  const PSX = { select: 0x1, l3: 0x2, r3: 0x4, start: 0x8, up: 0x10, right: 0x20, down: 0x40, left: 0x80,
-    l2: 0x100, r2: 0x200, l1: 0x400, r1: 0x800, triangle: 0x1000, circle: 0x2000, cross: 0x4000, square: 0x8000 };
+  const PSX = {
+    select: 0x1,
+    l3: 0x2,
+    r3: 0x4,
+    start: 0x8,
+    up: 0x10,
+    right: 0x20,
+    down: 0x40,
+    left: 0x80,
+    l2: 0x100,
+    r2: 0x200,
+    l1: 0x400,
+    r1: 0x800,
+    triangle: 0x1000,
+    circle: 0x2000,
+    cross: 0x4000,
+    square: 0x8000,
+  };
   const CONNECTED = 0x80000000;
 
   // W3C "standard" layout: the browser already knows the pad.
   /** @type {Layout} */
-  const STANDARD = { cross: 'b0', circle: 'b1', square: 'b2', triangle: 'b3', l1: 'b4', r1: 'b5', l2: 'b6', r2: 'b7',
-    select: 'b8', start: 'b9', l3: 'b10', r3: 'b11', up: 'b12', down: 'b13', left: 'b14', right: 'b15', sticks: [0, 1, 2, 3] };
+  const STANDARD = {
+    cross: 'b0',
+    circle: 'b1',
+    square: 'b2',
+    triangle: 'b3',
+    l1: 'b4',
+    r1: 'b5',
+    l2: 'b6',
+    r2: 'b7',
+    select: 'b8',
+    start: 'b9',
+    l3: 'b10',
+    r3: 'b11',
+    up: 'b12',
+    down: 'b13',
+    left: 'b14',
+    right: 'b15',
+    sticks: [0, 1, 2, 3],
+  };
 
   // Chrome: "Name (Vendor: 20d6 Product: a713)", Firefox: "20d6-a713-Name"
   /** @param {string} id */
   function usbId(id) {
-    const m = id.match(/Vendor: ([0-9a-f]{4}) Product: ([0-9a-f]{4})/i) || id.match(/^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i);
+    const m =
+      id.match(/Vendor: ([0-9a-f]{4}) Product: ([0-9a-f]{4})/i) || id.match(/^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i);
     return m ? `${m[1].padStart(4, '0')}:${m[2].padStart(4, '0')}`.toLowerCase() : '';
   }
   // Button labels / icons to show: by name, then by vendor (054c Sony, 057e Nintendo)
   /** @param {Gamepad} pad @returns {'switch' | 'playstation' | 'xbox'} */
   function family(pad) {
-    const id = pad.id.toLowerCase(), vendor = usbId(pad.id).slice(0, 4);
+    const id = pad.id.toLowerCase(),
+      vendor = usbId(pad.id).slice(0, 4);
     if (/switch|nsw|pro controller|joy-con/.test(id) || vendor === '057e') return 'switch';
     if (/dualshock|dualsense|playstation|wireless controller/.test(id) || vendor === '054c') return 'playstation';
     return 'xbox';
@@ -36,7 +71,11 @@ const pads = (() => {
   const saved = (pad) => {
     if (!savedLayouts.has(pad.id)) {
       let map = null;
-      try { map = JSON.parse(localStorage.getItem('ctr-pad:' + pad.id) ?? 'null'); } catch { /* not ours: the default layout */ }
+      try {
+        map = JSON.parse(localStorage.getItem(`ctr-pad:${pad.id}`) ?? 'null');
+      } catch {
+        /* not ours: the default layout */
+      }
       savedLayouts.set(pad.id, map);
     }
     return savedLayouts.get(pad.id) ?? null;
@@ -45,7 +84,8 @@ const pads = (() => {
   const savedLayouts = new Map();
   addEventListener('storage', () => savedLayouts.clear()); // remapped in another tab
   /** @param {Gamepad} pad */
-  const source = (pad) => saved(pad) ? 'custom' : pad.mapping === 'standard' ? 'standard' : profiles()[usbId(pad.id)] ? 'profile' : 'guess';
+  const source = (pad) =>
+    saved(pad) ? 'custom' : pad.mapping === 'standard' ? 'standard' : profiles()[usbId(pad.id)] ? 'profile' : 'guess';
   /** @param {Gamepad} pad @returns {Layout} */
   const layout = (pad) => saved(pad) || (pad.mapping === 'standard' ? STANDARD : profiles()[usbId(pad.id)]) || STANDARD;
 
@@ -60,16 +100,23 @@ const pads = (() => {
   function active(pad, src, action) {
     if (typeof src !== 'string') return false;
     const i = parseInt(src.slice(1), 10);
-    if (src[0] === 'b') { const btn = pad.buttons[i]; return !!btn && (btn.pressed || btn.value > 0.5); }
+    if (src[0] === 'b') {
+      const btn = pad.buttons[i];
+      return !!btn && (btn.pressed || btn.value > 0.5);
+    }
     if (src[0] === 'a') return (pad.axes[i] ?? 0) * (src.endsWith('-') ? -1 : 1) > 0.5;
-    if (src[0] === 'h') { const d = hatDir(pad.axes[i] ?? 9); return !!d && !!d[/** @type {'up'|'right'|'down'|'left'} */ (action)]; }
+    if (src[0] === 'h') {
+      const d = hatDir(pad.axes[i] ?? 9);
+      return !!d && !!d[/** @type {'up'|'right'|'down'|'left'} */ (action)];
+    }
     return false;
   }
   const DEADZONE = 0.15; // cheap sticks drift a little at rest
   // Worn or round-gated sticks stop short of ±1 (DualShock 4: -0.90 / +0.94), but the engine only steers fully
   // at 127 from the centre (VehPhysJoystick.c): count anything past 0.85 as fully pushed.
   const OUTER = 0.85;
-  const stickByte = (v = 0) => Math.abs(v) < DEADZONE ? 0x80 : Math.max(0, Math.min(255, Math.round((v / OUTER + 1) * 127.5)));
+  const stickByte = (v = 0) =>
+    Math.abs(v) < DEADZONE ? 0x80 : Math.max(0, Math.min(255, Math.round((v / OUTER + 1) * 127.5)));
 
   // Keyboard, by key position (KeyboardEvent.code: "KeyW" is the key left of E, Z on an AZERTY keyboard).
   // Brake / reverse is down, not ◻: in the engine down alone (stick or d-pad) brakes then reverses at full speed,
@@ -80,28 +127,59 @@ const pads = (() => {
   // keys here are taken from the browser, Tab must still move the focus out of the game screen. web/controls.js lists them in the controls panel.
   /** @type {Record<'race' | 'menu', Partial<Record<Action, string[]>>>} */
   const KEYS = {
-    race: { cross: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
-      r1: ['Space'], l1: ['ShiftLeft', 'ShiftRight'], circle: ['KeyX'], r2: ['KeyC'], l2: ['KeyV'], start: ['Escape', 'Enter'] },
-    menu: { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
-      cross: ['Enter', 'Space'], triangle: ['Escape', 'Backspace'] },
+    race: {
+      cross: ['ArrowUp', 'KeyW'],
+      down: ['ArrowDown', 'KeyS'],
+      left: ['ArrowLeft', 'KeyA'],
+      right: ['ArrowRight', 'KeyD'],
+      r1: ['Space'],
+      l1: ['ShiftLeft', 'ShiftRight'],
+      circle: ['KeyX'],
+      r2: ['KeyC'],
+      l2: ['KeyV'],
+      start: ['Escape', 'Enter'],
+    },
+    menu: {
+      up: ['ArrowUp', 'KeyW'],
+      down: ['ArrowDown', 'KeyS'],
+      left: ['ArrowLeft', 'KeyA'],
+      right: ['ArrowRight', 'KeyD'],
+      cross: ['Enter', 'Space'],
+      triangle: ['Escape', 'Backspace'],
+    },
   };
   const GAME_KEYS = new Set(Object.values(KEYS).flatMap((m) => Object.values(m).flat()));
   /** @type {Set<string>} codes held on the game screen */
   const keysDown = new Set();
   /** @type {Set<string>} */
-  const stale = new Set();    // held when the layout changed: ignored until released (Enter that paused must not confirm)
+  const stale = new Set(); // held when the layout changed: ignored until released (Enter that paused must not confirm)
   let keyMode = 'race';
   /** @param {HTMLElement} el */
   function listenKeys(el) {
-    el.addEventListener('keydown', (e) => { if (GAME_KEYS.has(e.code)) { e.preventDefault(); keysDown.add(e.code); } });
-    el.addEventListener('keyup', (e) => { keysDown.delete(e.code); stale.delete(e.code); });
-    el.addEventListener('blur', () => { keysDown.clear(); stale.clear(); }); // keys released elsewhere never send keyup here
+    el.addEventListener('keydown', (e) => {
+      if (GAME_KEYS.has(e.code)) {
+        e.preventDefault();
+        keysDown.add(e.code);
+      }
+    });
+    el.addEventListener('keyup', (e) => {
+      keysDown.delete(e.code);
+      stale.delete(e.code);
+    });
+    el.addEventListener('blur', () => {
+      keysDown.clear();
+      stale.clear();
+    }); // keys released elsewhere never send keyup here
   }
   function keyboardBits() {
     const mode = api.inMenu?.() ? 'menu' : 'race';
-    if (mode !== keyMode) { keyMode = mode; keysDown.forEach((k) => stale.add(k)); }
+    if (mode !== keyMode) {
+      keyMode = mode;
+      for (const k of keysDown) stale.add(k);
+    }
     let bits = 0;
-    for (const [action, codes] of Object.entries(KEYS[mode])) if (codes.some((k) => keysDown.has(k) && !stale.has(k))) bits |= PSX[/** @type {Action} */ (action)];
+    for (const [action, codes] of Object.entries(KEYS[mode]))
+      if (codes.some((k) => keysDown.has(k) && !stale.has(k))) bits |= PSX[/** @type {Action} */ (action)];
     return bits;
   }
 
@@ -119,23 +197,42 @@ const pads = (() => {
   /** @param {HTMLElement} root */
   function listenTouch(root) {
     /** @param {PointerEvent} e */
-    const capture = (e) => { try { /** @type {HTMLElement} */ (e.currentTarget).setPointerCapture(e.pointerId); } catch { /* synthetic event */ } };
+    const capture = (e) => {
+      try {
+        /** @type {HTMLElement} */ (e.currentTarget).setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic event */
+      }
+    };
     const buttons = /** @type {HTMLElement[]} */ ([...root.querySelectorAll('[data-action]')]);
     const drift = /** @type {HTMLElement} */ (root.querySelector('#touch-drift'));
     const driftKnob = /** @type {HTMLElement} */ (drift.querySelector('.knob'));
     /** @type {number | null} the finger drifting */
     let drifter = null;
     /** @param {HTMLElement} b @param {number} x @param {number} y @returns {[number, number, number]} offset from its centre, radius */
-    const offset = (b, x, y) => { const r = b.getBoundingClientRect(); return [x - r.left - r.width / 2, y - r.top - r.height / 2, b.offsetWidth / 2]; };
+    const offset = (b, x, y) => {
+      const r = b.getBoundingClientRect();
+      return [x - r.left - r.width / 2, y - r.top - r.height / 2, b.offsetWidth / 2];
+    };
     /** @param {number} x @param {number} y @returns {Set<Action>} */
-    const under = (x, y) => new Set(buttons.filter((b) => {
-      if (!b.offsetWidth || getComputedStyle(b).visibility === 'hidden' || (drifter !== null && b.classList.contains('small'))) return false;
-      const [dx, dy, radius] = offset(b, x, y); // from the box centre: the pressed scale shrinks the box, offsetWidth is the real size
-      return Math.hypot(dx, dy) <= radius * REACH;
-    }).map((b) => /** @type {Action} */ (b.dataset.action)));
+    const under = (x, y) =>
+      new Set(
+        buttons
+          .filter((b) => {
+            if (
+              !b.offsetWidth ||
+              getComputedStyle(b).visibility === 'hidden' ||
+              (drifter !== null && b.classList.contains('small'))
+            )
+              return false;
+            const [dx, dy, radius] = offset(b, x, y); // from the box centre: the pressed scale shrinks the box, offsetWidth is the real size
+            return Math.hypot(dx, dy) <= radius * REACH;
+          })
+          .map((b) => /** @type {Action} */ (b.dataset.action)),
+      );
     const refresh = () => {
       const held = new Set([...touchHeld.values()].flatMap((a) => [...a]));
-      buttons.forEach((b) => b.classList.toggle('down', held.has(/** @type {Action} */ (b.dataset.action))));
+      for (const b of buttons) b.classList.toggle('down', held.has(/** @type {Action} */ (b.dataset.action)));
       root.classList.toggle('drifting', drifter !== null);
     };
     /** @param {PointerEvent} e */
@@ -144,55 +241,80 @@ const pads = (() => {
       let now = under(e.clientX, e.clientY);
       if (drifter === null && now.has('r1')) drifter = e.pointerId;
       if (drifter === e.pointerId) {
-        const [dx, dy, radius] = offset(drift, e.clientX, e.clientY), len = Math.hypot(dx, dy), out = len > radius;
-        now = new Set(/** @type {Action[]} */ (['r1', ...(out ? ['l1'] : []), ...(now.has('circle') ? ['circle'] : [])]));
-        const k = Math.min(1, radius * .7 / (len || 1));
+        const [dx, dy, radius] = offset(drift, e.clientX, e.clientY),
+          len = Math.hypot(dx, dy),
+          out = len > radius;
+        now = new Set(
+          /** @type {Action[]} */ (['r1', ...(out ? ['l1'] : []), ...(now.has('circle') ? ['circle'] : [])]),
+        );
+        const k = Math.min(1, (radius * 0.7) / (len || 1));
         driftKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
         drift.classList.toggle('boost', out);
       }
       if ([...now].some((a) => !before?.has(a))) navigator.vibrate?.(12); // a tick under the thumb for each new button (each boost too)
-      touchHeld.set(e.pointerId, now); refresh();
+      touchHeld.set(e.pointerId, now);
+      refresh();
     };
     root.addEventListener('pointerdown', (e) => {
       if (/** @type {Element} */ (e.target).closest('#touch-steer')) return;
-      e.preventDefault(); capture(e); press(e);
+      e.preventDefault();
+      capture(e);
+      press(e);
     });
-    root.addEventListener('pointermove', (e) => { if (touchHeld.has(e.pointerId)) press(e); });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, (e) => {
-      const id = /** @type {PointerEvent} */ (e).pointerId;
-      if (!touchHeld.delete(id)) return;
-      if (drifter === id) { drifter = null; drift.classList.remove('boost'); driftKnob.style.transform = ''; }
-      refresh();
+    root.addEventListener('pointermove', (e) => {
+      if (touchHeld.has(e.pointerId)) press(e);
     });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      root.addEventListener(t, (e) => {
+        const id = /** @type {PointerEvent} */ (e).pointerId;
+        if (!touchHeld.delete(id)) return;
+        if (drifter === id) {
+          drifter = null;
+          drift.classList.remove('boost');
+          driftKnob.style.transform = '';
+        }
+        refresh();
+      });
     const zone = /** @type {HTMLElement} */ (root.querySelector('#touch-steer'));
     const knob = /** @type {HTMLElement} */ (zone.querySelector('.knob'));
     const base = /** @type {HTMLElement} */ (zone.querySelector('.base'));
     /** @param {number} x @param {number} y */
-    const place = (x, y) => { const r = zone.getBoundingClientRect(); base.style.left = `${x - r.left}px`; base.style.top = `${y - r.top}px`; };
+    const place = (x, y) => {
+      const r = zone.getBoundingClientRect();
+      base.style.left = `${x - r.left}px`;
+      base.style.top = `${y - r.top}px`;
+    };
     zone.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (touchStick) return;
       capture(e);
       touchStick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
-      place(e.clientX, e.clientY); zone.classList.add('active');
+      place(e.clientX, e.clientY);
+      zone.classList.add('active');
     });
     zone.addEventListener('pointermove', (e) => {
       if (touchStick?.id !== e.pointerId) return;
-      touchStick.x = e.clientX; touchStick.y = e.clientY;
+      touchStick.x = e.clientX;
+      touchStick.y = e.clientY;
       const [dx, dy] = touchStickXY();
       knob.style.transform = `translate(${dx * STICK_RADIUS}px, ${dy * STICK_RADIUS}px)`;
     });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(t, (e) => {
-      if (touchStick?.id !== /** @type {PointerEvent} */ (e).pointerId) return;
-      touchStick = null; zone.classList.remove('active'); knob.style.transform = '';
-    });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      zone.addEventListener(t, (e) => {
+        if (touchStick?.id !== /** @type {PointerEvent} */ (e).pointerId) return;
+        touchStick = null;
+        zone.classList.remove('active');
+        knob.style.transform = '';
+      });
   }
   /** @returns {[number, number]} stick position, -1..1 each */
   function touchStickXY() {
     if (!touchStick) return [0, 0];
-    const dx = touchStick.x - touchStick.x0, dy = touchStick.y - touchStick.y0, len = Math.hypot(dx, dy);
+    const dx = touchStick.x - touchStick.x0,
+      dy = touchStick.y - touchStick.y0,
+      len = Math.hypot(dx, dy);
     const k = len > STICK_RADIUS ? STICK_RADIUS / len : 1;
-    return [dx * k / STICK_RADIUS, dy * k / STICK_RADIUS];
+    return [(dx * k) / STICK_RADIUS, (dy * k) / STICK_RADIUS];
   }
   // In a race the stick steers (left stick X, like a gamepad) and accelerates while the thumb is on it, so the right
   // thumb stays free to drift and fire; braking is its own button (pulling the stick back to brake was too easy to do
@@ -203,15 +325,17 @@ const pads = (() => {
     for (const held of touchHeld.values()) for (const a of held) bits |= PSX[a];
     const [x, y] = touchStickXY();
     if (keyMode === 'menu') {
-      if (y < -0.5) bits |= PSX.up; if (y > 0.5) bits |= PSX.down;
-      if (x < -0.5) bits |= PSX.left; if (x > 0.5) bits |= PSX.right;
+      if (y < -0.5) bits |= PSX.up;
+      if (y > 0.5) bits |= PSX.down;
+      if (x < -0.5) bits |= PSX.left;
+      if (x > 0.5) bits |= PSX.right;
       return [bits, 0x80808080];
     }
     if (touchStick) bits |= PSX.cross;
     return [bits, touchStick ? stickByte(x) | 0x80808000 : 0x80808080];
   }
 
-  const connected = () => /** @type {Gamepad[]} */ ([...navigator.getGamepads()].filter((p) => p && p.connected));
+  const connected = () => /** @type {Gamepad[]} */ ([...navigator.getGamepads()].filter((p) => p?.connected));
   let remapping = false; // while remapping, the game gets no gamepad input
   let lastIds = '';
 
@@ -221,19 +345,28 @@ const pads = (() => {
     const out = new Array(count * 2).fill(0);
     const list = connected();
     const ids = list.map((p) => p.id).join('|');
-    if (ids !== lastIds) { lastIds = ids; api.onChange?.(); }
+    if (ids !== lastIds) {
+      lastIds = ids;
+      api.onChange?.();
+    }
     if (remapping) return out;
     const [touchBits, touchSticks] = touchPad();
     // the keyboard and the touch controls are the first pad (merged with a gamepad there)
-    out[0] = CONNECTED | keyboardBits() | touchBits; out[1] = touchSticks;
+    out[0] = CONNECTED | keyboardBits() | touchBits;
+    out[1] = touchSticks;
     // Chromium gives gamepads to every visible window, not just the focused one: only the focused page drives
     // (the others see the pad connected but at rest, so the engine does not take it as unplugged)
     const focused = document.hasFocus();
     list.slice(0, count).forEach((pad, slot) => {
-      if (!focused) { out[slot * 2] |= CONNECTED; out[slot * 2 + 1] = 0x80808080; return; }
+      if (!focused) {
+        out[slot * 2] |= CONNECTED;
+        out[slot * 2 + 1] = 0x80808080;
+        return;
+      }
       const map = layout(pad);
       let held = CONNECTED;
-      for (const [action, bit] of Object.entries(PSX)) if (active(pad, map[/** @type {Action} */ (action)], /** @type {Action} */ (action))) held |= bit;
+      for (const [action, bit] of Object.entries(PSX))
+        if (active(pad, map[/** @type {Action} */ (action)], /** @type {Action} */ (action))) held |= bit;
       const [lx, ly, rx, ry] = (map.sticks || [0, 1, 2, 3]).map((i) => stickByte(pad.axes[i]));
       out[slot * 2] |= held;
       if (slot > 0 || !touchStick) out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
@@ -243,18 +376,37 @@ const pads = (() => {
 
   // Remap: ask for each action in turn, record the first button / axis / hat that moves.
   /** @type {Action[]} */
-  const REMAP_ORDER = ['cross', 'square', 'circle', 'triangle', 'l1', 'r1', 'l2', 'r2', 'select', 'start', 'up', 'down', 'left', 'right'];
+  const REMAP_ORDER = [
+    'cross',
+    'square',
+    'circle',
+    'triangle',
+    'l1',
+    'r1',
+    'l2',
+    'r2',
+    'select',
+    'start',
+    'up',
+    'down',
+    'left',
+    'right',
+  ];
   /** @param {Gamepad} pad @param {(action: Action, step: number) => void} onStep @param {() => void} onDone */
   function remap(pad, onStep, onDone) {
     const rest = pad.axes.slice();
     /** @type {Layout} */
     const map = { sticks: layout(pad).sticks || STANDARD.sticks };
-    let step = 0, waitRelease = true;
+    let step = 0,
+      waitRelease = true;
     remapping = true;
     /** @param {boolean} save */
     const finish = (save) => {
       remapping = false;
-      if (save) { localStorage.setItem('ctr-pad:' + pad.id, JSON.stringify(map)); savedLayouts.delete(pad.id); }
+      if (save) {
+        localStorage.setItem(`ctr-pad:${pad.id}`, JSON.stringify(map));
+        savedLayouts.delete(pad.id);
+      }
       onDone();
     };
     const tick = () => {
@@ -263,11 +415,15 @@ const pads = (() => {
       if (!p) return finish(false);
       const pressed = p.buttons.findIndex((x) => x.pressed);
       const moved = p.axes.findIndex((v, i) => Math.abs(v - rest[i]) > 0.6);
-      if (waitRelease) { if (pressed < 0 && moved < 0) waitRelease = false; }
-      else if (pressed >= 0 || moved >= 0) {
-        map[REMAP_ORDER[step]] = pressed >= 0 ? `b${pressed}`
-          : rest[moved] > 1.05 ? `h${moved}` // a centered hat rests above 1
-          : `a${moved}${p.axes[moved] > rest[moved] ? '+' : '-'}`;
+      if (waitRelease) {
+        if (pressed < 0 && moved < 0) waitRelease = false;
+      } else if (pressed >= 0 || moved >= 0) {
+        map[REMAP_ORDER[step]] =
+          pressed >= 0
+            ? `b${pressed}`
+            : rest[moved] > 1.05
+              ? `h${moved}` // a centered hat rests above 1
+              : `a${moved}${p.axes[moved] > rest[moved] ? '+' : '-'}`;
         waitRelease = true;
         if (++step === REMAP_ORDER.length) return finish(true);
       }
@@ -275,20 +431,41 @@ const pads = (() => {
       requestAnimationFrame(tick);
     };
     tick();
-    return { cancel: () => finish(false), skip: () => { if (++step === REMAP_ORDER.length) finish(true); } };
+    return {
+      cancel: () => finish(false),
+      skip: () => {
+        if (++step === REMAP_ORDER.length) finish(true);
+      },
+    };
   }
   /** @param {Gamepad} pad */
-  const reset = (pad) => { localStorage.removeItem('ctr-pad:' + pad.id); savedLayouts.delete(pad.id); };
+  const reset = (pad) => {
+    localStorage.removeItem(`ctr-pad:${pad.id}`);
+    savedLayouts.delete(pad.id);
+  };
   // One entry for web/pad-profiles.js, from the player's saved layout.
   /** @param {Gamepad} pad */
-  const profileText = (pad) => `  // ${pad.id}. Checked: ${navigator.userAgent.match(/(Firefox|Chrome)\/\d+/)?.[0] ?? 'browser?'}\n` +
+  const profileText = (pad) =>
+    `  // ${pad.id}. Checked: ${navigator.userAgent.match(/(Firefox|Chrome)\/\d+/)?.[0] ?? 'browser?'}\n` +
     `  '${usbId(pad.id)}': ${JSON.stringify({ name: pad.id.replace(/\s*\(.*\)\s*$/, ''), ...layout(pad) })},`;
 
   // inMenu: set by web/controls.js (an engine or page menu is open: menu keys)
-  const api = { read, connected, family, source, remap, reset, profileText, REMAP_ORDER, KEYS, listenKeys, listenTouch,
+  const api = {
+    read,
+    connected,
+    family,
+    source,
+    remap,
+    reset,
+    profileText,
+    REMAP_ORDER,
+    KEYS,
+    listenKeys,
+    listenTouch,
     /** @type {(() => void) | null} */
     onChange: null,
     /** @type {(() => boolean) | null} */
-    inMenu: null };
+    inMenu: null,
+  };
   return api;
 })();

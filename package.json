@@ -1,6 +1,13 @@
 {
   "private": true,
-  "description": "Type check only (no build): tsc reads the JSDoc types of web/*.js. Run scripts/typecheck.sh.",
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "devDependencies": { "typescript": "7.0.2" }
+  "description": "Checks only (no build): tsc reads the JSDoc types of web/*.js, biome lints and formats web/ and tests/. Run scripts/typecheck.sh.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome ci",
+    "format": "biome check --write"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "typescript": "7.0.2"
+  }
 }

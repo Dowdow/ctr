@@ -1,13 +1,21 @@
 // Browser smoke test: open the page, provide the .bin, start, wait, capture screenshots and the console.
 // Usage: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
+
+import fs from 'node:fs';
 import { chromium } from 'playwright';
-import fs from 'fs';
+
 const [baseUrl, bin, secs = '30', out = '/out'] = process.argv.slice(2);
 const url = baseUrl + (process.env.SCALE ? `?scale=${process.env.SCALE}` : ''); // SCALE: internal resolution limit
 // CHROME_GL=gl -> ANGLE on OpenGL (Mesa llvmpipe), closer to a real GPU than SwiftShader (default)
-const gl = process.env.CHROME_GL === 'gl' ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const gl =
+  process.env.CHROME_GL === 'gl'
+    ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 // a profile on disk: the temporary one has a storage quota too small to remember the disc (OPFS)
-const browser = await chromium.launchPersistentContext('/tmp/profile', { viewport: { width: 1280, height: 960 }, args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096'] });
+const browser = await chromium.launchPersistentContext('/tmp/profile', {
+  viewport: { width: 1280, height: 960 },
+  args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096'],
+});
 const page = await browser.newPage();
 const log = [];
 page.on('console', (m) => log.push(`[${m.type()}] ${m.text()}`));
@@ -18,9 +26,21 @@ await page.waitForFunction(() => !document.getElementById('start').disabled, nul
 // the disc is remembered in the browser (OPFS): a new tab can start without picking it again
 // wait until the stored copy is complete (Forget shows as soon as a disc is picked, before the copy is written)
 const stored = async (pg) => {
-  for (let i = 0; i < 240; i++) { // up to 2 min; page.evaluate awaits the promise (waitForFunction may not)
-    if (await pg.evaluate(() => navigator.storage.getDirectory().then((d) => d.getFileHandle('ctr-u.bin'))
-      .then((h) => h.getFile()).then((f) => f.size === 605698800, () => false))) return true;
+  for (let i = 0; i < 240; i++) {
+    // up to 2 min; page.evaluate awaits the promise (waitForFunction may not)
+    if (
+      await pg.evaluate(() =>
+        navigator.storage
+          .getDirectory()
+          .then((d) => d.getFileHandle('ctr-u.bin'))
+          .then((h) => h.getFile())
+          .then(
+            (f) => f.size === 605698800,
+            () => false,
+          ),
+      )
+    )
+      return true;
     await pg.waitForTimeout(500);
   }
   return false;
@@ -29,71 +49,158 @@ await stored(page);
 await page.screenshot({ path: `${out}/web-disc.png` }); // disc picked: no drop zone, Forget shown
 const tab = await browser.newPage();
 await tab.goto(url);
-const remembered = await tab.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 })
-  .then(async () => (await tab.evaluate(() => disc.size)) === (await page.evaluate(() => disc.size)), () => false); // whole file
+const remembered = await tab
+  .waitForFunction(
+    () =>
+      !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent),
+    null,
+    { timeout: 60000 },
+  )
+  .then(
+    async () => (await tab.evaluate(() => disc.size)) === (await page.evaluate(() => disc.size)),
+    () => false,
+  ); // whole file
 log.push(`[test] disc remembered: ${remembered ? 'yes' : 'NO'}`);
 // forgotten by another tab before Start: Start says so instead of launching an engine without a disc
 await page.click('#forget');
-await page.waitForFunction(() => navigator.storage.getDirectory().then((d) => d.getFileHandle('ctr-u.bin')).then(() => false, () => true));
+await page.waitForFunction(() =>
+  navigator.storage
+    .getDirectory()
+    .then((d) => d.getFileHandle('ctr-u.bin'))
+    .then(
+      () => false,
+      () => true,
+    ),
+);
 await tab.click('#start');
-const unreadable = await tab.waitForFunction(() => /Could not read the disc/.test(document.getElementById('status').textContent), null, { timeout: 30000 }).then(() => true, () => false);
-log.push(`[test] forgotten disc at Start: ${unreadable && await tab.isVisible('#setup') ? 'OK' : 'FAILED'}`);
+const unreadable = await tab
+  .waitForFunction(() => /Could not read the disc/.test(document.getElementById('status').textContent), null, {
+    timeout: 30000,
+  })
+  .then(
+    () => true,
+    () => false,
+  );
+log.push(`[test] forgotten disc at Start: ${unreadable && (await tab.isVisible('#setup')) ? 'OK' : 'FAILED'}`);
 await tab.close();
 await page.setInputFiles('#disc', bin); // remembered again
 await stored(page);
 // start from the remembered copy, like a returning player: the engine reads it from the browser's storage all along
 await page.reload();
-await page.waitForFunction(() => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+await page.waitForFunction(
+  () => !document.getElementById('start').disabled && /Remembered/.test(document.getElementById('status').textContent),
+  null,
+  { timeout: 60000 },
+);
 // boot: silent until the main menu level is loaded (its music); the original intro jingle used to play a moment before
 await page.evaluate(() => {
-  const w = /** @type {any} */ (window); w.bootPeak = 0; w.bootLoading = false;
-  let an = null; const buf = new Float32Array(2048);
+  const w = /** @type {any} */ (window);
+  w.bootPeak = 0;
+  w.bootLoading = false;
+  let an = null;
+  const buf = new Float32Array(2048);
   const timer = setInterval(() => {
-    const S = Module.SDL3, loading = Module._WebRace_IsLoading?.() === 1;
+    const S = Module.SDL3,
+      loading = Module._WebRace_IsLoading?.() === 1;
     if (loading) w.bootLoading = true;
-    else if (w.bootLoading) { clearInterval(timer); w.bootDone = true; return; } // menu level loaded: its music may start
-    if (!an && S?.audio_playback?.scriptProcessorNode) { an = S.audioContext.createAnalyser(); an.fftSize = 2048; S.audio_playback.scriptProcessorNode.connect(an); }
-    if (an) { an.getFloatTimeDomainData(buf); for (const v of buf) w.bootPeak = Math.max(w.bootPeak, Math.abs(v)); }
+    else if (w.bootLoading) {
+      clearInterval(timer);
+      w.bootDone = true;
+      return;
+    } // menu level loaded: its music may start
+    if (!an && S?.audio_playback?.scriptProcessorNode) {
+      an = S.audioContext.createAnalyser();
+      an.fftSize = 2048;
+      S.audio_playback.scriptProcessorNode.connect(an);
+    }
+    if (an) {
+      an.getFloatTimeDomainData(buf);
+      for (const v of buf) w.bootPeak = Math.max(w.bootPeak, Math.abs(v));
+    }
   }, 20);
 });
 await page.click('#start');
 // race-only mode: the lobby must open, start the default race
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
-const boot = await page.evaluate(() => ({ peak: /** @type {any} */ (window).bootPeak, done: /** @type {any} */ (window).bootDone }));
-log.push(`[test] boot silent: peak ${boot.peak.toFixed(3)}${boot.done && boot.peak < 0.005 ? ' OK' : ` FAILED${boot.done ? '' : ' (loading never seen)'}`}`);
+const boot = await page.evaluate(() => ({
+  peak: /** @type {any} */ (window).bootPeak,
+  done: /** @type {any} */ (window).bootDone,
+}));
+log.push(
+  `[test] boot silent: peak ${boot.peak.toFixed(3)}${boot.done && boot.peak < 0.005 ? ' OK' : ` FAILED${boot.done ? '' : ' (loading never seen)'}`}`,
+);
 // lobby icons read from the disc at boot (src/web_icons.c): every character portrait and arcade track thumbnail
-const lobbyIcons = await page.evaluate(() => [icons.character.filter(Boolean).length, icons.track.filter(Boolean).length]);
-log.push(`[test] lobby icons: ${lobbyIcons[0]} characters, ${lobbyIcons[1]} tracks${lobbyIcons[0] === 16 && lobbyIcons[1] === 18 ? ' OK' : ' WRONG'}`);
+const lobbyIcons = await page.evaluate(() => [
+  icons.character.filter(Boolean).length,
+  icons.track.filter(Boolean).length,
+]);
+log.push(
+  `[test] lobby icons: ${lobbyIcons[0]} characters, ${lobbyIcons[1]} tracks${lobbyIcons[0] === 16 && lobbyIcons[1] === 18 ? ' OK' : ' WRONG'}`,
+);
 // keyboard layout learned from typed letters (Firefox has no layout map): an AZERTY "z" on the W key, "q" on the A key
 // shows Z and Q in the controls panel instead of W and A
-const icons = () => page.evaluate(() => [...document.querySelectorAll('#controls img')].map((i) => i.src.match(/keyboard_(\w+)\.svg/)?.[1]).filter(Boolean));
+const icons = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('#controls img')].map((i) => i.src.match(/keyboard_(\w+)\.svg/)?.[1]).filter(Boolean),
+  );
 const qwerty = await icons();
-await page.evaluate(() => { for (const [code, key] of [['KeyW', 'z'], ['KeyA', 'q']]) document.dispatchEvent(new KeyboardEvent('keydown', { code, key })); });
+await page.evaluate(() => {
+  for (const [code, key] of [
+    ['KeyW', 'z'],
+    ['KeyA', 'q'],
+  ])
+    document.dispatchEvent(new KeyboardEvent('keydown', { code, key }));
+});
 const azerty = await icons();
-log.push(`[test] keyboard layout: ${qwerty.includes('w') && azerty.includes('z') && azerty.includes('q') && !azerty.includes('w') ? 'AZERTY learned (W→Z, A→Q)' : `FAILED (${qwerty} / ${azerty})`}`);
+log.push(
+  `[test] keyboard layout: ${qwerty.includes('w') && azerty.includes('z') && azerty.includes('q') && !azerty.includes('w') ? 'AZERTY learned (W→Z, A→Q)' : `FAILED (${qwerty} / ${azerty})`}`,
+);
 await page.screenshot({ path: `${out}/web-lobby.png` });
 await page.click('#solo');
 // narrow window: the room's controls must take clicks (the absolute canvas used to cover the lobby there);
 // a trial click fails if another element would receive it
 await page.setViewportSize({ width: 500, height: 900 });
-const narrowClicks = await Promise.all(['#go', '#leave', '#characters button', '#difficulty'].map((sel) =>
-  page.click(sel, { trial: true, timeout: 3000 }).then(() => 'ok', () => sel)));
-log.push(`[test] narrow lobby clicks: ${narrowClicks.every((r) => r === 'ok') ? 'OK' : `FAILED (covered: ${narrowClicks.filter((r) => r !== 'ok').join(', ')})`}`);
+const narrowClicks = await Promise.all(
+  ['#go', '#leave', '#characters button', '#difficulty'].map((sel) =>
+    page.click(sel, { trial: true, timeout: 3000 }).then(
+      () => 'ok',
+      () => sel,
+    ),
+  ),
+);
+log.push(
+  `[test] narrow lobby clicks: ${narrowClicks.every((r) => r === 'ok') ? 'OK' : `FAILED (covered: ${narrowClicks.filter((r) => r !== 'ok').join(', ')})`}`,
+);
 // narrow lobby: the original menu stays visible in a band of the game screen above it (the canvas there, the engine
 // drawing at its size) and Start race is in the window without scrolling, upright and sideways
 const band = [];
-for (const [w, h] of [[500, 900], [800, 360]]) {
+for (const [w, h] of [
+  [500, 900],
+  [800, 360],
+]) {
   await page.setViewportSize({ width: w, height: h });
   await page.waitForTimeout(800);
-  band.push(await page.evaluate(() => {
-    document.scrollingElement.scrollTop = 0;
-    const c = document.getElementById('canvas').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect();
-    const l = document.getElementById('lobby').getBoundingClientRect(), go = document.getElementById('go').getBoundingClientRect();
-    const v = Module._WebRace_WindowSize(), engine = `${v >>> 16}x${v & 0xffff}`, css = `${Math.round(c.width)}x${Math.round(c.height)}`;
-    const ok = Math.abs(c.top - s.top) < 8 && c.height >= 100 && l.top >= c.bottom - 1 && engine === css && go.top >= 0 && go.bottom <= innerHeight;
-    return `${innerWidth}x${innerHeight}: band ${css}, engine ${engine}, Start race at ${Math.round(go.top)}${ok ? '' : ' WRONG'}`;
-  }));
+  band.push(
+    await page.evaluate(() => {
+      document.scrollingElement.scrollTop = 0;
+      const c = document.getElementById('canvas').getBoundingClientRect(),
+        s = document.getElementById('screen').getBoundingClientRect();
+      const l = document.getElementById('lobby').getBoundingClientRect(),
+        go = document.getElementById('go').getBoundingClientRect();
+      const v = Module._WebRace_WindowSize(),
+        engine = `${v >>> 16}x${v & 0xffff}`,
+        css = `${Math.round(c.width)}x${Math.round(c.height)}`;
+      const ok =
+        Math.abs(c.top - s.top) < 8 &&
+        c.height >= 100 &&
+        l.top >= c.bottom - 1 &&
+        engine === css &&
+        go.top >= 0 &&
+        go.bottom <= innerHeight;
+      return `${innerWidth}x${innerHeight}: band ${css}, engine ${engine}, Start race at ${Math.round(go.top)}${ok ? '' : ' WRONG'}`;
+    }),
+  );
   await page.screenshot({ path: `${out}/web-room-band-${w}x${h}.png` });
 }
 log.push(`[test] narrow lobby band: ${band.join('; ')}${band.some((b) => b.endsWith('WRONG')) ? ' FAILED' : ' OK'}`);
@@ -106,37 +213,60 @@ for (const touchScreen of [true, false]) {
   await page.evaluate((t) => document.body.classList.toggle('touch', t), touchScreen);
   await page.click('#fullscreen');
   await page.waitForTimeout(600);
-  fullRoom.push(await page.evaluate(() => {
-    const go = document.getElementById('go'), full = document.fullscreenElement;
-    go.scrollIntoView({ block: 'nearest' });
-    const r = go.getBoundingClientRect();
-    return `${full === document.documentElement ? 'page' : full?.id ?? 'none'} ${r.top >= 0 && r.bottom <= innerHeight ? 'reachable' : 'cut'}`;
-  }));
-  if (fullRoom.at(-1).endsWith('reachable')) await page.screenshot({ path: `${out}/web-room-fullscreen-${touchScreen ? 'touch' : 'mouse'}.png` });
+  fullRoom.push(
+    await page.evaluate(() => {
+      const go = document.getElementById('go'),
+        full = document.fullscreenElement;
+      go.scrollIntoView({ block: 'nearest' });
+      const r = go.getBoundingClientRect();
+      return `${full === document.documentElement ? 'page' : (full?.id ?? 'none')} ${r.top >= 0 && r.bottom <= innerHeight ? 'reachable' : 'cut'}`;
+    }),
+  );
+  if (fullRoom.at(-1).endsWith('reachable'))
+    await page.screenshot({ path: `${out}/web-room-fullscreen-${touchScreen ? 'touch' : 'mouse'}.png` });
   await page.evaluate(() => document.exitFullscreen().catch(() => {}));
   await page.waitForTimeout(400);
 }
 await page.evaluate(() => document.body.classList.remove('touch'));
-log.push(`[test] fullscreen room: ${fullRoom.join(', ')}${fullRoom.join() === 'screen reachable,screen reachable' ? ' OK' : ' FAILED'}`);
+log.push(
+  `[test] fullscreen room: ${fullRoom.join(', ')}${fullRoom.join() === 'screen reachable,screen reachable' ? ' OK' : ' FAILED'}`,
+);
 await page.setViewportSize({ width: 1280, height: 960 });
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
 // the track select is hidden behind the carousel (web/lobby.js): set it as the carousel does
-const pickTrack = (pg, t) => pg.evaluate((t) => { const s = document.getElementById('track'); s.value = t; s.dispatchEvent(new Event('change')); }, t);
+const pickTrack = (pg, t) =>
+  pg.evaluate((t) => {
+    const s = document.getElementById('track');
+    s.value = t;
+    s.dispatchEvent(new Event('change'));
+  }, t);
 // track carousel: ▶ then ◀ moves the hidden select and the shown name, back where it was
 const carousel = [await page.inputValue('#track')];
-await page.click('#track-next'); carousel.push(await page.inputValue('#track'), await page.textContent('#track-name'));
-await page.click('#track-prev'); carousel.push(await page.inputValue('#track'));
-log.push(`[test] track carousel: ${carousel.join(' → ')}${carousel[1] !== carousel[0] && carousel[3] === carousel[0] && carousel[2] ? ' OK' : ' WRONG'}`);
+await page.click('#track-next');
+carousel.push(await page.inputValue('#track'), await page.textContent('#track-name'));
+await page.click('#track-prev');
+carousel.push(await page.inputValue('#track'));
+log.push(
+  `[test] track carousel: ${carousel.join(' → ')}${carousel[1] !== carousel[0] && carousel[3] === carousel[0] && carousel[2] ? ' OK' : ' WRONG'}`,
+);
 if (process.env.TRACK) await pickTrack(page, process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
 await page.screenshot({ path: `${out}/web-solo-room.png` });
-log.push(`[test] solo race, character ${await page.evaluate(() => soloCharacter)}, track ${await page.inputValue('#track')}`);
+log.push(
+  `[test] solo race, character ${await page.evaluate(() => soloCharacter)}, track ${await page.inputValue('#track')}`,
+);
 if (process.env.CUP) {
   // CUP=n (1-4): solo arcade cup, the engine's own. ?testfinish ends each race at the first line crossing; ↑ (✕) drives
   // and passes the "press ✕" screens; the cup must load its second track by itself
   await page.selectOption('#mode', process.env.CUP);
   // same as opening the page with ?testfinish=1 (read at load)
-  await page.evaluate(() => { net.solo = ((solo) => function (c) { solo.call(this, c); this.testFinish = 1; })(net.solo); });
+  await page.evaluate(() => {
+    net.solo = ((solo) =>
+      function (c) {
+        solo.call(this, c);
+        this.testFinish = 1;
+      })(net.solo);
+  });
   log.push(`[test] solo cup ${process.env.CUP}, first track ${await page.inputValue('#track')}`);
   await page.click('#go');
   const loads = [];
@@ -146,10 +276,15 @@ if (process.env.CUP) {
     const l = await page.evaluate(() => Module._WebRace_IsLoading());
     if (l && !wasLoading) loads.push(Math.round((Date.now() - t0) / 1000));
     wasLoading = l;
-    await page.keyboard.down('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.up('ArrowUp'); await page.waitForTimeout(200);
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('ArrowUp');
+    await page.waitForTimeout(200);
   }
   const lobby = await page.isVisible('#lobby');
-  log.push(`[test] solo cup: ${loads.length === 2 && !lobby ? `OK, second race loaded by the engine (loads at ${loads.join(' s, ')} s)` : `FAILED (loads ${loads}, lobby ${lobby})`}`);
+  log.push(
+    `[test] solo cup: ${loads.length === 2 && !lobby ? `OK, second race loaded by the engine (loads at ${loads.join(' s, ')} s)` : `FAILED (loads ${loads}, lobby ${lobby})`}`,
+  );
   await page.screenshot({ path: `${out}/web-cup.png` });
   fs.writeFileSync(`${out}/web.log`, log.join('\n'));
   await browser.close();
@@ -163,31 +298,58 @@ log.push('[test] race loaded');
 // and the frames reach the window at that resolution (they used to go through the PSX-sized VRAM copy)
 const sharp0 = await page.evaluate(() => Module._WebRender_SharpFrames());
 await page.waitForTimeout(500);
-const [renderScale, sharp] = await page.evaluate(() => [Module._WebPlatform_RenderScale(), Module._WebRender_SharpFrames()]);
+const [renderScale, sharp] = await page.evaluate(() => [
+  Module._WebPlatform_RenderScale(),
+  Module._WebRender_SharpFrames(),
+]);
 const expectScale = process.env.SCALE ? Math.min(3, Number(process.env.SCALE)) : 3;
-log.push(`[test] render scale: ${renderScale}, ${sharp - sharp0} sharp frames in 0.5 s${renderScale === expectScale && (expectScale === 1 ? sharp === sharp0 : sharp - sharp0 >= 5) ? ' OK' : ' WRONG'}`);
+log.push(
+  `[test] render scale: ${renderScale}, ${sharp - sharp0} sharp frames in 0.5 s${renderScale === expectScale && (expectScale === 1 ? sharp === sharp0 : sharp - sharp0 >= 5) ? ' OK' : ' WRONG'}`,
+);
 // the original resolution for the rest: the frame rate check measures the engine, and software rendering
 // (SwiftShader, no GPU in the test container) slows down at higher resolutions
 await page.screenshot({ path: `${out}/web-sharp.png` }); // compare with web-original.png
 // through the lobby's Rendering setting (the lobby is hidden during the race: set it as its change handler sees it)
-await page.evaluate(() => { const r = document.getElementById('render'); r.value = '1'; r.dispatchEvent(new Event('change')); });
+await page.evaluate(() => {
+  const r = document.getElementById('render');
+  r.value = '1';
+  r.dispatchEvent(new Event('change'));
+});
 await page.waitForTimeout(300);
 const original = await page.evaluate(() => [Module._WebPlatform_RenderScale(), localStorage.getItem('ctr-render')]);
-log.push(`[test] rendering setting: scale ${original[0]}, remembered ${original[1]}${original[0] === 1 && original[1] === '1' ? ' OK' : ' WRONG'}`);
+log.push(
+  `[test] rendering setting: scale ${original[0]}, remembered ${original[1]}${original[0] === 1 && original[1] === '1' ? ' OK' : ' WRONG'}`,
+);
 await page.screenshot({ path: `${out}/web-original.png` });
 // the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (~600 MB before)
-const mem = await page.evaluate(() => ({ heap: Math.round(performance.memory.usedJSHeapSize / 1048576), reads: Module.ctrDisc.reads }));
+const mem = await page.evaluate(() => ({
+  heap: Math.round(performance.memory.usedJSHeapSize / 1048576),
+  reads: Module.ctrDisc.reads,
+}));
 // another tab can't forget the copy this race reads from (lock 'ctr-disc'), nor rewrite it
 const other = await browser.newPage();
 await other.goto(url);
 await other.waitForSelector('#forget:not([hidden])', { timeout: 60000 });
 await other.click('#forget');
 await other.waitForTimeout(500);
-const kept = await other.evaluate(() => navigator.storage.getDirectory().then((d) => d.getFileHandle('ctr-u.bin')).then((h) => h.getFile()).then((f) => f.size, () => 0));
+const kept = await other.evaluate(() =>
+  navigator.storage
+    .getDirectory()
+    .then((d) => d.getFileHandle('ctr-u.bin'))
+    .then((h) => h.getFile())
+    .then(
+      (f) => f.size,
+      () => 0,
+    ),
+);
 const refused = /Another tab/.test(await other.textContent('#status'));
 await other.close();
-log.push(`[test] disc kept while racing: ${refused && kept === 605698800 ? 'OK' : `FAILED (refused ${refused}, size ${kept})`}`);
-log.push(`[test] disc in chunks: ${mem.reads} MB read, JS heap ${mem.heap} MB${mem.heap < 200 && mem.reads > 0 ? '' : ' FAILED'}`);
+log.push(
+  `[test] disc kept while racing: ${refused && kept === 605698800 ? 'OK' : `FAILED (refused ${refused}, size ${kept})`}`,
+);
+log.push(
+  `[test] disc in chunks: ${mem.reads} MB read, JS heap ${mem.heap} MB${mem.heap < 200 && mem.reads > 0 ? '' : ' FAILED'}`,
+);
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
 for (let t = 5; t <= Number(secs); t += 5) {
   await page.waitForTimeout(5000);
@@ -201,29 +363,55 @@ const sizes = [];
 for (const size of [null, [1600, 900], [900, 1200], [500, 900], [1280, 960]]) {
   if (size) await page.setViewportSize({ width: size[0], height: size[1] });
   await page.waitForTimeout(600);
-  sizes.push(await page.evaluate(() => {
-    const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), v = Module._WebRace_WindowSize();
-    const below = document.querySelector('aside').getBoundingClientRect().top >= document.getElementById('screen').getBoundingClientRect().bottom;
-    return { css: `${Math.round(r.width)}x${Math.round(r.height)}`, pixels: `${c.width}x${c.height}`, engine: `${v >>> 16}x${v & 0xffff}`, below };
-  }));
+  sizes.push(
+    await page.evaluate(() => {
+      const c = document.getElementById('canvas'),
+        r = c.getBoundingClientRect(),
+        v = Module._WebRace_WindowSize();
+      const below =
+        document.querySelector('aside').getBoundingClientRect().top >=
+        document.getElementById('screen').getBoundingClientRect().bottom;
+      return {
+        css: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        pixels: `${c.width}x${c.height}`,
+        engine: `${v >>> 16}x${v & 0xffff}`,
+        below,
+      };
+    }),
+  );
 }
-const sized = sizes.every((s) => s.css === s.pixels && s.css === s.engine) && sizes.map((s) => s.below).join() === 'false,false,true,true,false';
-log.push(`[test] responsive: ${sized ? 'OK' : 'FAILED'} (${sizes.map((s) => `css ${s.css} canvas ${s.pixels} engine ${s.engine}${s.below ? ' panel below' : ''}`).join('; ')})`);
+const sized =
+  sizes.every((s) => s.css === s.pixels && s.css === s.engine) &&
+  sizes.map((s) => s.below).join() === 'false,false,true,true,false';
+log.push(
+  `[test] responsive: ${sized ? 'OK' : 'FAILED'} (${sizes.map((s) => `css ${s.css} canvas ${s.pixels} engine ${s.engine}${s.below ? ' panel below' : ''}`).join('; ')})`,
+);
 await page.screenshot({ path: `${out}/web-responsive.png` });
 // frame rate counter over the game (web/race.js): the engine at full speed runs 30 frames/s
 const stats = await page.textContent('#stats');
-log.push(`[test] stats "${stats}": ${await page.isVisible('#stats') && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`);
+log.push(
+  `[test] stats "${stats}": ${(await page.isVisible('#stats')) && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`,
+);
 // keyboard (web/pads.js): Esc pauses (driving keys), then Enter confirms "Resume" (menu keys). The Esc that opened the
 // menu is still held when the keys switch to the menu layout: it must not act there.
-const hold = async (key) => { await page.keyboard.down(key); await page.waitForTimeout(250); await page.keyboard.up(key); await page.waitForTimeout(300); };
+const hold = async (key) => {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(250);
+  await page.keyboard.up(key);
+  await page.waitForTimeout(300);
+};
 const menuOpen = () => page.evaluate(() => Module._WebRace_MenuOpen());
 await hold('Escape');
 const paused = await menuOpen();
 await hold('Enter');
 const resumed = await menuOpen();
-log.push(`[test] keyboard pause: ${paused === 1 && resumed === 0 ? 'Esc opened it, Enter resumed' : `FAILED (open after Esc ${paused}, after Enter ${resumed})`}`);
+log.push(
+  `[test] keyboard pause: ${paused === 1 && resumed === 0 ? 'Esc opened it, Enter resumed' : `FAILED (open after Esc ${paused}, after Enter ${resumed})`}`,
+);
 // driving keys reach the engine as PSX buttons: powerslide (R1 Space) + boost (L1 Shift), accelerate (✕ ↑)
-await page.keyboard.down('Space'); await page.keyboard.down('Shift'); await page.keyboard.down('ArrowUp');
+await page.keyboard.down('Space');
+await page.keyboard.down('Shift');
+await page.keyboard.down('ArrowUp');
 const held = await page.evaluate(() => pads.read(1)[0]);
 for (const k of ['Space', 'Shift', 'ArrowUp']) await page.keyboard.up(k);
 log.push(`[test] driving keys: ${(held & 0x4c00) === 0x4c00 ? 'OK' : `FAILED (buttons ${(held >>> 0).toString(16)})`}`);
@@ -234,38 +422,68 @@ await page.waitForTimeout(1000);
 // hidden tab in solo: sound muted (the music would hang on held notes at ~1 frame/s), back when shown again.
 // Also checks that SDL's audio context is still where web/race.js looks for it (Module.SDL3.audioContext).
 const audioState = () => page.evaluate(() => Module.SDL3?.audioContext?.state ?? 'no context');
-const setHidden = (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
-await setHidden(true); await page.waitForTimeout(500);
+const setHidden = (h) =>
+  page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, h);
+await setHidden(true);
+await page.waitForTimeout(500);
 const hiddenSound = await audioState();
-await setHidden(false); await page.waitForTimeout(500);
+await setHidden(false);
+await page.waitForTimeout(500);
 const shownSound = await audioState();
-log.push(`[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`);
+log.push(
+  `[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`,
+);
 // touch controls: hidden without a touch screen, shown after a touch, buttons and steering reach the first pad
 const touch = await page.evaluate(() => {
   const shown = () => getComputedStyle(document.getElementById('touch')).display !== 'none';
   const before = shown();
   /** @param {Element} el @param {string} type @param {number} x @param {number} y */
-  const ev = (el, type, x, y, id) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
-  ev(document.body, 'pointerdown', 0, 0, 1); ev(document.body, 'pointerup', 0, 0, 1);
+  const ev = (el, type, x, y, id) =>
+    el.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: id,
+        pointerType: 'touch',
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  ev(document.body, 'pointerdown', 0, 0, 1);
+  ev(document.body, 'pointerup', 0, 0, 1);
   const after = shown();
   const column = document.querySelector('#controls th.col:last-child')?.textContent;
   const btn = (a) => document.querySelector(`#touch [data-action="${a}"]`);
-  const centre = (a) => { const r = btn(a).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  const gas = btn('cross'), [gx, gy] = centre('cross');
-  const zone = document.getElementById('touch-steer'), r = zone.getBoundingClientRect();
-  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  ev(gas, 'pointerdown', gx, gy, 2); ev(zone, 'pointerdown', x, y, 3); ev(zone, 'pointermove', x - 80, y, 3);
+  const centre = (a) => {
+    const r = btn(a).getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+  const gas = btn('cross'),
+    [gx, gy] = centre('cross');
+  const zone = document.getElementById('touch-steer'),
+    r = zone.getBoundingClientRect();
+  const x = r.left + r.width / 2,
+    y = r.top + r.height / 2;
+  ev(gas, 'pointerdown', gx, gy, 2);
+  ev(zone, 'pointerdown', x, y, 3);
+  ev(zone, 'pointermove', x - 80, y, 3);
   const [held, sticks] = pads.read(1);
-  ev(gas, 'pointerup', gx, gy, 2); ev(zone, 'pointerup', x - 80, y, 3);
+  ev(gas, 'pointerup', gx, gy, 2);
+  ev(zone, 'pointerup', x - 80, y, 3);
   const [rest, restSticks] = pads.read(1);
   // the stick alone accelerates, pulled back too: it never brakes (too easy by mistake while steering)
-  ev(zone, 'pointerdown', x, y, 4); ev(zone, 'pointermove', x + 10, y - 10, 4);
+  ev(zone, 'pointerdown', x, y, 4);
+  ev(zone, 'pointermove', x + 10, y - 10, 4);
   const [stickGas] = pads.read(1);
   ev(zone, 'pointermove', x, y + 40, 4);
   const [stickBack] = pads.read(1); // pulled back
   ev(zone, 'pointerup', x, y + 40, 4);
   // a finger slides from Gas (✕ 0x4000) to Brake (down 0x40): it holds the button under it
-  const root = document.getElementById('touch'), [bx, by] = centre('down');
+  const root = document.getElementById('touch'),
+    [bx, by] = centre('down');
   ev(gas, 'pointerdown', gx, gy, 5);
   const onGas = pads.read(1)[0] & 0x4040;
   ev(root, 'pointermove', bx, by, 5);
@@ -273,26 +491,44 @@ const touch = await page.evaluate(() => {
   ev(root, 'pointerup', bx, by, 5);
   // Drift is a stick: held = R1 (0x800); out of its circle = R1 + boost L1 (0x400), back in = R1 again; on Item ○ (0x2000)
   // too; Gas is off while drifting, even for another finger
-  const drift = document.getElementById('touch-drift'), [dx, dy] = centre('r1'), [ix, iy] = centre('circle'), dr = drift.offsetWidth / 2;
+  const drift = document.getElementById('touch-drift'),
+    [dx, dy] = centre('r1'),
+    [ix, iy] = centre('circle'),
+    dr = drift.offsetWidth / 2;
   const shoulders = () => pads.read(1)[0] & 0x6c00;
   ev(drift, 'pointerdown', dx, dy, 6);
   const drifting = shoulders();
-  ev(root, 'pointermove', dx - dr * 1.3, dy - dr * .5, 6);
-  const boost = shoulders(), boostShown = drift.classList.contains('boost');
-  ev(root, 'pointermove', dx - dr * .3, dy, 6);
+  ev(root, 'pointermove', dx - dr * 1.3, dy - dr * 0.5, 6);
+  const boost = shoulders(),
+    boostShown = drift.classList.contains('boost');
+  ev(root, 'pointermove', dx - dr * 0.3, dy, 6);
   const backIn = shoulders();
   ev(gas, 'pointerdown', gx, gy, 7);
   const gasOff = (pads.read(1)[0] & 0x4000) === 0 && root.classList.contains('drifting');
   ev(root, 'pointerup', gx, gy, 7);
   ev(root, 'pointermove', ix, iy, 6);
   const onItem = shoulders(); // left held for the screenshot, released below
-  return { before, after, column, gas: !!(held & 0x4000), left: (sticks & 0xff) < 0x20, released: (rest & 0xffff) === 0 && restSticks === 0x80808080,
-    stickGas: (stickGas & 0x4040) === 0x4000, stickBack: (stickBack & 0x4040) === 0x4000,
-    slide: onGas === 0x4000 && onBrake === 0x40, drift: drifting === 0x800 && backIn === 0x800, boost: boost === 0xc00 && boostShown, gasOff, item: onItem === 0x2c00 };
+  return {
+    before,
+    after,
+    column,
+    gas: !!(held & 0x4000),
+    left: (sticks & 0xff) < 0x20,
+    released: (rest & 0xffff) === 0 && restSticks === 0x80808080,
+    stickGas: (stickGas & 0x4040) === 0x4000,
+    stickBack: (stickBack & 0x4040) === 0x4000,
+    slide: onGas === 0x4000 && onBrake === 0x40,
+    drift: drifting === 0x800 && backIn === 0x800,
+    boost: boost === 0xc00 && boostShown,
+    gasOff,
+    item: onItem === 0x2c00,
+  };
 });
 await page.screenshot({ path: `${out}/web-touch-drift.png` }); // drift + boost + item held by one thumb
 const driftReleased = await page.evaluate(() => {
-  document.getElementById('touch').dispatchEvent(new PointerEvent('pointerup', { pointerId: 6, pointerType: 'touch', bubbles: true }));
+  document
+    .getElementById('touch')
+    .dispatchEvent(new PointerEvent('pointerup', { pointerId: 6, pointerType: 'touch', bubbles: true }));
   return (pads.read(1)[0] & 0xffff) === 0 && !document.querySelector('#touch .down, #touch .boost, #touch.drifting');
 });
 // a phone held sideways, then a landscape tablet: the buttons stay on screen and apart
@@ -301,21 +537,33 @@ const touchLayout = async (width, height) => {
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${out}/web-touch-${width}x${height}.png` });
   return page.evaluate(() => {
-    const cs = [...document.querySelectorAll('#touch-buttons [data-action]')].filter((b) => getComputedStyle(b).visibility !== 'hidden').map((b) => {
-      const r = b.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: /** @type {HTMLElement} */ (b).offsetWidth / 2 };
-    });
-    return cs.every((c) => c.x >= c.r && c.y >= c.r && c.x + c.r <= innerWidth && c.y + c.r <= innerHeight) // round buttons: on screen, none over another
-      && cs.every((p, i) => cs.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= p.r + q.r));
+    const cs = [...document.querySelectorAll('#touch-buttons [data-action]')]
+      .filter((b) => getComputedStyle(b).visibility !== 'hidden')
+      .map((b) => {
+        const r = b.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: /** @type {HTMLElement} */ (b).offsetWidth / 2 };
+      });
+    return (
+      cs.every((c) => c.x >= c.r && c.y >= c.r && c.x + c.r <= innerWidth && c.y + c.r <= innerHeight) && // round buttons: on screen, none over another
+      cs.every((p, i) => cs.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= p.r + q.r))
+    );
   });
 };
-const wideLayout = await touchLayout(1280, 960), phoneLayout = await touchLayout(800, 360);
+const wideLayout = await touchLayout(1280, 960),
+  phoneLayout = await touchLayout(800, 360);
 // a touch screen in a race: the game screen covers the whole window (no page border, nothing to scroll) and the engine
 // draws at that size
 const fills = await page.evaluate(() => {
-  const r = document.getElementById('screen').getBoundingClientRect(), v = Module._WebRace_WindowSize();
-  return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight && (v >>> 16) === innerWidth && (v & 0xffff) === innerHeight
-    ? 'OK' : `FAILED (screen ${r.width}x${r.height} at ${r.left},${r.top}, engine ${v >>> 16}x${v & 0xffff}, window ${innerWidth}x${innerHeight})`;
+  const r = document.getElementById('screen').getBoundingClientRect(),
+    v = Module._WebRace_WindowSize();
+  return r.left === 0 &&
+    r.top === 0 &&
+    r.width === innerWidth &&
+    r.height === innerHeight &&
+    v >>> 16 === innerWidth &&
+    (v & 0xffff) === innerHeight
+    ? 'OK'
+    : `FAILED (screen ${r.width}x${r.height} at ${r.left},${r.top}, engine ${v >>> 16}x${v & 0xffff}, window ${innerWidth}x${innerHeight})`;
 });
 log.push(`[test] touch race fills the window: ${fills}`);
 // a real touch drag on the stick (emulated touch screen, so the browser's own panning runs) must not scroll the page
@@ -323,11 +571,18 @@ log.push(`[test] touch race fills the window: ${fills}`);
 const cdp = await page.context().newCDPSession(page);
 await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 const scrolled = async () => page.evaluate(() => document.scrollingElement.scrollTop);
-const steer = await page.evaluate(() => { const r = document.getElementById('touch-steer').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+const steer = await page.evaluate(() => {
+  const r = document.getElementById('touch-steer').getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+});
 const drag = async () => {
   const before = await scrolled();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: steer[0], y: steer[1] }] });
-  for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: steer[0] + i * 3, y: steer[1] - i * 15 }] });
+  for (let i = 1; i <= 10; i++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: steer[0] + i * 3, y: steer[1] - i * 15 }],
+    });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitForTimeout(500);
   return (await scrolled()) - before;
@@ -339,21 +594,36 @@ log.push(`[test] touch race fullscreen: ${raceFull ? 'OK' : 'FAILED'}`);
 await page.evaluate(() => document.exitFullscreen().catch(() => {}));
 await page.waitForTimeout(400);
 // control: the same drag with the browser's panning allowed scrolls the page (else this check proves nothing)
-await page.evaluate(() => { document.getElementById('touch').style.touchAction = 'auto'; document.body.style.overflow = 'auto'; });
+await page.evaluate(() => {
+  document.getElementById('touch').style.touchAction = 'auto';
+  document.body.style.overflow = 'auto';
+});
 const controlScroll = await drag();
-await page.evaluate(() => { document.getElementById('touch').style.touchAction = ''; document.body.style.overflow = ''; document.scrollingElement.scrollTop = 0; });
+await page.evaluate(() => {
+  document.getElementById('touch').style.touchAction = '';
+  document.body.style.overflow = '';
+  document.scrollingElement.scrollTop = 0;
+});
 await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-log.push(`[test] touch stick no scroll: ${stickScroll === 0 && controlScroll > 0 ? 'OK' : `FAILED (stick ${stickScroll} px, control ${controlScroll} px)`}`);
+log.push(
+  `[test] touch stick no scroll: ${stickScroll === 0 && controlScroll > 0 ? 'OK' : `FAILED (stick ${stickScroll} px, control ${controlScroll} px)`}`,
+);
 await page.setViewportSize({ width: 900, height: 700 }); // a landscape tablet
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/web-touch.png` });
 await page.waitForTimeout(4500); // then they fade out
 const faded = await page.evaluate(() => document.getElementById('touch').classList.contains('faded'));
 await page.screenshot({ path: `${out}/web-touch-faded.png` });
-log.push(`[test] touch buttons: slide ${touch.slide ? 'OK' : 'FAILED'}, drift ${touch.drift ? 'OK' : 'FAILED'}, boost out of the circle ${touch.boost ? 'OK' : 'FAILED'}, gas off while drifting ${touch.gasOff ? 'OK' : 'FAILED'}, item while drifting ${touch.item ? 'OK' : 'FAILED'}, released ${driftReleased ? 'OK' : 'FAILED'}`);
-log.push(`[test] touch layout: on screen and apart ${wideLayout ? 'OK' : 'FAILED'}, phone sideways ${phoneLayout ? 'OK' : 'FAILED'}`);
+log.push(
+  `[test] touch buttons: slide ${touch.slide ? 'OK' : 'FAILED'}, drift ${touch.drift ? 'OK' : 'FAILED'}, boost out of the circle ${touch.boost ? 'OK' : 'FAILED'}, gas off while drifting ${touch.gasOff ? 'OK' : 'FAILED'}, item while drifting ${touch.item ? 'OK' : 'FAILED'}, released ${driftReleased ? 'OK' : 'FAILED'}`,
+);
+log.push(
+  `[test] touch layout: on screen and apart ${wideLayout ? 'OK' : 'FAILED'}, phone sideways ${phoneLayout ? 'OK' : 'FAILED'}`,
+);
 log.push(`[test] touch controls fade: ${faded ? 'OK' : 'FAILED'}`);
-log.push(`[test] touch controls: ${!touch.before && touch.after && touch.column === 'Touch' && touch.gas && touch.left && touch.released && touch.stickGas && touch.stickBack ? 'OK' : `FAILED (${JSON.stringify(touch)})`}`);
+log.push(
+  `[test] touch controls: ${!touch.before && touch.after && touch.column === 'Touch' && touch.gas && touch.left && touch.released && touch.stickGas && touch.stickBack ? 'OK' : `FAILED (${JSON.stringify(touch)})`}`,
+);
 log.push(`[test] debug keys ${log.slice(before).some((l) => /wireframe|state|replay/i.test(l)) ? 'ACTIVE' : 'off'}`);
 fs.writeFileSync(`${out}/web.log`, log.join('\n'));
 await browser.close();
