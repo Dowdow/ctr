@@ -1,0 +1,26 @@
+# Indentation and line ends for every editor (formatters: biome.json for the page and tests, server/rustfmt.toml).
+# upstream/ has its own style and is never edited.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# our C code follows upstream's style (upstream/.clang-format): tabs, 4 wide
+[src/*.{c,h}]
+indent_style = tab
+indent_size = 4
+
+[*.rs]
+indent_size = 4
+
+[*.patch]
+trim_trailing_whitespace = false
+insert_final_newline = false
+
+[*.md]
+trim_trailing_whitespace = false
