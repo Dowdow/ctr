@@ -53,7 +53,7 @@ COPY server/ ./
 RUN cargo build --release --locked && cargo about generate --locked about.hbs -o rust-crates.txt
 
 # --- Final image (dev and prod): server + page + wasm, no game data --------------
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS prod
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS prod
 WORKDIR /app
 COPY --from=server-build /server/target/release/ctr-server /usr/local/bin/
 COPY web/ ./public/
