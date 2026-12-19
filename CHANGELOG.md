@@ -1,0 +1,75 @@
+# Changelog
+
+Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
+Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
+
+## Unreleased (0.13.0, the beta)
+
+- Upstream updated `654b71bd6` → `3e2c68d27` in three tested steps (patches 010/011 fixed); `apply-patches.sh` refuses fuzzy hunks.
+- Phones: the touch stick accelerates, drift stick (out of its circle = boost), a race covers the window
+  (fullscreen and landscape on Android), the narrow lobby keeps a band for the menu and a sticky Start race. No boot jingle.
+- Server: rooms limited per address (IPv6 by /64), `X-Forwarded-For` read only from `TRUSTED_PROXIES`,
+  WebSockets from another site refused, unit tests (`server/tests/`), `cargo deny`.
+- Page and lockstep robustness, `strictNullChecks`; end of load signalled by the engine (no polling).
+- Determinism: the desync check hashes the whole trace snapshot; the HUD code mirrored for other humans is guarded by patch 008.
+- CI: images and actions pinned, the tested image is the one pushed, Playwright image built once.
+- Readability: page scripts and the C race code split by topic, CSS in files, CSP without `'unsafe-inline'`.
+- Lint and format checks for the page, the tests, the server and our C code (CI and pre-commit).
+
+## 0.12.0 (2026-12-17)
+
+Lobby in two columns with character portraits and a track carousel (icons decoded from the player's disc), the original
+main menu running behind the lobby (checkered flag, music), volume slider and mute button, one disc at a time on the
+disc screen; online resets of everything the menu advances (starting grid RNG, particles, frame counter, race clock).
+
+## 0.11.0 (2026-12-16)
+
+Disc read by chunks from its file instead of held in memory (JS heap 712 → 150 MB), sharp internal resolution (up to 8×
+the PSX one, framebuffer shown directly), window size synced on slow frames too, stored disc protected while another
+tab races from it. Perspective-correct textures tried and dropped.
+
+## 0.10.0 (2026-12-16)
+
+Responsive page (the game follows the window, narrow layout, fullscreen), late-90s console style, touch controls.
+
+## 0.9.0 (2026-12-16)
+
+Race options: cheats for everyone (starting item, Max Wumpa, super engine, icy tracks, super turbo pads, turbo
+counter), bot difficulty (Medium by default; bots used to run easier than Easy), one-lap races.
+
+## 0.8.0 (2026-12-16)
+
+Cups (the 4 arcade cups: online run by the room with standings and an automatic next race, solo by the engine's cup
+mode), race-in-progress banner in the room, a host racing alone is no longer dropped, `scripts/test-all.sh`.
+
+## 0.7.0 (2026-12-16)
+
+Keyboard read by the page (racing layout, driving and menu keys, down arrow reverses, key icons following the keyboard
+layout), frame rate and ping counter, silent lobby, muted hidden solo tab, JSDoc types checked by `tsc`.
+
+## 0.6.0 (2026-12-16)
+
+Upstream updated `8701b4e89` → `654b71bd6`. Audit fixes: stalled racer dropped, crashed engine leaves the room, no
+developer keys, first input wins, room code guessing limited, Start only once the engine is ready. `TCP_NODELAY` (full
+speed up to ~100 ms between players), only the focused page reads gamepads.
+
+## 0.5.0 (2026-12-15)
+
+Up to 8 humans, all 16 characters online (Oxide included, bigger web memory arena).
+
+## 0.4.0 (2026-12-15)
+
+A human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the
+local human only, fixes (remembered disc size, socket races, stalled quit).
+
+## 0.3.0 (2026-12-15)
+
+Online race menu instead of the pause, disc drag and drop, disc remembered in the browser (OPFS).
+
+## 0.2.0 (2026-12-12)
+
+End of race online, one view per client whatever the number of humans, desync fixes.
+
+## 0.1.0 (2026-12-11)
+
+First public release: races in the browser, online rooms with lockstep, Docker image.

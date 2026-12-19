@@ -117,10 +117,10 @@ Keyboard: arrows or WASD (ZQSD on AZERTY, keys go by position) to drive, Space t
 powerslide boost, X for items, Esc or Enter to pause; in menus Enter confirms and Esc goes back.
 The side panel lists every key with the letters of your keyboard.
 
-Touch screens (tablet, phone): on-screen controls appear during a race. Put your left thumb anywhere on the left half
-to steer; the buttons on the right accelerate, brake, hop, boost and fire items. They fade out after a few seconds and
-light up under your finger.
-
+Touch screens (tablet, phone): on-screen controls appear during a race. Put your left thumb anywhere on the left half:
+a stick appears, steers and accelerates while your thumb is on it. On the right, hold Drift to hop and powerslide and
+slide your thumb out of its circle for the boost; Item fires, Brake brakes then reverses. The controls fade out after a
+few seconds and light up under your finger. On Android a race goes fullscreen and landscape at the first touch.
 
 Plug in a gamepad and press a button: the side panel shows its buttons. Buttons go by position
 (bottom face button = accelerate). If a pad is not recognized, use "Remap buttons" in the panel.
@@ -131,6 +131,7 @@ into `web/pad-profiles.js` (data only, no code change).
 
 ```sh
 mkdir -p assets && cp /path/to/ctr-u.bin assets/
+scripts/test-all.sh            # every test below, one after the other, with a pass/fail summary (~10 min): before a release
 scripts/smoke-web.sh 60        # headless browser: lobby → race, screenshots and log in out/
 TEST=net-web scripts/smoke-web.sh 40   # two players in one room: sync, menu, hidden tab, disconnect, bot, quit
 TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # same with 50 ms added to every packet, each way
@@ -162,12 +163,13 @@ server/    Rust server (page + WebSocket room relay)
 scripts/   build/test helpers: smoke tests, type check, patch editing, upstream update check, git hooks
 tests/     browser tests (Playwright), server and net.js tests (Node)
 docs/      online-audit.md (engine sites that assume one local player), upstream-update.md
+CHANGELOG.md  what each release brought
 ```
 
 ## Release
 
 ```sh
-git tag 0.1.0 && git push origin 0.1.0    # builds :0.1.0, :0.1 and :latest (no "v" prefix)
+git tag 0.13.0 && git push origin 0.13.0   # builds :0.13.0, :0.13 and :latest (no "v" prefix); see CHANGELOG.md
 ```
 
 ## License

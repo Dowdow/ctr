@@ -18,6 +18,7 @@ upstream/   ctr-native submodule, pinned to a commit. NEVER EDIT.
 patches/    changes to upstream as .patch files, applied in alphabetical order at build time
 src/        our C code + web CMakeLists. web_race.c (included by patches into the unity TU) only #includes its parts in order: web_net.c (race state, EM_JS bridge to web/net.js), web_view.c (patch 010), web_humans.c (patch 011), web_online.c (models, birth resets, HUD for others, hand to bot), web_trace.c (snapshot, hash, ?trace), web_lockstep.c (each frame: `WebNet_InstallRemotePads` in named steps), web_lobby.c (main menu behind the lobby, race start, volume, exports). Also web_platform.c, web_disc.c, web_icons.c, web_input.c, web_render*.
 web/        HTML/JS/CSS page (plain JavaScript with JSDoc types, types.d.ts: Emscripten Module + wasm exports). Classic scripts sharing globals, loaded in order: net.js (room, lockstep), pad-profiles.js, pads.js (gamepads, keyboard, touch), boot.js ($, Module), disc.js (disc, Start), lobby.js (home, room, cups, icons, window size), race.js (volume, stats, online menu, loading screen), controls.js (controls panel, touch visibility). style.css (no inline style: the CSP has no 'unsafe-inline')
+CHANGELOG.md  releases
 docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver 0 = me", with status
             upstream-update.md: how to update upstream (steps, fixing patches, audit, tests)
 server/     Rust server (axum): static files with no-cache + WebSocket room relay. src/: main.rs (HTTP, headers, /ws), client.rs (one socket: limits, timeouts), rooms.rs (rooms, who may join), room.rs (one room's rules, messages parsed into ClientMsg), address.rs (player address, trusted proxies, IPv6 /64 key, origin), config.rs (env). tests/: unit tests without a network (cargo test, Docker target server-test)
@@ -80,7 +81,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Web main loop: **`-sASYNCIFY`** (the blocking vsync loop in `upstream/platform/native_platform.c` yields via `emscripten_sleep`).
 - Adventure code is not deleted, only bypassed.
 - Original menus and pause will change or disappear with multiplayer; don't polish them.
-- Phases: 0 native baseline ✅ → 1 web port ✅ → 2 race-only ✅ → 3 multiplayer (2–4 players tested by the user in Firefox, up to 8 in the automated tests) → 4 home server hosting.
+- Phases: 0 native baseline → 1 web port → 2 race-only → 3 multiplayer (2–4 players tested by the user in Firefox and on Android, up to 8 in the automated tests) → 4 home server hosting: all done, beta from `0.13.0`.
 - Commits: only at working milestones, not for spikes or WIP (user's request).
 - Page language: plain JavaScript with JSDoc types, checked by `tsc` (no TypeScript sources, no build step, the page is served as written; user's choice, TypeScript was considered and dropped).
 
@@ -150,8 +151,7 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 
 ## Known issues
 
-- Nitros Oxide (not playable in the original) used to run out of MEMPACK memory on some tracks (Polar Pass); fine since the bigger web arena (patch 013), solo and online.
-- Perf: "GPU stall due to ReadPixels" — the synchronous VRAM readback will be a hotspot.
+- Perf: the synchronous VRAM readback (`glReadPixels`, patch 003, still made for screen-copy effects) stalls the GPU each frame.
 
 ## Upstream facts
 
@@ -161,46 +161,18 @@ docker run --rm -v "$PWD/assets:/src/assets:ro" -v "$PWD/out:/out" ctr:native-ru
 - Input: `platform/native_input.c`. Engine: `drivers[8]`, `numPlyrCurrGame` / `numPlyrNextGame` / `numBotsNextGame` (`include/namespace_Main.h`). Number of humans = number of split-screen views (max 4) in the original; decoupled online by patches 010/011.
 - RNG: `game/MixRNG` (same seed everywhere). Determinism already used by `--record` / `--replay` (`upstream/docs/REPLAYS.md`).
 
-## To do (agreed with the user, in order)
+## Left open on purpose
 
-Where we stopped (2026-12-18, remove this block once picked up): `0.13.0` pass done (whole-repo audit, then 7 lots,
-one commit each, test-all green after each): server security, page/lockstep robustness + strictNullChecks,
-determinism (full snapshot hash, guard on the mirrored HUD code), build flags measured (kept), CI (pinned images and
-actions, cargo deny, tested image pushed, Playwright image), readability (page scripts split, web_race.c parts, CSS
-files, CSP without 'unsafe-inline'). NOTHING pushed (user's request: push everything at the end; they may want to
-reorganize the commits first). Before pushing: the user adds `TRUSTED_PROXIES` to their server's compose (else all
-players share the SWAG address's limits). Left on purpose: slowloris (behind the proxy), idle-lobby timeout, fixed
-waits in the Playwright tests, `getComputedStyle` 5×/s in the touch loop. Lot 7 (rechecking the audit) done too: VRAM bounds in icon
-decoding, `CTR_NUM_PLAYER_KARTS` macro instead of patch 008's `#ifdef` loops, unused parameter and stale header
-comment, start without us ignored by net.js, end of load signalled by the engine (`Module.ctrLoaded`, no polling),
-`-flto` measured (1%, not kept). Still open, on purpose: the mirrored HUD code is guarded by sentinel hunks, not
-turned into a real hook; no `ASYNCIFY_ADD` list; not covered by tests: Firefox/Safari, a disc read failure mid-race,
-C unit tests. QUEUE kept at 1024 (256 = ~1.2 s of inputs from 7 peers: a short stall would kick players). Decided: no TypeScript sources and no
-bundler (JS ≈ 20 KB gzipped vs 760 KB of wasm; JSDoc + tsc checks types); keep Rust/axum, ASYNCIFY (JSPI not in
-every browser yet), lockstep, WebSocket relay; test switches stay in the prod binary (gated by the server's test mode).
+- Server: no slowloris protection (behind the proxy), no idle-lobby timeout, client queue kept at 1024 messages (256 ≈ 1.2 s of inputs from 7 peers: a short stall would kick players).
+- The HUD code mirrored for other humans is guarded by sentinel hunks in patch 008, not turned into a real hook. No `ASYNCIFY_ADD` list; `-flto` measured at 1%, not kept.
+- Tests: fixed waits in the Playwright tests; not covered: Firefox/Safari, a disc read failure mid-race, C unit tests. `getComputedStyle` 5×/s in the touch loop.
+- Kept: no TypeScript sources and no bundler (JS ≈ 20 KB gzipped vs 760 KB of wasm), Rust/axum, ASYNCIFY (JSPI not in every browser yet), lockstep, WebSocket relay; test switches stay in the prod binary (gated by the server's test mode).
 
-Roadmap (agreed with the user on 2026-12-16, in order; tags `X.Y.Z`):
-1. Done on 2026-12-17: phone play (Android, checked by the user: memory and lockstep fine over 5G with a 40 ms ping). The touch stick accelerates, there is no boot jingle, the touch buttons use the user's layout with a drift stick, a race covers the window (fullscreen and landscape on Android), the narrow lobby has a menu band and a sticky Start race.
-2. Later (user's idea, 2026-12-17, spike after the upstream update): adventure mode back, with the memory card kept in the browser and save import/export. Adventure code is only bypassed; patches 005/006 intercept every level > `TURBO_TRACK` (adventure hubs included), so the lobby would hand control to the original menus for it.
-2. Upstream update (done on 2026-12-18: `654b71bd6` → `3e2c68d27` in three tested steps, patches 010/011 fixed), then `0.13.0` final security and performance pass (maybe bundle the page): the official beta.
-3. The user brings new ideas; `1.0.0` decided from their tests.
+## Roadmap and releases
 
-Phase 4 — hosting: image published to `ghcr.io/dowdow/ctr` by `.github/workflows/image.yml` (edge and 0.1.0 builds OK). Channels: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices served at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
-
-Releases (user's plan):
-- `0.1.0` tagged and published on 2026-12-11 (repo and image public); the user is testing it on their home server behind SWAG.
-- `0.2.0` tagged on 2026-12-12: end of race online, patches 010/011, desync fixes.
-- `0.3.0` tagged on 2026-12-15: online race menu instead of the pause, disc drag and drop + remembered in the browser (OPFS), online audit doc.
-- `0.4.0` tagged on 2026-12-15: a human who leaves becomes a bot, a background tab keeps up with the race, kart sounds and bot voice lines for the local human only, review fixes (remembered disc size, socket races, stalled quit).
-- `0.5.0` tagged on 2026-12-15: up to 8 humans, all 16 characters online (Oxide unlocked, bigger web MEMPACK arena). Cups not in it.
-- `0.6.0` tagged on 2026-12-16: upstream updated `8701b4e89` → `654b71bd6` (47 cleanup refactors, patches 002/010/011/013 fixed, procedure in `docs/upstream-update.md`), whole-project audit fixes (stalled racer dropped, crashed engine leaves the room, no developer keys, first input wins, room code guessing limited, Start only once the engine is ready), `TCP_NODELAY` (full speed up to ~100 ms between players), only the focused page reads gamepads, `LATENCY` test option.
-- `0.12.0` tagged on 2026-12-17: lobby in two columns with character portraits and a track carousel (icons decoded from the player's disc), the original main menu running behind the lobby (checkered flag, music), volume slider and mute button, one disc at a time on the disc screen; online resets of everything the menu advances (starting grid RNG, particles, frame counter, race clock).
-- `0.11.0` tagged on 2026-12-16: disc read by chunks from its File instead of held in memory (JS heap 712 → 150 MB), sharp internal resolution (up to 8× the PSX one, framebuffer shown directly), window size synced on slow frames too, stored disc protected while another tab races from it; perspective-correct textures tried and dropped.
-- `0.10.0` tagged on 2026-12-16: responsive page (the game follows the window, narrow layout, fullscreen), late-90s console style, touch controls.
-- `0.9.0` tagged on 2026-12-16: race options: cheats for everyone (starting item, Max Wumpa, super engine, icy tracks, super turbo pads, turbo counter), bot difficulty (Medium by default, bots used to run easier than Easy), one-lap races; `CHEATS=1` network test.
-- `0.8.0` tagged on 2026-12-16: cups (the 4 arcade cups: online run by the room with standings and automatic next race, solo by the engine's cup mode), race-in-progress banner in the room, a host racing alone is no longer dropped ("connection lost"), `scripts/test-all.sh` (every test, fails on any logged failure), shorter solo test.
-- `0.7.0` tagged on 2026-12-16: keyboard read by the page (common racing layout, driving / menu keys, down arrow reverses, Kenney icons following the keyboard layout), frame rate and ping counter, silent lobby (stop sent to the sound chip at once) and muted hidden solo tab, JSDoc types checked by `tsc` (CI + pre-commit hook). Cups postponed.
-- Tag only when the user says so.
-- Before 1.0, releases may still be beta quality on `:latest`; from 1.0 on, `:latest` = tested releases only and testing goes to `:edge`.
-
-- Internet tests: done by the user as they go (not a to-do item). Simulated latency: `LATENCY=ms[,jitter]` in `scripts/smoke-web.sh`.
+- Releases and what each one brought: `CHANGELOG.md` (keep its "Unreleased" section up to date with each commit).
+- `0.13.0` is the official beta: during the beta the user brings new ideas from their tests; `1.0.0` decided from them.
+- Later (user's idea, 2026-12-17): adventure mode back, with the memory card kept in the browser and save import/export. Adventure code is only bypassed; patches 005/006 intercept every level > `TURBO_TRACK` (adventure hubs included), so the lobby would hand control to the original menus for it.
+- Hosting: image `ghcr.io/dowdow/ctr` built by `.github/workflows/image.yml`: push to main → `:edge` + `:sha-<commit>`; git tag `X.Y.Z` (no "v", user's choice) → `:X.Y.Z`, `:X.Y`, `:latest`. README documents the image, env vars, a server compose and nginx/SWAG configs. License notices at `/licenses/` (`web/licenses/index.html`, upstream `THIRD_PARTY_NOTICES.md`, Rust crates via cargo-about at build). Optional password: undecided.
+- The user hosts it behind SWAG: their compose needs `TRUSTED_PROXIES`, else every player shares the proxy's limits.
+- Tag only when the user says so. Internet tests are done by the user as they go; simulated latency: `LATENCY=ms[,jitter]`.
