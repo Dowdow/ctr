@@ -4,8 +4,7 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
-    serve::ListenerExt,
-    Router,
+    Extension, Router,
 };
 use ctr_server::{
     address::{client_ip, limit_key, same_origin},
@@ -13,6 +12,12 @@ use ctr_server::{
     config::Config,
     rooms::{player_name, room_code, Rooms},
 };
+use hyper::server::conn::http1;
+use hyper_util::{
+    rt::{TokioIo, TokioTimer},
+    service::TowerToHyperService,
+};
+use std::time::Duration;
 use std::{
     collections::HashMap,
     net::SocketAddr,
@@ -81,17 +86,41 @@ async fn main() {
     // they would arrive one round trip late and stall the lockstep race (measured: 30 → 20 fps at 100 ms between players)
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
-        .expect("port already in use?")
-        .tap_io(|tcp| {
-            let _ = tcp.set_nodelay(true);
+        .expect("port already in use?");
+    let shutdown = shutdown();
+    tokio::pin!(shutdown);
+    loop {
+        let (tcp, peer) = tokio::select! {
+            accepted = listener.accept() => match accepted {
+                Ok(a) => a,
+                Err(e) => {
+                    // out of file descriptors and such: wait instead of spinning
+                    eprintln!("accept failed: {e}");
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
+            },
+            _ = &mut shutdown => return,
+        };
+        let _ = tcp.set_nodelay(true);
+        let service = TowerToHyperService::new(app.clone().layer(Extension(ConnectInfo(peer))));
+        tokio::spawn(async move {
+            // HTTP/1 only (browsers and reverse proxies use it; WebSockets upgrade from it). axum::serve has no
+            // header timeout: a client sending nothing, or its headers a byte at a time, held a socket forever.
+            let _ = http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(HEADER_TIMEOUT)
+                .serve_connection(TokioIo::new(tcp), service)
+                .with_upgrades()
+                .await;
         });
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown())
-        .await
-        .unwrap();
+    }
 }
 
-/// docker stop sends SIGTERM (ignored by default as PID 1), Ctrl+C sends SIGINT. Open WebSockets are cut on exit.
+/// A connection must send a whole request's headers within this time (also the first one, so an idle socket is closed).
+const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// docker stop sends SIGTERM (ignored by default as PID 1), Ctrl+C sends SIGINT. Open connections are cut on exit.
 async fn shutdown() {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
     tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }

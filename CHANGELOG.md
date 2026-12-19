@@ -9,12 +9,14 @@ Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested rel
 - Phones: the touch stick accelerates, drift stick (out of its circle = boost), a race covers the window
   (fullscreen and landscape on Android), the narrow lobby keeps a band for the menu and a sticky Start race. No boot jingle.
 - Server: rooms limited per address (IPv6 by /64), `X-Forwarded-For` read only from `TRUSTED_PROXIES`,
-  WebSockets from another site refused, unit tests (`server/tests/`), `cargo deny`.
+  WebSockets from another site refused, sockets that send nothing or their headers too slowly closed after 10 s,
+  unit tests (`server/tests/`), `cargo deny`.
 - Page and lockstep robustness, `strictNullChecks`; end of load signalled by the engine (no polling).
 - Determinism: the desync check hashes the whole trace snapshot; the HUD code mirrored for other humans is guarded by patch 008.
 - CI: images and actions pinned, the tested image is the one pushed, Playwright image built once.
 - Readability: page scripts and the C race code split by topic, CSS in files, CSP without `'unsafe-inline'`.
-- Lint and format checks for the page, the tests, the server and our C code (CI and pre-commit).
+- Lint and format checks for the page, the tests and the server (CI and pre-commit); the solo test waits on conditions.
+- Adventure mode is out of scope: races only, online or solo.
 
 ## 0.12.0 (2026-12-17)
 

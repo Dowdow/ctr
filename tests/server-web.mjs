@@ -1,5 +1,5 @@
 // Server test (no browser, no disc): rooms and race rules, limits (oversized messages, floods, silent clients,
-// racers sending no input, unknown room codes, rooms per address, cross-origin sockets), headers. ~50 s.
+// racers sending no input, unknown room codes, rooms per address, cross-origin sockets, slow headers), headers. ~65 s.
 // The rules alone are unit tested in server/tests/ (no network); this one checks the running server from outside.
 // Usage: node server-web.mjs ws://host:port   (Node >= 22, global WebSocket)
 // The server must run as in production, plus TRUSTED_PROXIES covering this container's address (the test plays the
@@ -300,4 +300,24 @@ if (!/^HTTP\/1.1 101/.test(await rawJoin(`/ws?room=${room}&name=Same&v=${build}`
   fail('same-origin WebSocket refused');
 ok('cross-origin WebSocket refused, same origin accepted');
 host.close();
+// slowloris: a socket that sends nothing, or its headers a byte at a time, is closed after the 10 s header timeout
+// (each would otherwise hold a server socket forever)
+const closedWithin = (ms, slow) =>
+  new Promise((resolve) => {
+    const s = net.connect(new URL(base).port || 80, new URL(base).hostname);
+    const t0 = Date.now();
+    const drip = slow && setInterval(() => s.write('X'), 1000);
+    if (slow) s.write('GET / HTTP/1.1\r\nHost: x\r\nX-Slow: ');
+    s.on('error', () => {});
+    s.on('close', () => {
+      clearInterval(drip);
+      resolve(Date.now() - t0 < ms);
+    });
+    setTimeout(() => s.destroy(), ms);
+  });
+const [idleClosed, slowClosed] = await Promise.all([closedWithin(13000, false), closedWithin(13000, true)]);
+if (!idleClosed) fail('idle socket still open after 13 s');
+if (!slowClosed) fail('slow headers still open after 13 s');
+ok('idle socket and slow headers closed by the header timeout');
+
 console.log('all server checks passed');

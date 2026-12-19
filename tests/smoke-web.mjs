@@ -4,6 +4,23 @@
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 
+// Waits (up to 5 s) until cond holds in the page; the check after it logs OK or FAILED either way.
+// Fixed waits are left only where a duration is the point: driving, frame rate windows, keys held across engine frames,
+// fades, and checks that something does NOT happen.
+const settle = (pg, cond, ms = 5000) => pg.waitForFunction(cond, null, { timeout: ms, polling: 100 }).catch(() => {});
+// after a size change: canvas pixels = its CSS size = the engine's window (SDL resizes on the window's resize event)
+const resized = () => {
+  const c = document.getElementById('canvas'),
+    r = c.getBoundingClientRect(),
+    v = Module._WebRace_WindowSize?.() ?? 0;
+  return (
+    c.width === Math.round(r.width) &&
+    c.height === Math.round(r.height) &&
+    v >>> 16 === c.width &&
+    (v & 0xffff) === c.height
+  );
+};
+
 const [baseUrl, bin, secs = '30', out = '/out'] = process.argv.slice(2);
 const url = baseUrl + (process.env.SCALE ? `?scale=${process.env.SCALE}` : ''); // SCALE: internal resolution limit
 // CHROME_GL=gl -> ANGLE on OpenGL (Mesa llvmpipe), closer to a real GPU than SwiftShader (default)
@@ -180,7 +197,7 @@ for (const [w, h] of [
   [800, 360],
 ]) {
   await page.setViewportSize({ width: w, height: h });
-  await page.waitForTimeout(800);
+  await settle(page, resized);
   band.push(
     await page.evaluate(() => {
       document.scrollingElement.scrollTop = 0;
@@ -205,14 +222,14 @@ for (const [w, h] of [
 }
 log.push(`[test] narrow lobby band: ${band.join('; ')}${band.some((b) => b.endsWith('WRONG')) ? ' FAILED' : ' OK'}`);
 await page.setViewportSize({ width: 500, height: 900 });
-await page.waitForTimeout(400);
+await settle(page, resized);
 await page.screenshot({ path: `${out}/web-room-narrow.png`, fullPage: true });
 // fullscreen on a phone held upright, the room taller than the screen: Start race must still be reachable (it scrolls).
 const fullRoom = [];
 for (const touchScreen of [true, false]) {
   await page.evaluate((t) => document.body.classList.toggle('touch', t), touchScreen);
   await page.click('#fullscreen');
-  await page.waitForTimeout(600);
+  await settle(page, () => !!document.fullscreenElement);
   fullRoom.push(
     await page.evaluate(() => {
       const go = document.getElementById('go'),
@@ -225,7 +242,7 @@ for (const touchScreen of [true, false]) {
   if (fullRoom.at(-1).endsWith('reachable'))
     await page.screenshot({ path: `${out}/web-room-fullscreen-${touchScreen ? 'touch' : 'mouse'}.png` });
   await page.evaluate(() => document.exitFullscreen().catch(() => {}));
-  await page.waitForTimeout(400);
+  await settle(page, () => !document.fullscreenElement);
 }
 await page.evaluate(() => document.body.classList.remove('touch'));
 log.push(
@@ -315,7 +332,7 @@ await page.evaluate(() => {
   r.value = '1';
   r.dispatchEvent(new Event('change'));
 });
-await page.waitForTimeout(300);
+await settle(page, () => Module._WebPlatform_RenderScale() === 1);
 const original = await page.evaluate(() => [Module._WebPlatform_RenderScale(), localStorage.getItem('ctr-render')]);
 log.push(
   `[test] rendering setting: scale ${original[0]}, remembered ${original[1]}${original[0] === 1 && original[1] === '1' ? ' OK' : ' WRONG'}`,
@@ -362,7 +379,7 @@ const sizes = [];
 // first at the size the page loaded with: SDL ignores a resize to the size it already has (src/web_platform.c)
 for (const size of [null, [1600, 900], [900, 1200], [500, 900], [1280, 960]]) {
   if (size) await page.setViewportSize({ width: size[0], height: size[1] });
-  await page.waitForTimeout(600);
+  await settle(page, resized);
   sizes.push(
     await page.evaluate(() => {
       const c = document.getElementById('canvas'),
@@ -428,10 +445,10 @@ const setHidden = (h) =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, h);
 await setHidden(true);
-await page.waitForTimeout(500);
+await settle(page, () => Module.SDL3?.audioContext?.state === 'suspended');
 const hiddenSound = await audioState();
 await setHidden(false);
-await page.waitForTimeout(500);
+await settle(page, () => Module.SDL3?.audioContext?.state === 'running');
 const shownSound = await audioState();
 log.push(
   `[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`,
@@ -534,7 +551,7 @@ const driftReleased = await page.evaluate(() => {
 // a phone held sideways, then a landscape tablet: the buttons stay on screen and apart
 const touchLayout = async (width, height) => {
   await page.setViewportSize({ width, height });
-  await page.waitForTimeout(800);
+  await settle(page, resized);
   await page.screenshot({ path: `${out}/web-touch-${width}x${height}.png` });
   return page.evaluate(() => {
     const cs = [...document.querySelectorAll('#touch-buttons [data-action]')]
@@ -592,7 +609,7 @@ const stickScroll = await drag();
 const raceFull = await page.evaluate(() => document.fullscreenElement?.id === 'screen');
 log.push(`[test] touch race fullscreen: ${raceFull ? 'OK' : 'FAILED'}`);
 await page.evaluate(() => document.exitFullscreen().catch(() => {}));
-await page.waitForTimeout(400);
+await settle(page, () => !document.fullscreenElement);
 // control: the same drag with the browser's panning allowed scrolls the page (else this check proves nothing)
 await page.evaluate(() => {
   document.getElementById('touch').style.touchAction = 'auto';
@@ -609,7 +626,7 @@ log.push(
   `[test] touch stick no scroll: ${stickScroll === 0 && controlScroll > 0 ? 'OK' : `FAILED (stick ${stickScroll} px, control ${controlScroll} px)`}`,
 );
 await page.setViewportSize({ width: 900, height: 700 }); // a landscape tablet
-await page.waitForTimeout(800);
+await settle(page, resized);
 await page.screenshot({ path: `${out}/web-touch.png` });
 await page.waitForTimeout(4500); // then they fade out
 const faded = await page.evaluate(() => document.getElementById('touch').classList.contains('faded'));

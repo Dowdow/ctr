@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+# own accept loop (main.rs): axum::serve sets no header timeout
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 tower-http = { version = "0.6", features = ["fs", "set-header"] }

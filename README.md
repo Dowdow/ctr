@@ -55,6 +55,7 @@ The container runs as `nobody`, has a Docker healthcheck and stops cleanly on `d
 The server sends a strict Content-Security-Policy and `nosniff` / `no-referrer` headers; add HSTS on the reverse proxy.
 A client flooding messages (more than 600 in 5 s, a race needs about 30 per second) is disconnected, and so is a player
 who sends no input for 30 s during a race (a frozen page would make the others wait).
+A connection must send its request headers within 10 s, else it is closed.
 Room codes are short: an address that tries 10 unknown codes in a minute can't join any room until the minute ends.
 Behind a reverse proxy listed in `TRUSTED_PROXIES`, the player's address is the last one the proxy adds to
 `X-Forwarded-For` (without it the header is ignored: anyone could send one, and the log says so once).
