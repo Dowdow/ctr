@@ -36,7 +36,7 @@ COPY scripts/smoke-native.sh /usr/local/bin/
 ENTRYPOINT ["smoke-native.sh"]
 
 # --- Web build (Emscripten -> wasm) -----------------------------------------------
-FROM emscripten/emsdk:4.0.20@sha256:460fff8f8ac87e11b16447fbd66538a686eafa0e4fb977aa0989ed19fe2079f7 AS web-build
+FROM emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS web-build
 WORKDIR /work
 COPY --from=sources /src ./upstream
 COPY src/ ./src/
