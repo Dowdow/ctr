@@ -76,7 +76,9 @@ CMD ["ctr-server"]
 # legacy builder (no BuildKit) builds every stage written before its target.
 FROM server-build AS server-test
 # known vulnerabilities in the crates (RustSec advisory database, fetched at build: a new advisory fails this stage)
-RUN apk add --no-cache git && cargo install cargo-deny --version 0.22.3 --locked
+RUN apk add --no-cache git && cargo install cargo-deny --version 0.22.3 --locked && rustup component add rustfmt clippy
+# format (server/rustfmt.toml) and lints: run `cargo fmt` to fix the first
+RUN cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 RUN cargo test --release --locked && cargo deny check advisories
 
 # --- Browser tests (tests/*.mjs with Playwright): scripts/smoke-web.sh runs them in this image -------------------

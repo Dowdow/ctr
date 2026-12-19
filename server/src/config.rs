@@ -17,7 +17,13 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { max_rooms: 64, rooms_per_address: 4, input_delay: 3, test_mode: false, trusted_proxies: Vec::new() }
+        Config {
+            max_rooms: 64,
+            rooms_per_address: 4,
+            input_delay: 3,
+            test_mode: false,
+            trusted_proxies: Vec::new(),
+        }
     }
 }
 
@@ -38,5 +44,9 @@ impl Config {
 
 /// Reads a number from the environment, clamped to [min, max]; unset or invalid gives the default.
 fn env_number(name: &str, default: usize, min: usize, max: usize) -> usize {
-    std::env::var(name).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default).clamp(min, max)
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(default)
+        .clamp(min, max)
 }

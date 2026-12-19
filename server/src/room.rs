@@ -3,10 +3,7 @@
 use crate::config::Config;
 use axum::extract::ws::Message;
 use serde_json::{json, Value};
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-};
+use std::{collections::BTreeMap, sync::Arc};
 use tokio::{
     sync::{
         mpsc::{error::TrySendError, Sender},
@@ -36,7 +33,13 @@ pub const CUP_POINTS: [u16; 4] = [9, 6, 3, 1];
 #[derive(Debug, PartialEq)]
 pub enum ClientMsg {
     Pick(u8),
-    Settings { track: u8, laps: u8, cheats: u32, difficulty: u8, cup: u8 },
+    Settings {
+        track: u8,
+        laps: u8,
+        cheats: u32,
+        difficulty: u8,
+        cup: u8,
+    },
     Lobby,
     Start,
     /// characters in finish order (end of a cup race)
@@ -44,7 +47,10 @@ pub enum ClientMsg {
     /// the page's clock, sent back as is (round trip shown in the page)
     Ping(f64),
     /// desync check: hash of the race state at a frame, relayed to the others
-    Hash { frame: u32, hash: u32 },
+    Hash {
+        frame: u32,
+        hash: u32,
+    },
 }
 
 impl ClientMsg {
@@ -57,9 +63,16 @@ impl ClientMsg {
                 let cheats = u("cheats").unwrap_or(0) as u32 & CHEATS;
                 ClientMsg::Settings {
                     track: u("track").unwrap_or(3).min(17) as u8,
-                    laps: match u("laps") { Some(l @ (1 | 3 | 5 | 7)) => l as u8, _ => 3 },
+                    laps: match u("laps") {
+                        Some(l @ (1 | 3 | 5 | 7)) => l as u8,
+                        _ => 3,
+                    },
                     // two starting items: the engine would give only one, keep none rather than guess
-                    cheats: if (cheats & CHEAT_ITEMS).count_ones() > 1 { cheats & !CHEAT_ITEMS } else { cheats },
+                    cheats: if (cheats & CHEAT_ITEMS).count_ones() > 1 {
+                        cheats & !CHEAT_ITEMS
+                    } else {
+                        cheats
+                    },
                     difficulty: u("difficulty").unwrap_or(1).min(3) as u8,
                     cup: u("cup").unwrap_or(0).min(CUPS.len() as u64) as u8,
                 }
@@ -67,11 +80,21 @@ impl ClientMsg {
             "lobby" => ClientMsg::Lobby,
             "start" => ClientMsg::Start,
             "result" => ClientMsg::Result(
-                v["order"].as_array().map(Vec::as_slice).unwrap_or_default().iter()
-                    .filter_map(Value::as_u64).filter(|c| *c < CHARACTERS as u64).map(|c| c as u8).collect(),
+                v["order"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(Value::as_u64)
+                    .filter(|c| *c < CHARACTERS as u64)
+                    .map(|c| c as u8)
+                    .collect(),
             ),
             "ping" => ClientMsg::Ping(v["id"].as_f64()?),
-            "hash" => ClientMsg::Hash { frame: u32::try_from(u("frame")?).ok()?, hash: u32::try_from(u("hash")?).ok()? },
+            "hash" => ClientMsg::Hash {
+                frame: u32::try_from(u("frame")?).ok()?,
+                hash: u32::try_from(u("hash")?).ok()?,
+            },
             _ => return None,
         })
     }
@@ -90,7 +113,15 @@ pub struct Player {
 
 impl Player {
     pub fn new(name: String, tx: Sender<Message>, kick: Arc<Notify>) -> Player {
-        Player { name, character: 0, in_lobby: true, last_frame: 0, last_input: Instant::now(), tx, kick }
+        Player {
+            name,
+            character: 0,
+            in_lobby: true,
+            last_frame: 0,
+            last_input: Instant::now(),
+            tx,
+            kick,
+        }
     }
 }
 
@@ -125,7 +156,18 @@ fn error(message: &str) -> Message {
 impl Room {
     pub fn new(creator: std::net::IpAddr) -> Room {
         // Crash Cove, 3 laps, medium bots
-        Room { players: BTreeMap::new(), creator, track: 3, laps: 3, cheats: 0, difficulty: 1, cup: 0, cup_race: 0, points: [0; CHARACTERS as usize], awaiting_result: false }
+        Room {
+            players: BTreeMap::new(),
+            creator,
+            track: 3,
+            laps: 3,
+            cheats: 0,
+            difficulty: 1,
+            cup: 0,
+            cup_race: 0,
+            points: [0; CHARACTERS as usize],
+            awaiting_result: false,
+        }
     }
 
     /// Host = lowest slot.
@@ -135,8 +177,12 @@ impl Room {
 
     /// Adds a player in the first free slot with the first free character.
     pub fn add(&mut self, name: String, tx: Sender<Message>, kick: Arc<Notify>) -> Result<u8, &'static str> {
-        let slot = (0..MAX_PLAYERS).find(|s| !self.players.contains_key(s)).ok_or("This room is full.")?;
-        let character = (0..CHARACTERS).find(|c| self.character_free(*c, slot)).ok_or("This room is full.")?;
+        let slot = (0..MAX_PLAYERS)
+            .find(|s| !self.players.contains_key(s))
+            .ok_or("This room is full.")?;
+        let character = (0..CHARACTERS)
+            .find(|c| self.character_free(*c, slot))
+            .ok_or("This room is full.")?;
         let mut player = Player::new(name, tx, kick);
         player.character = character;
         let _ = player.tx.try_send(text(json!({"t": "welcome", "slot": slot})));
@@ -193,8 +239,10 @@ impl Room {
             .iter()
             .map(|(slot, p)| json!({"slot": slot, "name": p.name, "character": p.character, "inLobby": p.in_lobby}))
             .collect();
-        let msg = text(json!({"t": "room", "host": self.host(), "track": self.track, "laps": self.laps,
-            "cheats": self.cheats, "difficulty": self.difficulty, "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players}));
+        let msg = text(
+            json!({"t": "room", "host": self.host(), "track": self.track, "laps": self.laps,
+            "cheats": self.cheats, "difficulty": self.difficulty, "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players}),
+        );
         match to {
             Some(slot) => self.reply(slot, msg),
             None => self.send_all(msg, None),
@@ -207,7 +255,9 @@ impl Room {
         if data.len() != INPUT_LEN {
             return;
         }
-        let Some(p) = self.players.get_mut(&slot).filter(|p| !p.in_lobby) else { return };
+        let Some(p) = self.players.get_mut(&slot).filter(|p| !p.in_lobby) else {
+            return;
+        };
         p.last_frame = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
         p.last_input = Instant::now();
         let mut out = Vec::with_capacity(1 + INPUT_LEN);
@@ -236,7 +286,13 @@ impl Room {
                 }
                 self.send_state(Some(slot));
             }
-            ClientMsg::Settings { track, laps, cheats, difficulty, cup } if host => {
+            ClientMsg::Settings {
+                track,
+                laps,
+                cheats,
+                difficulty,
+                cup,
+            } if host => {
                 let before = (self.track, self.laps, self.cheats, self.difficulty, self.cup);
                 (self.track, self.laps, self.cheats, self.difficulty) = (track, laps, cheats, difficulty);
                 if cup != self.cup {
@@ -247,7 +303,12 @@ impl Room {
                 self.send_state(if changed { None } else { Some(slot) });
             }
             ClientMsg::Lobby => {
-                let back = self.players.get_mut(&slot).filter(|p| !p.in_lobby).map(|p| p.in_lobby = true).is_some();
+                let back = self
+                    .players
+                    .get_mut(&slot)
+                    .filter(|p| !p.in_lobby)
+                    .map(|p| p.in_lobby = true)
+                    .is_some();
                 self.send_state(if back { None } else { Some(slot) });
             }
             ClientMsg::Start => match self.try_start(slot, config) {
@@ -274,7 +335,10 @@ impl Room {
             }
             // round trip time shown by the page (WebSocket pings are not visible to JavaScript)
             ClientMsg::Ping(id) => self.reply(slot, text(json!({"t": "pong", "id": id}))),
-            ClientMsg::Hash { frame, hash } => self.send_all(text(json!({"t": "hash", "slot": slot, "frame": frame, "hash": hash})), Some(slot)),
+            ClientMsg::Hash { frame, hash } => self.send_all(
+                text(json!({"t": "hash", "slot": slot, "frame": frame, "hash": hash})),
+                Some(slot),
+            ),
             // settings or result from someone else than the host
             _ => {}
         }
@@ -298,9 +362,17 @@ impl Room {
             self.reset_cup(); // the last cup is over: a new one
         }
         // a cup race whose result never came (host's page crashed) is run again
-        let track = if self.cup > 0 { CUPS[self.cup as usize - 1][self.cup_race as usize] } else { self.track };
+        let track = if self.cup > 0 {
+            CUPS[self.cup as usize - 1][self.cup_race as usize]
+        } else {
+            self.track
+        };
         self.awaiting_result = self.cup > 0;
-        let roster: Vec<Value> = self.players.iter().map(|(slot, p)| json!({"slot": slot, "character": p.character})).collect();
+        let roster: Vec<Value> = self
+            .players
+            .iter()
+            .map(|(slot, p)| json!({"slot": slot, "character": p.character}))
+            .collect();
         for p in self.players.values_mut() {
             p.in_lobby = false;
             p.last_frame = 0;

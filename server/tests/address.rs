@@ -56,13 +56,22 @@ fn forwarded_for_from_a_trusted_proxy() {
     let split = headers(&[("x-forwarded-for", "1.2.3.4"), ("x-forwarded-for", "203.0.113.9")]);
     assert_eq!(client_ip(ip("172.18.0.2"), &split, &proxies), ip("203.0.113.9"));
     // garbage or no header: the proxy itself
-    assert_eq!(client_ip(ip("172.18.0.2"), &headers(&[("x-forwarded-for", "junk")]), &proxies), ip("172.18.0.2"));
-    assert_eq!(client_ip(ip("172.18.0.2"), &HeaderMap::new(), &proxies), ip("172.18.0.2"));
+    assert_eq!(
+        client_ip(ip("172.18.0.2"), &headers(&[("x-forwarded-for", "junk")]), &proxies),
+        ip("172.18.0.2")
+    );
+    assert_eq!(
+        client_ip(ip("172.18.0.2"), &HeaderMap::new(), &proxies),
+        ip("172.18.0.2")
+    );
 }
 
 #[test]
 fn ipv6_limited_per_64() {
-    assert_eq!(limit_key(ip("2001:db8:1:2:aaaa::1")), limit_key(ip("2001:db8:1:2:ffff::9")));
+    assert_eq!(
+        limit_key(ip("2001:db8:1:2:aaaa::1")),
+        limit_key(ip("2001:db8:1:2:ffff::9"))
+    );
     assert_ne!(limit_key(ip("2001:db8:1:2::1")), limit_key(ip("2001:db8:1:3::1")));
     assert_eq!(limit_key(ip("203.0.113.9")), ip("203.0.113.9"));
     assert_eq!(limit_key(ip("::ffff:203.0.113.9")), ip("203.0.113.9"));
@@ -72,15 +81,39 @@ fn ipv6_limited_per_64() {
 fn origin_must_be_this_site() {
     let peer = ip("172.18.0.2");
     let proxies = Cidr::parse_list("172.16.0.0/12").unwrap();
-    assert!(same_origin(peer, &headers(&[("host", "localhost:8080"), ("origin", "http://localhost:8080")]), &[]));
-    assert!(same_origin(peer, &headers(&[("host", "CTR.example.com"), ("origin", "https://ctr.example.com")]), &[]));
-    assert!(!same_origin(peer, &headers(&[("host", "ctr.example.com"), ("origin", "https://evil.example")]), &[]));
-    assert!(!same_origin(peer, &headers(&[("host", "ctr.example.com"), ("origin", "null")]), &[]));
-    assert!(!same_origin(peer, &headers(&[("host", "localhost:8080"), ("origin", "http://localhost:9090")]), &[]));
+    assert!(same_origin(
+        peer,
+        &headers(&[("host", "localhost:8080"), ("origin", "http://localhost:8080")]),
+        &[]
+    ));
+    assert!(same_origin(
+        peer,
+        &headers(&[("host", "CTR.example.com"), ("origin", "https://ctr.example.com")]),
+        &[]
+    ));
+    assert!(!same_origin(
+        peer,
+        &headers(&[("host", "ctr.example.com"), ("origin", "https://evil.example")]),
+        &[]
+    ));
+    assert!(!same_origin(
+        peer,
+        &headers(&[("host", "ctr.example.com"), ("origin", "null")]),
+        &[]
+    ));
+    assert!(!same_origin(
+        peer,
+        &headers(&[("host", "localhost:8080"), ("origin", "http://localhost:9090")]),
+        &[]
+    ));
     // no Origin: not a browser
     assert!(same_origin(peer, &headers(&[("host", "localhost:8080")]), &[]));
     // a proxy that rewrites Host: its X-Forwarded-Host, only when it is trusted
-    let rewritten = headers(&[("host", "192.168.1.20:8080"), ("x-forwarded-host", "ctr.example.com"), ("origin", "https://ctr.example.com")]);
+    let rewritten = headers(&[
+        ("host", "192.168.1.20:8080"),
+        ("x-forwarded-host", "ctr.example.com"),
+        ("origin", "https://ctr.example.com"),
+    ]);
     assert!(same_origin(peer, &rewritten, &proxies));
     assert!(!same_origin(peer, &rewritten, &[]));
 }

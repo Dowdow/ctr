@@ -26,7 +26,7 @@ scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.s
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node, no browser/disc)
 .github/    workflows/image.yml: on push to main, type check, build the prod image, run the server unit tests + tests/server-web.mjs + net-unit.mjs, push to ghcr.io
 package.json, tsconfig.json  type check only (TypeScript pinned by package-lock.json), see "Type check"
-Dockerfile  stages: sources → native → native-run, web-build, server-build → server-test (unit tests + cargo deny, not in prod) and prod; browser-test (Playwright for scripts/smoke-web.sh)
+Dockerfile  stages: sources → native → native-run, web-build, server-build → server-test (rustfmt + clippy, unit tests, cargo deny; not in prod) and prod; browser-test (Playwright for scripts/smoke-web.sh)
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
 ```

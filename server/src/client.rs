@@ -46,7 +46,13 @@ pub struct Request {
 }
 
 pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config>, req: Request) {
-    let Request { key, room: code, name, create, outdated } = req;
+    let Request {
+        key,
+        room: code,
+        name,
+        create,
+        outdated,
+    } = req;
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = channel::<Message>(QUEUE);
     let kick = Arc::new(Notify::new());
@@ -67,10 +73,15 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
         Err("A new version of the game is available: reload the page.")
     } else {
         let mut rooms = rooms.lock().unwrap();
-        rooms.join(&config, key, &code, name, create, tx.clone(), kick.clone()).inspect(|slot| {
-            let players = rooms.rooms.get(&code).map_or(0, |r| r.players.len());
-            println!("room {code}: slot {slot} joined from {key} ({players} players, {} rooms)", rooms.rooms.len());
-        })
+        rooms
+            .join(&config, key, &code, name, create, tx.clone(), kick.clone())
+            .inspect(|slot| {
+                let players = rooms.rooms.get(&code).map_or(0, |r| r.players.len());
+                println!(
+                    "room {code}: slot {slot} joined from {key} ({players} players, {} rooms)",
+                    rooms.rooms.len()
+                );
+            })
     };
     let slot = match joined {
         Ok(slot) => slot,
@@ -114,7 +125,9 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
             break "flooding";
         }
         let mut rooms = rooms.lock().unwrap();
-        let Some(room) = rooms.rooms.get_mut(&code) else { break "room gone" };
+        let Some(room) = rooms.rooms.get_mut(&code) else {
+            break "room gone";
+        };
         match msg {
             Message::Binary(data) => room.relay_input(slot, &data),
             Message::Text(t) => {

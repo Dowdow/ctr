@@ -52,25 +52,43 @@ async fn main() {
         config.input_delay,
         if config.trusted_proxies.is_empty() { "none".to_string() } else { config.trusted_proxies.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ") },
     );
-    let header = |name: header::HeaderName, value: &'static str| SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value));
+    let header = |name: header::HeaderName, value: &'static str| {
+        SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value))
+    };
     let app = Router::new()
         .route("/ws", get(ws_handler))
-        .with_state(AppState { rooms: Arc::default(), config: Arc::new(config), build })
+        .with_state(AppState {
+            rooms: Arc::default(),
+            config: Arc::new(config),
+            build,
+        })
         .fallback_service(ServeDir::new(&root).precompressed_gzip())
         // browsers revalidate on every load: never a stale wasm after a rebuild
         .layer(header(header::CACHE_CONTROL, "no-cache"))
         .layer(header(header::CONTENT_SECURITY_POLICY, CSP))
         .layer(header(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(header(header::REFERRER_POLICY, "no-referrer"))
-        .layer(header(header::HeaderName::from_static("cross-origin-opener-policy"), "same-origin"))
-        .layer(header(header::HeaderName::from_static("permissions-policy"), PERMISSIONS));
+        .layer(header(
+            header::HeaderName::from_static("cross-origin-opener-policy"),
+            "same-origin",
+        ))
+        .layer(header(
+            header::HeaderName::from_static("permissions-policy"),
+            PERMISSIONS,
+        ));
 
     // no Nagle: race inputs are tiny messages, 30 per second; held back until the previous one is acknowledged,
     // they would arrive one round trip late and stall the lockstep race (measured: 30 → 20 fps at 100 ms between players)
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.expect("port already in use?").tap_io(|tcp| {
-        let _ = tcp.set_nodelay(true);
-    });
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown()).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
+        .await
+        .expect("port already in use?")
+        .tap_io(|tcp| {
+            let _ = tcp.set_nodelay(true);
+        });
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown())
+        .await
+        .unwrap();
 }
 
 /// docker stop sends SIGTERM (ignored by default as PID 1), Ctrl+C sends SIGINT. Open WebSockets are cut on exit.
@@ -92,11 +110,19 @@ async fn ws_handler(
 ) -> Response {
     let proxies = &app.config.trusted_proxies;
     if !same_origin(peer.ip(), &headers, proxies) {
-        println!("refused a WebSocket from {} (origin {:?}, host {:?})", limit_key(peer.ip()), headers.get(header::ORIGIN), headers.get(header::HOST));
+        println!(
+            "refused a WebSocket from {} (origin {:?}, host {:?})",
+            limit_key(peer.ip()),
+            headers.get(header::ORIGIN),
+            headers.get(header::HOST)
+        );
         return (StatusCode::FORBIDDEN, "cross-origin WebSocket refused").into_response();
     }
     let ip = client_ip(peer.ip(), &headers, proxies);
-    if ip == peer.ip().to_canonical() && headers.contains_key("x-forwarded-for") && !UNTRUSTED_PROXY_LOGGED.swap(true, Ordering::Relaxed) {
+    if ip == peer.ip().to_canonical()
+        && headers.contains_key("x-forwarded-for")
+        && !UNTRUSTED_PROXY_LOGGED.swap(true, Ordering::Relaxed)
+    {
         println!("X-Forwarded-For from {ip} ignored: if it is your reverse proxy, set TRUSTED_PROXIES (README), else every player counts as the proxy's address");
     }
     let req = Request {
@@ -104,7 +130,10 @@ async fn ws_handler(
         room: q.get("room").map(|r| room_code(r)).unwrap_or_default(),
         name: q.get("name").map(|n| player_name(n)).unwrap_or_default(),
         create: q.contains_key("create"),
-        outdated: app.build.as_deref().is_some_and(|b| q.get("v").map(String::as_str) != Some(b)),
+        outdated: app
+            .build
+            .as_deref()
+            .is_some_and(|b| q.get("v").map(String::as_str) != Some(b)),
     };
     ws.max_message_size(MAX_MESSAGE)
         .max_frame_size(MAX_MESSAGE)

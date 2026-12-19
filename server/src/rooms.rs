@@ -21,14 +21,21 @@ pub struct Rooms {
 
 impl Default for Rooms {
     fn default() -> Rooms {
-        Rooms { rooms: HashMap::new(), failed_joins: (Instant::now(), HashMap::new()) }
+        Rooms {
+            rooms: HashMap::new(),
+            failed_joins: (Instant::now(), HashMap::new()),
+        }
     }
 }
 
 /// Room codes: 4 letters or digits, upper case. Anything else is kept (cut at 5) so a wrong code is refused, not fixed,
 /// and only letters and digits reach the logs.
 pub fn room_code(raw: &str) -> String {
-    raw.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(5).collect()
+    raw.to_uppercase()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(5)
+        .collect()
 }
 
 /// Names as shown to the others: without control or invisible characters (zero width, text direction overrides:
@@ -40,14 +47,28 @@ pub fn player_name(raw: &str) -> String {
                 | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}'
                 | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}')
     };
-    raw.chars().filter(|c| !invisible(*c)).take(64).collect::<String>().trim().to_string()
+    raw.chars()
+        .filter(|c| !invisible(*c))
+        .take(64)
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 impl Rooms {
     /// The host creates the room (`create`), the others join an existing one. `key` is the address limit key
     /// (address::limit_key). Returns the player's slot, or the reason shown to the player.
     #[allow(clippy::too_many_arguments)]
-    pub fn join(&mut self, config: &Config, key: IpAddr, code: &str, name: String, create: bool, tx: Sender<Message>, kick: Arc<Notify>) -> Result<u8, &'static str> {
+    pub fn join(
+        &mut self,
+        config: &Config,
+        key: IpAddr,
+        code: &str,
+        name: String,
+        create: bool,
+        tx: Sender<Message>,
+        kick: Arc<Notify>,
+    ) -> Result<u8, &'static str> {
         // same rules as the page (web/lobby.js): codes of 4 letters or digits, names of 2 to 16 characters
         if code.len() != 4 {
             return Err("A room code has 4 letters or digits.");
@@ -74,7 +95,10 @@ impl Rooms {
         if create && self.rooms.len() >= config.max_rooms {
             return Err("The server is full, try again later.");
         }
-        self.rooms.entry(code.to_string()).or_insert_with(|| Room::new(key)).add(name, tx, kick)
+        self.rooms
+            .entry(code.to_string())
+            .or_insert_with(|| Room::new(key))
+            .add(name, tx, kick)
     }
 
     /// The player leaves its room; an empty room is closed. Returns the players left in it.
