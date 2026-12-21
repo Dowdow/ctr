@@ -182,6 +182,22 @@ Module.ctrIcon = (kind, index, w, h, rgba) => {
   );
   (kind ? icons.track : icons.character)[index] = c.toDataURL();
 };
+/** @type {number[][]} [speed, accel, turn] by character ID (src/web_icons.c, out of 0x50) */
+const charStats = [];
+Module.ctrStats = (character, speed, accel, turn) => {
+  charStats[character] = [speed, accel, turn];
+};
+let statsCharacter = -1; // the picked character, shown when no other is hovered
+/** @param {number} c */
+function showStats(c) {
+  const s = charStats[c];
+  $('char-stats').hidden = !s;
+  if (s)
+    ['speed', 'accel', 'turn'].forEach((k, i) => {
+      /** @type {HTMLProgressElement} */ (/** @type {unknown} */ ($(`stat-${k}`))).value = s[i];
+    });
+}
+$('characters').addEventListener('mouseleave', () => showStats(statsCharacter));
 /** @param {string | undefined} src @param {string} alt */
 const iconImg = (src, alt) => {
   const i = document.createElement('img');
@@ -261,6 +277,7 @@ function renderCharacters(mine, takenBy = new Map()) {
       b.className = i === mine ? 'mine' : locked ? 'taken' : '';
       b.disabled = locked;
       b.title = locked ? `Taken by ${takenBy.get(i)}` : '';
+      b.onmouseenter = b.onfocus = () => showStats(i);
       b.onclick = () => {
         if (online) net.send({ t: 'pick', character: i });
         else {
@@ -271,6 +288,8 @@ function renderCharacters(mine, takenBy = new Map()) {
       return b;
     }),
   );
+  statsCharacter = mine ?? -1;
+  showStats(statsCharacter);
 }
 
 // --- home ---

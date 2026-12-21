@@ -1,5 +1,5 @@
 diff --git a/game/230/MM_Title.c b/game/230/MM_Title.c
-index 1a49f27..b2e4b15 100644
+index 936b94e..c9d73f6 100644
 --- a/game/230/MM_Title.c
 +++ b/game/230/MM_Title.c
 @@ -450,7 +450,7 @@ static inline void MM_Title_UpdateTrophySpecLight(struct Instance *titleInst)

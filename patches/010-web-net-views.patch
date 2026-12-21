@@ -173,10 +173,10 @@ index 4c130ea..3664ce8 100644
  	CTR_GteSetTransMatrix(m);
  }
 diff --git a/game/BOTS.c b/game/BOTS.c
-index 108c599..7d0d4e6 100644
+index 5160383..2dd5d2f 100644
 --- a/game/BOTS.c
 +++ b/game/BOTS.c
-@@ -2567,7 +2567,7 @@ DriveActiveAfterStartGate:
+@@ -2570,7 +2570,7 @@ DriveActiveAfterStartGate:
  		    (botThread->modelIndex == DYNAMIC_PLAYER))
  		{
  			botDriver->botData.botFlags |= BOT_FLAG_DEMO_CAMERA_STARTED;
@@ -185,7 +185,7 @@ index 108c599..7d0d4e6 100644
  		}
  
  		if ((botDriver->botData.botFlags & BOT_FLAG_STARTLINE_INIT_DONE) == 0)
-@@ -3954,24 +3954,24 @@ DriveAdvanceNavAfterStartGate:;
+@@ -3957,24 +3957,24 @@ DriveAdvanceNavAfterStartGate:;
  
  				RotTrans(&v, &v2, &l3);
  
@@ -217,7 +217,7 @@ index 108c599..7d0d4e6 100644
  			}
  
  			botDriver->botData.aiPhysics.speedLinear = 0;
-@@ -4957,7 +4957,7 @@ void BOTS_Driver_Convert(struct Driver *driver)
+@@ -4956,7 +4956,7 @@ void BOTS_Driver_Convert(struct Driver *driver)
  
  	if ((oldActionFlagsSet & ACTION_RACE_FINISHED) != 0)
  	{
@@ -227,7 +227,7 @@ index 108c599..7d0d4e6 100644
  
  	{
 diff --git a/game/CAM.c b/game/CAM.c
-index d824871..6f73ccd 100644
+index b9bdfdc..3c1c943 100644
 --- a/game/CAM.c
 +++ b/game/CAM.c
 @@ -1375,7 +1375,7 @@ void CAM_ThTick(struct Thread *t)
@@ -240,10 +240,10 @@ index d824871..6f73ccd 100644
  			u16 nextZoomToggle = (u16)(cDC->zoomToggleState + 1);
  
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index a39f2ea..4d7e01d 100644
+index 5b2c8e7..eb22fd7 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
-@@ -67,7 +67,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+@@ -63,7 +63,7 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
  				{
  					blurValue = clockValue;
  					CTR_PSX_KEEP_VALUE_RELAXED(blurValue);
@@ -252,7 +252,7 @@ index a39f2ea..4d7e01d 100644
  					clockDriver->clockFlash--;
  					goto clockNext;
  				}
-@@ -96,7 +96,7 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+@@ -92,7 +92,7 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
  				}
  				goto drawClock;
  			drawClock:
@@ -275,7 +275,7 @@ index 8223a1b..b918297 100644
  	}
  }
 diff --git a/game/MAIN/MainGameEnd.c b/game/MAIN/MainGameEnd.c
-index 0955443..7715af6 100644
+index 14cb4cc..7033454 100644
 --- a/game/MAIN/MainGameEnd.c
 +++ b/game/MAIN/MainGameEnd.c
 @@ -410,9 +410,9 @@ void MainGameEnd_Initialize(void)
@@ -427,10 +427,10 @@ index e305f16..d89ba9f 100644
  		if ((((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((GAME_TRACKER->gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
  		    ((
 diff --git a/game/UI/UI_TrackerSelf.c b/game/UI/UI_TrackerSelf.c
-index 9e66d64..01d2b42 100644
+index 74510b8..c0ef01c 100644
 --- a/game/UI/UI_TrackerSelf.c
 +++ b/game/UI/UI_TrackerSelf.c
-@@ -137,20 +137,20 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -136,20 +136,20 @@ void UI_TrackerSelf(struct Driver *d)
  	driverID = d->driverID;
  	// NOTE(aalhendi): Retain this initialized ID copy across GCC's copy forwarding.
  	CTR_PSX_KEEP_VALUE(driverID);
@@ -454,7 +454,7 @@ index 9e66d64..01d2b42 100644
  			x = (s16)CTR_ReadU16AlignedLE(animationPair);
  			y = (s16)CTR_ReadU16AlignedLE(animationPair + sizeof(s16));
  		}
-@@ -174,14 +174,14 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -173,14 +173,14 @@ void UI_TrackerSelf(struct Driver *d)
  		*timerSlot = resetTimer;
  	UpdateTrackerState:
  		d->thTrackingMe = trackerTh;
@@ -472,7 +472,7 @@ index 9e66d64..01d2b42 100644
  		CTR_GteLoadRotMatrix(viewProj);
  		CTR_GteLoadTransMatrix(viewProj);
  		CTR_GteLoadPositionV0(&projection.position);
-@@ -193,7 +193,7 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -192,7 +192,7 @@ void UI_TrackerSelf(struct Driver *d)
  			trackerObject = d->thTrackingMe->object;
  			missileDist = VehCalc_FastSqrt(trackerObject->distanceToTarget, 0) / UI_TRACKER_DISTANCE_DISPLAY_DIVISOR;
  			trackerDistance = missileDist;
@@ -481,7 +481,7 @@ index 9e66d64..01d2b42 100644
  			if (missileDist > UI_TRACKER_BEEP_DIST_MID_MAX)
  				beepRate = UI_TRACKER_BEEP_RATE_FAR;
  			else if (missileDist > UI_TRACKER_BEEP_DIST_NEAR_MAX)
-@@ -224,13 +224,13 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -223,13 +223,13 @@ void UI_TrackerSelf(struct Driver *d)
  				// Wrap a warpball behind the driver through the remaining lap distance.
  				if (warpballDist < 0)
  					warpballDist += lapLength;
@@ -498,7 +498,7 @@ index 9e66d64..01d2b42 100644
  		if (warpballDist < UI_TRACKER_WARPBALL_DRAW_DIST_MAX)
  		{
  			s16 *typeBase = trackerType;
-@@ -280,7 +280,7 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -279,7 +279,7 @@ void UI_TrackerSelf(struct Driver *d)
  				poly->x0 = projection.screen[0] + orientedX;
  				poly->y0 = screen[1] - sideTopTip;
  				// Border and fill retain independent link/OT lifetimes.
@@ -507,7 +507,7 @@ index 9e66d64..01d2b42 100644
  				borderLink = CtrGpu_PrimToOTLink24(poly);
  				// NOTE(aalhendi): Native translates host pointers and clears OT upper bytes;
  				// retail OT words already contain only 24-bit links.
-@@ -320,7 +320,7 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -319,7 +319,7 @@ void UI_TrackerSelf(struct Driver *d)
  				orientedX = orientation * sideOuterX;
  				poly->x0 = projection.screen[0] + orientedX;
  				poly->y0 = screen[1] - UI_TRACKER_SIDE_TIP_OFFSET;
@@ -516,7 +516,7 @@ index 9e66d64..01d2b42 100644
  				// NOTE(aalhendi): Separate mask preparation from publication so the side
  				// increment retains retail's position among the packet writes.
  				linkMask = 0xff0000;
-@@ -343,9 +343,9 @@ void UI_TrackerSelf(struct Driver *driver)
+@@ -342,9 +342,9 @@ void UI_TrackerSelf(struct Driver *d)
  			CTR_PSX_SHIFT_RIGHT_ARITHMETIC(bgOffsetX, (s32)x, UI_TRACKER_BG_X_SHIFT);
  			UI_TrackerBG(GAME_TRACKER->ptrIcons[UI_TRACKER_LOCK_ICON], projection.screen[0] - bgOffsetX,
  			             projection.screen[1] - ((y * UI_TRACKER_BG_Y_SCALE) >> UI_TRACKER_BG_Y_SHIFT), &GAME_TRACKER->backBuffer->primMem,
@@ -547,10 +547,10 @@ index a1c22c6..9df0496 100644
  	                      MakeColorPacked(0, 0, 0xff));
  }
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index 1d0ef50..5938d70 100644
+index 3d6bd15..af6dd30 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
-@@ -688,7 +688,7 @@ VehBirth_RotationReady:
+@@ -687,7 +687,7 @@ VehBirth_RotationReady:
  			funcCursor -= sizeof(DriverFunc);
  		} while (funcIndex >= 0);
  
@@ -560,7 +560,7 @@ index 1d0ef50..5938d70 100644
  		driver->instSelf->thread->funcThTick = ((GAME_TRACKER->gameMode1 & (GAME_CUTSCENE | MAIN_MENU)) == 0) ? NULL : VehBirth_NullThread;
  
 diff --git a/game/Vehicle/VehFire.c b/game/Vehicle/VehFire.c
-index 4341aca..8329a83 100644
+index 47ba0a9..6b5ad8f 100644
 --- a/game/Vehicle/VehFire.c
 +++ b/game/Vehicle/VehFire.c
 @@ -374,7 +374,7 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
@@ -573,7 +573,7 @@ index 4341aca..8329a83 100644
  		// gamepad vibration
  		GAMEPAD_ShockForce1(driver, VEH_FIRE_RUMBLE_CHANNEL, VEH_FIRE_RUMBLE_FORCE);
 diff --git a/game/Vehicle/VehPickState.c b/game/Vehicle/VehPickState.c
-index 90b899d..844eefe 100644
+index fa962bf..756deb7 100644
 --- a/game/Vehicle/VehPickState.c
 +++ b/game/Vehicle/VehPickState.c
 @@ -306,15 +306,15 @@ DamageApplied:
@@ -596,7 +596,7 @@ index 90b899d..844eefe 100644
  		battleResultPass = 0;
  		if ((GAME_TRACKER->gameMode1 & LIFE_LIMIT) != 0)
 diff --git a/game/Vehicle/VehPickupItem.c b/game/Vehicle/VehPickupItem.c
-index 2405ae3..4c3408c 100644
+index 8729c2f..d04865c 100644
 --- a/game/Vehicle/VehPickupItem.c
 +++ b/game/Vehicle/VehPickupItem.c
 @@ -351,7 +351,12 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
@@ -640,10 +640,10 @@ index 2405ae3..4c3408c 100644
  			continue;
  		}
 diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
-index da2079b..a763221 100644
+index 80f4553..fcc77b0 100644
 --- a/game/Vehicle/VehStuckProc.c
 +++ b/game/Vehicle/VehStuckProc.c
-@@ -337,7 +337,7 @@ fallback:
+@@ -335,7 +335,7 @@ fallback:
  	}
  
  finish:
@@ -652,7 +652,7 @@ index da2079b..a763221 100644
  }
  
  void VehStuckProc_MaskGrab_Particles(struct Driver *d)
-@@ -393,7 +393,7 @@ void VehStuckProc_MaskGrab_Update(struct Thread *t, struct Driver *d)
+@@ -391,7 +391,7 @@ void VehStuckProc_MaskGrab_Update(struct Thread *t, struct Driver *d)
  	}
  
  	// CameraDC flag
@@ -661,7 +661,7 @@ index da2079b..a763221 100644
  
  	VehStuckProc_MaskGrab_FindDestPos(d, d->lastValid);
  
-@@ -781,25 +781,30 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+@@ -779,25 +779,30 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
  
  		RotTrans(&plantVector, &camVec, gteFlags);
  
@@ -696,7 +696,7 @@ index da2079b..a763221 100644
  
  		// get distance between car and camera
  		dist = SquareRoot0_stub(CTR_MipsAddLo(CTR_MipsMulLo(camX, camX), CTR_MipsMulLo(camZ, camZ)));
-@@ -809,9 +814,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
+@@ -807,9 +812,9 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
  		cameraYOffset = camY;
  		cameraPitch = ratan2(cameraYOffset, dist);
  		gameTracker = GAME_TRACKER;
@@ -708,7 +708,7 @@ index da2079b..a763221 100644
  	}
  }
  
-@@ -965,8 +970,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
+@@ -963,8 +968,8 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
  		return;
  	}
  
@@ -719,7 +719,7 @@ index da2079b..a763221 100644
  
  	d->posCurr.y = CTR_MipsSubLo(d->posCurr.y, VEH_STUCK_REV_MASK_DESCENT_STEP);
  
-@@ -1258,7 +1263,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
+@@ -1256,7 +1261,7 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
  		d->actionsFlagSet &= ~ACTION_TOUCH_GROUND;
  
  		// CameraDC flag
@@ -728,7 +728,7 @@ index da2079b..a763221 100644
  	}
  
  	d->boolFirstFrameSinceRevEngine = true;
-@@ -2192,7 +2197,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
+@@ -2190,7 +2195,7 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
  	inst->vertSplit = (s16)CTR_MipsSra(d->quadBlockHeight, VEH_WARP_POSITION_SHIFT);
  
  	// CameraDC, freecam mode

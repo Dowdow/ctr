@@ -266,6 +266,30 @@ carousel.push(await page.inputValue('#track'));
 log.push(
   `[test] track carousel: ${carousel.join(' → ')}${carousel[1] !== carousel[0] && carousel[3] === carousel[0] && carousel[2] ? ' OK' : ' WRONG'}`,
 );
+// character stats (src/web_icons.c, from the engine's own table): the picked character's, another's on hover,
+// back to the picked one when the mouse leaves the grid; the "Rendering" label clear of its select
+const statBars = () =>
+  page.evaluate(() =>
+    ['speed', 'accel', 'turn']
+      .map((k) => /** @type {HTMLProgressElement} */ (document.getElementById(`stat-${k}`)).value)
+      .join(','),
+  );
+const statsSeen = { count: await page.evaluate(() => charStats.filter(Boolean).length), picked: await statBars() };
+await page.hover('#characters button:nth-child(3)');
+statsSeen.hovered = await statBars();
+await page.mouse.move(0, 0);
+statsSeen.back = await statBars();
+statsSeen.shown = await page.isVisible('#char-stats');
+log.push(
+  `[test] character stats: ${JSON.stringify(statsSeen)}${statsSeen.count === 16 && statsSeen.shown && statsSeen.picked !== '0,0,0' && statsSeen.back === statsSeen.picked && statsSeen.hovered !== statsSeen.picked ? ' OK' : ' WRONG'}`,
+);
+const labelGap = await page.evaluate(() => {
+  const label = /** @type {HTMLElement} */ (document.getElementById('render').parentElement);
+  const text = document.createRange();
+  text.selectNodeContents(label.firstChild);
+  return document.getElementById('render').getBoundingClientRect().left - text.getBoundingClientRect().right;
+});
+log.push(`[test] rendering label gap: ${Math.round(labelGap)} px${labelGap >= 8 ? ' OK' : ' WRONG'}`);
 if (process.env.TRACK) await pickTrack(page, process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
 await page.screenshot({ path: `${out}/web-solo-room.png` });
@@ -453,6 +477,18 @@ const shownSound = await audioState();
 log.push(
   `[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`,
 );
+// a still mouse over the game hides its cursor during a race (web/controls.js), back at the next move
+const cursor = () => page.evaluate(() => getComputedStyle(document.getElementById('canvas')).cursor);
+const box = await page.locator('#canvas').boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+const cursorMoving = await cursor();
+await page.waitForTimeout(2500);
+const cursorStill = await cursor();
+await page.mouse.move(box.x + box.width / 2 + 5, box.y + box.height / 2);
+const cursorBack = await cursor();
+log.push(
+  `[test] idle cursor: ${cursorMoving} → ${cursorStill} → ${cursorBack}${cursorMoving !== 'none' && cursorStill === 'none' && cursorBack !== 'none' ? ' OK' : ' WRONG'}`,
+);
 // touch controls: hidden without a touch screen, shown after a touch, buttons and steering reach the first pad
 const touch = await page.evaluate(() => {
   const shown = () => getComputedStyle(document.getElementById('touch')).display !== 'none';
@@ -587,6 +623,7 @@ log.push(`[test] touch race fills the window: ${fills}`);
 // (the narrow layout scrolls: panel below the game)
 const cdp = await page.context().newCDPSession(page);
 await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+const liveTouch = [await page.evaluate(() => document.body.classList.contains('touch'))];
 const scrolled = async () => page.evaluate(() => document.scrollingElement.scrollTop);
 const steer = await page.evaluate(() => {
   const r = document.getElementById('touch-steer').getBoundingClientRect();
@@ -625,6 +662,12 @@ await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 log.push(
   `[test] touch stick no scroll: ${stickScroll === 0 && controlScroll > 0 ? 'OK' : `FAILED (stick ${stickScroll} px, control ${controlScroll} px)`}`,
 );
+// emulation off made this a mouse screen again (live, web/controls.js): a touch makes it a touch screen
+await settle(page, () => !document.body.classList.contains('touch')); // the media query change comes asynchronously
+await page.evaluate(() => {
+  for (const type of ['pointerdown', 'pointerup'])
+    document.body.dispatchEvent(new PointerEvent(type, { pointerId: 8, pointerType: 'touch', bubbles: true }));
+});
 await page.setViewportSize({ width: 900, height: 700 }); // a landscape tablet
 await settle(page, resized);
 await page.screenshot({ path: `${out}/web-touch.png` });
@@ -636,6 +679,10 @@ await page.screenshot({ path: `${out}/web-touch-faded.png` });
 const padOnTouch = await page.evaluate(() => {
   const shown = () => getComputedStyle(document.getElementById('touch')).display !== 'none';
   const column = () => document.querySelector('#controls th.col:last-child')?.textContent;
+  const ev = (type) =>
+    document.body.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', bubbles: true }));
+  ev('pointerdown'); // touch emulation is off by now: a touch makes this a touch screen again
+  ev('pointerup');
   const before = shown() && column() === 'Touch';
   const fake = {
     id: 'Fake pad (Vendor: 045e Product: 028e)',
@@ -652,9 +699,7 @@ const padOnTouch = await page.evaluate(() => {
   navigator.getGamepads = getGamepads;
   document.hasFocus = hasFocus;
   pads.read(1);
-  const padMode = !shown() && column() === 'Keyboard';
-  const ev = (type) =>
-    document.body.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', bubbles: true }));
+  const padMode = !shown() && column() === 'Touch'; // the controls hide, the panel stays the touch screen's
   ev('pointerdown');
   ev('pointerup');
   // no fullscreen (iPhone Safari): the mute button takes the fullscreen button's place
@@ -669,6 +714,12 @@ log.push(
   `[test] gamepad on a touch screen: ${padOnTouch.before && padOnTouch.padMode && padOnTouch.back ? 'OK' : `FAILED (${JSON.stringify(padOnTouch)})`}`,
 );
 log.push(`[test] mute without fullscreen: ${padOnTouch.muteMoved ? 'OK' : 'FAILED'}`);
+// a mouse click (no coarse pointer any more): back to the keyboard, without a reload (DevTools' device mode switched off)
+await page.mouse.click(5, 5);
+liveTouch.push(await page.evaluate(() => document.body.classList.contains('touch')));
+log.push(
+  `[test] touch mode live: emulation on ${liveTouch[0]}, off + mouse ${liveTouch[1]}${liveTouch[0] && !liveTouch[1] ? ' OK' : ' WRONG'}`,
+);
 log.push(
   `[test] touch buttons: slide ${touch.slide ? 'OK' : 'FAILED'}, drift ${touch.drift ? 'OK' : 'FAILED'}, boost out of the circle ${touch.boost ? 'OK' : 'FAILED'}, gas off while drifting ${touch.gasOff ? 'OK' : 'FAILED'}, item while drifting ${touch.item ? 'OK' : 'FAILED'}, released ${driftReleased ? 'OK' : 'FAILED'}`,
 );

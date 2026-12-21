@@ -1,8 +1,8 @@
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index 4e13318..6d61adc 100644
+index fdb82c2..dac66fa 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
-@@ -111,7 +111,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
+@@ -122,7 +122,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
  			LOAD_VramFile(bigfile, LOAD_FIRST_BOOT_COPYRIGHT_TIM_BIGFILE_INDEX, NULL, &vramSize, -1);
  			MainInit_VRAMDisplay();
  

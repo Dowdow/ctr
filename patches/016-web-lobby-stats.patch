@@ -1,0 +1,16 @@
+diff --git a/game/233/CS_Garage.c b/game/233/CS_Garage.c
+index a9f10a7..b2ac37a 100644
+--- a/game/233/CS_Garage.c
++++ b/game/233/CS_Garage.c
+@@ -21,7 +21,10 @@ s16 cs_garageCharacters[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+ s16 cs_garageStatLengths[3];
+ s16 cs_garageUnusedFrames;
+ static s16 cs_garageClassStrings[4] = {LNG_BEGINNER, LNG_INTERMEDIATE, LNG_ADVANCED, 0};
+-static s16 cs_garageStatTargets[3 * 4] = {
++#ifndef CTR_WEB // web: also read by the lobby's character stats (src/web_icons.c)
++static
++#endif
++s16 cs_garageStatTargets[3 * 4] = {
+     0x37, 0x37, 0x37, 0x30, 0x50, 0x20, 0x50, 0x20, 0xA, 0x1c, 0x30, 0x50,
+ };
+ #ifndef CTR_NATIVE

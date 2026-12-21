@@ -100,25 +100,28 @@ const TOUCH_ICONS = {
   Confirm: ['cross'],
   Back: ['triangle'],
 };
-// touch screens: the on-screen controls and their column in the panel instead of the keyboard's
+// touch screens (body.touch): the on-screen controls and their column in the panel instead of the keyboard's. Live:
+// a coarse pointer (also DevTools' device mode, switched without a reload) or a real touch; a mouse click on a
+// screen without a coarse pointer goes back to the keyboard
 const isTouch = () => document.body.classList.contains('touch');
-function enableTouch() {
-  if (isTouch()) return;
-  document.body.classList.add('touch');
+/** @param {boolean} on */
+function setTouch(on) {
+  if (on === isTouch()) return;
+  document.body.classList.toggle('touch', on);
   renderControls();
 }
-if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-// a gamepad in use on a touch screen (a phone with a Bluetooth pad): the panel and the screen as on a desktop,
-// until the next touch
-pads.onPadUsed = () => {
-  if (!isTouch()) return;
-  document.body.classList.remove('touch');
-  renderControls();
-};
+const coarse = matchMedia('(pointer: coarse)');
+document.body.classList.toggle('touch', coarse.matches);
+coarse.addEventListener('change', () => setTouch(coarse.matches));
+// a gamepad in use on a touch screen (a phone with a Bluetooth pad) hides the on-screen controls until the next touch
+pads.onPadUsed = () => document.body.classList.add('pad-active');
 addEventListener(
   'pointerdown',
   (e) => {
-    if (e.pointerType === 'touch') enableTouch();
+    if (e.pointerType === 'touch') {
+      document.body.classList.remove('pad-active');
+      setTouch(true);
+    } else if (e.pointerType === 'mouse' && !coarse.matches) setTouch(false);
   },
   true,
 );
@@ -312,3 +315,11 @@ pads.inMenu = () => !$('pause').hidden || !!Module._WebRace_MenuOpen?.();
 addEventListener('gamepadconnected', renderControls);
 addEventListener('gamepaddisconnected', renderControls);
 renderControls();
+
+// a still mouse over the game hides its cursor during a race (CSS: body.racing), back at the next move
+let cursorTimer = 0;
+$('screen').addEventListener('mousemove', () => {
+  $('screen').classList.remove('idle-cursor');
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => $('screen').classList.add('idle-cursor'), 2000);
+});

@@ -22,10 +22,10 @@ index 4f30888..b477e87 100644
  		// arcade mpk
  		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_1PARCADEPACK + g_characterIDs[0], NULL, callback);
 diff --git a/game/LOAD/LOAD_TenStages.c b/game/LOAD/LOAD_TenStages.c
-index 6d61adc..2f60258 100644
+index dac66fa..7d3bc73 100644
 --- a/game/LOAD/LOAD_TenStages.c
 +++ b/game/LOAD/LOAD_TenStages.c
-@@ -417,6 +417,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
+@@ -427,6 +427,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
  		driverModelExtras[0].fileBase = NULL;
  		driverModelExtras[1].fileBase = NULL;
  		driverModelExtras[2].fileBase = NULL;
@@ -53,10 +53,10 @@ index 9e44823..fd73cba 100644
  	const struct Mempack *pack = DrawLevelOvr1P_FindMempackContaining(hostPtr);
  	if (pack == NULL || pack->endOfMemory == NULL)
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index d073b42..83c0ba2 100644
+index a5e3186..a69f683 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
-@@ -788,7 +788,7 @@ void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
+@@ -787,7 +787,7 @@ void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
  
  enum
  {

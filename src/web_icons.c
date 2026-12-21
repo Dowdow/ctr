@@ -13,6 +13,12 @@ EM_JS(void, WebIcons_JsIcon, (int kind, int index, int w, int h, const u8 *rgba)
 	Module.ctrIcon?.(kind, index, w, h, HEAPU8.slice(rgba, rgba + w * h * 4));
 });
 
+// web/lobby.js: a character's stat bars (speed, accel, turn) as the garage draws them, out of 0x50
+EM_JS(void, WebIcons_JsStats, (int character, int speed, int accel, int turn), {
+	Module.ctrStats?.(character, speed, accel, turn);
+});
+extern s16 cs_garageStatTargets[3 * 4]; // 233/CS_Garage.c, per engine class (patch 016: not static on the web)
+
 // Decodes ptrIcons[id] as the PSX GPU samples it (texture page, CLUT, 4/8/15 bits per pixel); 0 if not loaded.
 internal int WebIcons_Send(int kind, int index, int id)
 {
@@ -60,7 +66,11 @@ internal void WebIcons_SendAll(void)
 		return;
 	g_webIconsDone = 1;
 	for (int c = 0; c <= NITROS_OXIDE; c++)
+	{
 		WebIcons_Send(0, c, MetaDataCharacters[c].iconID);
+		const s16 *stats = &cs_garageStatTargets[MetaDataCharacters[c].engineID * 3];
+		WebIcons_JsStats(c, stats[0], stats[1], stats[2]);
+	}
 	for (int i = 0; i < 0x12; i++)
 		WebIcons_Send(1, mm_arcadeTracks[i].levID, mm_arcadeTracks[i].videoThumbnail);
 }

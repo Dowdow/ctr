@@ -1,8 +1,8 @@
 diff --git a/game/MAIN/MainFrame.c b/game/MAIN/MainFrame.c
-index 1b7fef1..a39f2ea 100644
+index c408fe2..5b2c8e7 100644
 --- a/game/MAIN/MainFrame.c
 +++ b/game/MAIN/MainFrame.c
-@@ -129,6 +129,10 @@ void MainFrame_GameLogic(struct GameTracker *frameTracker, struct GamepadSystem
+@@ -125,6 +125,10 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
  			// cutscene/gameplay advancement. Use the recorded PS1-shaped frame delta
  			// before msInThisLEV and elapsedEventTime consume it.
  			NativeReplayScheduler_ConsumeFrameElapsedTimeMS(&gGT->elapsedTimeMS);

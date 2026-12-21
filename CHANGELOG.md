@@ -3,8 +3,13 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
-## Unreleased
+## 0.15.0 (2026-12-21)
 
+- Room: each character's stats (speed, accel, turn, from the game's own garage table) under the character grid,
+  for the hovered or picked character; the "Rendering" label no longer touches its select.
+- Race: the mouse cursor hides over the game after 2 s without moving.
+- Touch screens: touch or mouse mode follows the device live (also the browser's device mode, without a reload);
+  a gamepad on a phone hides only the touch controls, the panel keeps its touch column (0.14 showed the keyboard's).
 - Emscripten 4.0.20 → 7.0.5 (no source change; wasm and page script slightly smaller).
 - Upstream updated `3e2c68d27` → `abdb2a06b` (7 commits, refactors only): every patch applies unchanged, no new audit site.
 

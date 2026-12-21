@@ -30,6 +30,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fullscreen, #mute { position: absolute; right: .7rem; bottom: .7rem; z-index: 4; padding: .1rem .5rem; font-size: 1.1rem; line-height: 1.3; opacity: .6; }
 #mute { right: 3.4rem; }
 #fullscreen[hidden] + #mute { right: .7rem; } /* no fullscreen (iPhone Safari): the mute button takes its place */
+body.racing #screen.idle-cursor canvas { cursor: none !important; } /* SDL sets the canvas cursor inline */
 #fullscreen:hover, #fullscreen:focus-visible, #mute:hover, #mute:focus-visible { opacity: 1; }
 #setup { width: min(440px, 100%); padding: 2rem; text-align: center; }
 #setup h2 { margin-top: 0; }
@@ -64,7 +65,7 @@ button.secondary { background: linear-gradient(var(--hi), #3e52ad); color: var(-
 #lobby h2 { margin: 0; text-align: center; }
 #lobby h3 { margin: .4rem 0 0; font-size: .85rem; -webkit-text-stroke: 0; text-shadow: 1px 1px 0 var(--ink); }
 #lobby label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; }
-#room label { display: grid; grid-template-columns: 4rem 1fr; } /* same width for every select */
+#room label { display: grid; grid-template-columns: 5.5rem 1fr; } /* same width for every select; fits "Rendering" */
 #lobby input, #lobby select { flex: 1; min-width: 0; padding: .4rem .6rem; background: var(--lo); color: var(--text); border: 2px solid; border-color: var(--ink) var(--hi) var(--hi) var(--ink); border-radius: 3px; font: inherit; }
 #lobby input:focus, #lobby select:focus { border-color: var(--yellow); outline: none; }
 #lobby input[type=range] { padding: 0; background: none; border: 0; accent-color: var(--yellow); }
@@ -97,6 +98,13 @@ button.secondary { background: linear-gradient(var(--hi), #3e52ad); color: var(-
 #characters button.taken { opacity: .45; cursor: not-allowed; }
 #characters button { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
 #characters img { height: 2.2rem; image-rendering: pixelated; }
+/* stats of the hovered or picked character (web/lobby.js), engine class bars out of the game's own table */
+#char-stats { margin-top: .6rem; display: grid; gap: .3rem; }
+#char-stats progress { width: 100%; height: .7rem; appearance: none; border: 2px solid var(--ink); border-radius: 3px; background: var(--lo); }
+#char-stats progress::-webkit-progress-bar { background: var(--lo); }
+#char-stats progress::-webkit-progress-value { background: var(--bar); }
+#char-stats progress::-moz-progress-bar { background: var(--bar); }
+#stat-speed { --bar: #d8664a; } #stat-accel { --bar: #7cc46a; } #stat-turn { --bar: #6b8ee0; }
 /* room: two columns when the lobby is wide enough (characters | race settings), one below */
 #lobby { container-type: inline-size; }
 #lobby:has(#room:not([hidden])) { width: 980px; }
@@ -148,7 +156,7 @@ td:last-child { text-align: right; white-space: nowrap; }
 /* touch controls (web/pads.js): touch screens only, during a race; a steering zone on the left (the stick appears
    under the thumb), the buttons on the right, small ones on top; the game shows through */
 #touch { display: none; position: absolute; inset: 0; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-body.touch #screen:not(:has(#canvas[hidden], #lobby:not([hidden]), #loading:not([hidden]), #setup:not([hidden]), #pause:not([hidden]))) #touch { display: block; }
+body.touch:not(.pad-active) #screen:not(:has(#canvas[hidden], #lobby:not([hidden]), #loading:not([hidden]), #setup:not([hidden]), #pause:not([hidden]))) #touch { display: block; }
 body.touch #fullscreen, body.touch #mute { right: auto; left: .7rem; top: .7rem; bottom: auto; }
 body.touch #mute { left: 3.4rem; }
 body.touch #fullscreen[hidden] + #mute { left: .7rem; }

@@ -15,6 +15,8 @@ interface CtrModule {
   ctrLobby?: () => void;
   /** src/web_icons.c: one lobby icon (kind 0 = character, 1 = track level ID), w x h RGBA */
   ctrIcon?: (kind: number, index: number, w: number, h: number, rgba: Uint8Array) => void;
+  /** src/web_icons.c: a character's stat bars as the garage draws them (out of 0x50) */
+  ctrStats?: (character: number, speed: number, accel: number, turn: number) => void;
   /** set by the page, called by the engine with the local pad's taps during an online race (WebNet_JsMenu) */
   ctrPauseMenu?: (tapped: number) => number;
   /** set by the page, called by the engine each time a level finishes loading (src/web_lockstep.c) */
