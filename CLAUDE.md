@@ -169,6 +169,7 @@ Closed on 2026-12-19 for the beta, each with its reason, so they are not reopene
 - The HUD code mirrored for other humans is guarded by sentinel hunks in patch 008, not turned into a real hook. No `ASYNCIFY_ADD` list; `-flto` measured at 1%, not kept.
 - Tests: the solo test waits on conditions (`settle` in `tests/smoke-web.mjs`); fixed waits are left only where a duration is the point (driving, frame rate windows, keys held across engine frames, fades, checks that something does NOT happen; the network test's waits are all of that kind). Not automated: Firefox/Safari (the user tests Firefox by hand; a second browser would need WebGL2 in software too), a disc read failure mid-race, C unit tests (the lockstep traces compare the whole simulation between clients).
 - `getComputedStyle` 5×/s in the touch loop: negligible, kept.
+- Emscripten stays at 4.0.20 for now (2026-12-21, user's decision): Dependabot's 7.0.5 is three major versions on the most sensitive part (ASYNCIFY, wasm signatures, SDL, measured build flags), to be done alone in its own release with the full tests.
 - Kept: no TypeScript sources and no bundler (JS ≈ 20 KB gzipped vs 760 KB of wasm), Rust/axum, ASYNCIFY (JSPI not in every browser yet), lockstep, WebSocket relay; test switches stay in the prod binary (gated by the server's test mode).
 
 ## Roadmap and releases

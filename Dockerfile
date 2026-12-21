@@ -53,7 +53,7 @@ COPY server/ ./
 RUN cargo build --release --locked && cargo about generate --locked about.hbs -o rust-crates.txt
 
 # --- Final image (dev and prod): server + page + wasm, no game data --------------
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS prod
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS prod
 WORKDIR /app
 COPY --from=server-build /server/target/release/ctr-server /usr/local/bin/
 COPY web/ ./public/
@@ -83,7 +83,7 @@ RUN cargo test --release --locked && cargo deny check advisories
 
 # --- Browser tests (tests/*.mjs with Playwright): scripts/smoke-web.sh runs them in this image -------------------
 # Playwright and Mesa (CHROME_GL=gl) installed once here instead of at every test run.
-FROM mcr.microsoft.com/playwright:v1.57.0-noble@sha256:3bed4b1a12f2338642f3d8cba28e291deef3c66bd4a964bbeb3e57bbff511dbd AS browser-test
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS browser-test
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl1 libgles2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /tmp
-RUN npm i -s playwright@1.57.0
+RUN npm i -s playwright@1.66.1

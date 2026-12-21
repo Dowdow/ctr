@@ -3,13 +3,15 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
-## Unreleased
+## 0.14.0 (2026-12-21)
 
 - Online end of race: the results show our lap times again (their box flew out 10 s after we finished, so they were
   missing when the others took longer).
 - Phones with a gamepad: once a pad is used the touch controls hide and the panel shows the pad, back at the next touch.
 - iPhone Safari: the mute button takes the place of the missing fullscreen button; sound plays with the silent switch
   on (`navigator.audioSession`) and resumes on each tap, click or key (Safari starts or keeps it suspended otherwise).
+- Dependencies: Alpine base image, Playwright 1.66.1 (test image), tower-http 0.7, tokio 1.55 and the other crates'
+  compatible updates, TypeScript 7.1.2. Emscripten 7 is left for a later release on its own.
 
 ## 0.13.0 (2026-12-19), the beta
 
