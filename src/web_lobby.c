@@ -1,4 +1,4 @@
-// The main menu behind the HTML lobby: level loads redirected, race start from the page, volume, exports the page polls.
+// The main menu behind the HTML lobby: level loads redirected, race start from the page, volume, exports to the page.
 // Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
 
 internal s16 WebRace_OnLevelLoad(s16 levelID)
@@ -6,8 +6,9 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	// a race (including "Retry") goes through unchanged
 	if (levelID >= 0 && levelID <= TURBO_TRACK)
 		return levelID;
-	// anything else: the main menu level, on its title screen (no menu boxes: WebRace_MenuFrame), behind the lobby;
-	// it runs as one local player (an online race's humans and views would reach its 4-player tables)
+	// anything else (boot level included, patch 006): the main menu level, on its title screen (no menu boxes:
+	// WebRace_MenuFrame), behind the lobby. It runs as one local player: after an 8-human race, its 4-player tables
+	// indexed by our humans and views crashed the page on quit.
 	g_netHumans = 1;
 	g_netMe = 0;
 	mainMenuState = MAIN_MENU_TITLE;
@@ -48,7 +49,7 @@ EMSCRIPTEN_KEEPALIVE void WebRace_Start(int config)
 }
 
 // Leaves the running main menu for the race picked in the lobby, as the original's track select does
-// (MM_TrackSelect.c, QueueLoadTrack.c).
+// (MM_TrackSelect.c, QueueLoadTrack.c). The race load stops the menu music by itself (LOAD_TenStages.c, stage 5).
 internal void WebRace_StartRace(int cfg)
 {
 	int track = cfg & 0xff, character = (cfg >> 8) & 0xff, laps = (cfg >> 16) & 0xff, cup = (cfg >> 24) & 0xff;
@@ -94,7 +95,8 @@ internal void WebRace_StartRace(int cfg)
 }
 
 // Every frame (WebNet_InstallRemotePads, after the pads are read): while the main menu level runs behind the lobby,
-// no input reaches it, no demo race starts, no menu box shows; the lobby opens once it is loaded.
+// no input reaches it (the page's keyboard and gamepads must not drive the hidden original menus), no demo race
+// starts, no menu box shows (the title animation still plays); the lobby opens once it is loaded.
 internal void WebRace_MenuFrame(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
@@ -138,7 +140,7 @@ EMSCRIPTEN_KEEPALIVE u32 WebRace_Frames(void)
 	return g_webFrames;
 }
 
-// Polled by the page (web/race.js) to know when to remove its loading screen.
+// Read by the tests (tests/smoke-web.mjs). The page no longer polls it: WebRace_JsLoaded tells it a load ended.
 EMSCRIPTEN_KEEPALIVE int WebRace_IsLoading(void)
 {
 	return (GAME_TRACKER->gameMode1 & LOADING) != 0;

@@ -42,7 +42,10 @@ internal void WebNet_LoadCharacterModels(struct BigHeader *bigfile)
 	printf("[net] %d character models beside the pack\n", extra);
 }
 
-// Start of MainInit_Drivers (patch 008): models are loaded, drivers not born yet.
+// Start of MainInit_Drivers (patch 008): models are loaded, drivers not born yet. The main menu ran behind the lobby
+// a different number of frames on each client: reset the RNGs here, before BOTS_Adv_AdjustDifficulty draws the
+// starting grid and the bots' start acceleration (accelerateOrder, botAccel, botPath) from advRng. What the load
+// after birth still advances is reset when the lockstep starts (WebNet_StartLockstep).
 internal void WebNet_BeforeDriverBirth(void)
 {
 	if (g_netHumans <= 1 || GAME_TRACKER->levelID > TURBO_TRACK)

@@ -105,7 +105,7 @@ button.secondary { background: linear-gradient(var(--hi), #3e52ad); color: var(-
 #char-stats progress::-webkit-progress-value { background: var(--bar); }
 #char-stats progress::-moz-progress-bar { background: var(--bar); }
 #stat-speed { --bar: #d8664a; } #stat-accel { --bar: #7cc46a; } #stat-turn { --bar: #6b8ee0; }
-/* room: two columns when the lobby is wide enough (characters | race settings), one below */
+/* room: two columns when the lobby is at least 600 px wide (container query: characters | race settings), one below */
 #lobby { container-type: inline-size; }
 #lobby:has(#room:not([hidden])) { width: 980px; }
 .cols { display: grid; gap: .8rem 1.6rem; }
@@ -152,7 +152,6 @@ td:last-child { text-align: right; white-space: nowrap; }
 #controls th.col:last-child { text-align: right; }
 #controls img.icon { width: 28px; height: 28px; vertical-align: middle; }
 .note { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
-/* narrow screen: the game on top at 4:3 (no taller than the window), the panel below, the page scrolls */
 /* touch controls (web/pads.js): touch screens only, during a race; a steering zone on the left (the stick appears
    under the thumb), the buttons on the right, small ones on top; the game shows through */
 #touch { display: none; position: absolute; inset: 0; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -161,7 +160,8 @@ body.touch #fullscreen, body.touch #mute { right: auto; left: .7rem; top: .7rem;
 body.touch #mute { left: 3.4rem; }
 body.touch #fullscreen[hidden] + #mute { left: .7rem; }
 body.touch .keyboard-only { display: none; }
-/* shown clearly when the race starts, then faded out (web/controls.js adds .faded) except the button under a finger */
+/* shown clearly when they appear (race start, back from a menu), faded 4 s later (web/controls.js adds .faded),
+   except the button under a finger */
 #touch [data-action], #touch-steer .base { transition: opacity .6s; }
 #touch.faded [data-action]:not(.down), #touch.faded #touch-steer:not(.active) .base { opacity: .45; }
 #touch [data-action] { --size: clamp(40px, 10.5vmin, 70px); width: var(--size); height: var(--size); display: grid; place-items: center; position: relative;
@@ -212,6 +212,7 @@ body.touch .keyboard-only { display: none; }
 body.touch.racing { overflow: hidden; }
 body.touch.racing #screen { position: fixed; inset: 0; z-index: 10; width: 100%; height: 100%; max-height: none; aspect-ratio: auto;
   border: 0; border-radius: 0; box-shadow: none; }
+/* narrow screen: the game on top at 4:3 (no taller than the window), the panel below, the page scrolls */
 @media (max-width: 1000px) {
   body { overflow: auto; }
   main { flex: none; grid-template-columns: 1fr; gap: 1rem; padding: .8rem; }

@@ -1,6 +1,6 @@
 #pragma once // included by platform/native_input.c (patch 009)
 // Web gamepads: read by the page (web/pads.js, browser Gamepad API) instead of SDL, which only knows
-// pads the browser reports as "standard". Same API SDL polls, called once per engine frame: no added latency.
+// pads the browser reports as "standard". Same API SDL polls, called once per vblank (MainDrawCb.c), as SDL was: no added latency.
 #include <emscripten.h>
 
 // out[slot * 2] = PSX buttons held (active high, 0x80000000 = pad connected),

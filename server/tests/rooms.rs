@@ -215,7 +215,7 @@ fn race_rules() {
     assert!(guest
         .json()
         .iter()
-        .any(|m| m["t"] == "error" && m["message"] == "only the host can start"));
+        .any(|m| m["t"] == "error" && m["message"] == "Only the host can start the race."));
     send(&mut rooms, &config, "RACE", &guest, r#"{"t":"pick","character":0}"#);
     assert!(guest.json().iter().any(|m| m["message"] == "This character is taken."));
     assert!(host.json().is_empty(), "a refused pick is answered to the picker only");
@@ -247,7 +247,10 @@ fn race_rules() {
     send(&mut rooms, &config, "RACE", &guest, r#"{"t":"pick","character":9}"#);
     assert!(!host.json().iter().any(|m| m["t"] == "room"), "no pick during a race");
     send(&mut rooms, &config, "RACE", &host, r#"{"t":"start"}"#);
-    assert!(host.json().iter().any(|m| m["message"] == "someone is still racing"));
+    assert!(host
+        .json()
+        .iter()
+        .any(|m| m["message"] == "Someone is still racing: wait for the race to end."));
     send(&mut rooms, &config, "RACE", &host, r#"{"t":"lobby"}"#);
     send(&mut rooms, &config, "RACE", &guest, r#"{"t":"lobby"}"#);
     let room = last_of(&host.json(), "room").unwrap();

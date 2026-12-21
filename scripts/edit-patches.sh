@@ -59,5 +59,5 @@ finish)
   echo "patches/ updated:"; ls "$ROOT/patches"
   ;;
 *)
-  sed -n '2,9p' "$0"; exit 1 ;;
+  sed -n '2,11p' "$0"; exit 1 ;;
 esac

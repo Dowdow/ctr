@@ -64,6 +64,8 @@ jobs:
       - name: Server unit tests
         run: docker build --target server-test .
 
+      # the running server from outside; TRUSTED_PROXIES lets the test pick its X-Forwarded-For addresses, no
+      # CTR_TEST_MODE (the test checks it is off)
       - name: Test the server
         run: |
           docker network create ctrnet

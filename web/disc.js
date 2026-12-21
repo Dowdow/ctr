@@ -4,7 +4,7 @@
 // The disc is picked, dropped, or remembered from a previous visit: a copy is kept in this browser's private
 // storage for this site (OPFS, https or localhost only), never sent anywhere. Removed by "Forget" or by clearing the site's data.
 // A page racing from the stored copy reads it all along (discReader below): the copy is never rewritten once complete,
-// and "Forget" waits until no page holds the 'ctr-disc' lock (taken at Start from the stored copy).
+// and "Forget" is refused while another page holds the 'ctr-disc' lock (taken at Start from the stored copy).
 const DISC_FILE = 'ctr-u.bin';
 const DISC_SIZE = 605698800; // NTSC-U raw BIN (upstream/match.sh): anything else is not remembered
 const storage = () => navigator.storage?.getDirectory?.() ?? Promise.reject(new Error('no OPFS'));
@@ -44,7 +44,7 @@ function setDisc(file, remembered = false) {
   refresh();
 }
 $('disc').addEventListener('change', (e) => setDisc(/** @type {HTMLInputElement} */ (e.target).files?.[0] ?? null));
-// a copy cut short (tab closed mid-write) or of another size is dropped
+// at load: a remembered copy cut short (tab closed mid-write) or of another size is dropped
 storage()
   .then((dir) => dir.getFileHandle(DISC_FILE))
   .then((h) => h.getFile())
@@ -132,8 +132,8 @@ function discReader(file) {
 
 $('start').addEventListener('click', async () => {
   $('start').disabled = true;
-  // the stored copy stays readable for this page's whole session: "Forget" in another tab waits (see rememberDisc);
-  // wait for the lock, a Forget may be deleting the file right now
+  // the stored copy stays readable for this page's whole session: "Forget" in another tab is refused while this
+  // shared lock is held; wait for it, a Forget may be deleting the file right now
   /** @type {(() => void) | undefined} */
   let releaseDisc;
   if (discRemembered && navigator.locks)

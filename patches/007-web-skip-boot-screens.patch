@@ -12,7 +12,7 @@ index fdb82c2..dac66fa 100644
  			// TIM has no XA, so keep it visible until the intro CSEQ reaches
  			// the point retail normally reaches while loading the ND crate.
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index 7d8fe6e..23f43f8 100644
+index 8bf7d70..e8b5f55 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -211,6 +211,7 @@ static inline void Main_StateZeroBody(void)

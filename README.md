@@ -1,9 +1,10 @@
 # CTR Web
 
 Crash Team Racing races in the browser, solo or online with friends, built on [ctr-native](https://github.com/CTR-tools/ctr-native).
-You need your own NTSC-U disc image (`ctr-u.bin`, raw 2352 BIN). It never leaves your browser:
+You need your own NTSC-U disc image (`ctr-u.bin`, raw 2352 BIN, 605,698,800 bytes). It never leaves your browser:
 no game data is included in this repository or in the Docker image, and the server never sees it.
 Pick or drop it in the page; the browser keeps a private copy for next time (https or localhost only), removed with "Forget this disc".
+Needs a browser with WebGL2 and WebAssembly (recent Chrome, Edge, Firefox, Safari, Android).
 
 ## Run
 
@@ -112,10 +113,18 @@ server {
 }
 ```
 
+## Play
+
+Race solo, or host a room and share its 4-letter code (or the `?room=CODE` link): up to 8 players, bots fill the
+other karts. The room picks a single race or an arcade cup, laps, bot difficulty and cheats; each player picks a
+character (its speed, acceleration and turn bars show under the grid) and their own sound volume and rendering
+(Sharp or Original PSX resolution).
+
 ## Controls
 
 Keyboard: arrows or WASD (ZQSD on AZERTY, keys go by position) to drive, Space to hop and powerslide, Shift for the
-powerslide boost, X for items, Esc or Enter to pause; in menus Enter confirms and Esc goes back.
+powerslide boost, X for items, ↓/S brakes then reverses, C looks back, V changes the camera distance,
+Esc or Enter to pause; in menus Enter confirms and Esc goes back.
 The side panel lists every key with the letters of your keyboard.
 
 Touch screens (tablet, phone): on-screen controls appear during a race. Put your left thumb anywhere on the left half:
@@ -124,7 +133,7 @@ slide your thumb out of its circle for the boost; Item fires, Brake brakes then 
 few seconds and light up under your finger. On Android a race goes fullscreen and landscape at the first touch.
 
 Plug in a gamepad and press a button: the side panel shows its buttons. Buttons go by position
-(bottom face button = accelerate). If a pad is not recognized, use "Remap buttons" in the panel.
+(bottom face button = accelerate). On a phone, using a gamepad hides the touch controls until the next touch. If a pad is not recognized, use "Remap buttons" in the panel.
 To support a new model for everyone, remap it in the panel (`/pad-test.html` shows raw buttons), then paste "Copy as profile"
 into `web/pad-profiles.js` (data only, no code change).
 
@@ -136,8 +145,9 @@ scripts/test-all.sh            # every test below, one after the other, with a p
 scripts/smoke-web.sh 60        # headless browser: lobby → race, screenshots and log in out/
 TEST=net-web scripts/smoke-web.sh 40   # two players in one room: sync, menu, hidden tab, disconnect, bot, quit
 TEST=net-web LATENCY=50 scripts/smoke-web.sh 40   # same with 50 ms added to every packet, each way
-# server rules, limits and timeouts (no browser, no disc; needs the ctr-web container from above, ~50 s)
-docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
+# server rules, limits and timeouts (no browser, no disc, ~55 s): its own server, without test mode, trusting the test network
+docker network create ctrnet 2>/dev/null; docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:web
+docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
 # lockstep buffers of web/net.js (no browser, no server)
 docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
 # JSDoc types, lint and format of the page and tests (--write fixes the format); also run by CI and before each commit once hooks are enabled:
@@ -145,7 +155,7 @@ scripts/typecheck.sh
 git config core.hooksPath scripts/hooks
 ```
 
-More options (characters, tracks, 8 players, end of race) are listed at the top of `scripts/smoke-web.sh` and in `CLAUDE.md`.
+More options (characters, tracks, 8 players, end of race) are listed at the top of `scripts/smoke-web.sh` and of each test in `tests/`.
 
 ## Update upstream
 
@@ -170,7 +180,7 @@ CHANGELOG.md  what each release brought
 ## Release
 
 ```sh
-git tag 0.13.0 && git push origin 0.13.0   # builds :0.13.0, :0.13 and :latest (no "v" prefix); see CHANGELOG.md
+git tag X.Y.Z && git push origin X.Y.Z   # builds :X.Y.Z, :X.Y and :latest (no "v" prefix); see CHANGELOG.md
 ```
 
 ## License

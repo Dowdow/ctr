@@ -1,18 +1,19 @@
-// Online races: room connection (lobby) and lockstep input exchange with the Rust relay (server/src/main.rs).
-// The engine calls frame()/waitFrame() once per race frame (src/web_race.c); each client sends its pad
-// for frame + delay and plays frame N only once it has every human's pad for N.
+// Online races: room connection (lobby) and lockstep input exchange with the Rust relay (server/src/room.rs).
+// The engine calls frame()/waitFrame() once per race frame (WebNet_InstallRemotePads, src/web_lockstep.c); each client
+// sends its pad for frame + delay and plays frame N only once it has every human's pad for N (waitFrame blocks the
+// engine through asyncify). The server only relays: every client simulates the whole race, bots included.
 // The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
 const URL_PARAMS = new URLSearchParams(location.search); // read at load: the page then rewrites its URL (invite link)
 const NEUTRAL = /** @type {Pad} */ ([0, 0x8080]); // no button, sticks centred
-const GONE = /** @type {Pad} */ ([0x80000000, 0x8080]); // a human who left: neutral, flagged for the engine (src/web_race.c, WEBNET_GONE)
+const GONE = /** @type {Pad} */ ([0x80000000, 0x8080]); // a human who left: neutral, flagged for the engine (WEBNET_GONE, src/web_net.c)
 const BUILD = '__BUILD__'; // replaced by the Docker build: the server refuses pages from another build
 // Frames ahead of the one played that a peer's input or hash may be for (20 s): a real peer is at most a few frames
 // ahead (it can't play a frame without our input for it); anything further is dropped, or a hostile peer could fill
 // the page's memory with frames it never plays.
 const MAX_AHEAD = 600;
-const MAX_HUMANS = 8; // src/web_race.c holds 8 drivers' pads
+const MAX_HUMANS = 8; // src/web_net.c holds 8 drivers' pads (g_netPads)
 
-// ?trace in the page URL: record a snapshot of the simulation every race frame (src/web_race.c, WebNet_Trace);
+// ?trace in the page URL: record a snapshot of the simulation every race frame (WebNet_Trace, src/web_trace.c);
 // tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
 const TRACE_FIELDS = [
   'randomNumber',
@@ -62,14 +63,14 @@ const TRACE_FIELDS = [
  * @typedef {{ t: 'room', host: number, track: number, laps: number, cheats: number, difficulty: number, cup: number, cupRace: number, points: number[], players: RoomPlayer[] }} RoomMessage */
 /** @typedef {{ t: 'start', track: number, laps: number, cheats: number, difficulty: number, cup: number, cupRace: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
 /** @typedef {{ slot: number, frame: number, hash: number }} Hash */
-/** Server → page JSON messages (server/src/main.rs). @typedef {RoomMessage | StartMessage
+/** Server → page JSON messages (server/src/room.rs). @typedef {RoomMessage | StartMessage
  *   | { t: 'welcome', slot: number } | { t: 'error', message: string } | { t: 'left', slot: number, after: number }
  *   | ({ t: 'hash' } & Hash) | { t: 'pong', id: unknown }} ServerMessage */
 
 const net = {
   tracing: URL_PARAMS.has('trace'),
-  // tests only, and only when the server runs with CTR_TEST_MODE=1 (src/web_race.c): humans get items every 5 s /
-  // the last N humans finish at their first line crossing (end of race timeout 10 s)
+  // tests only, and only when the server runs with CTR_TEST_MODE=1 (they change the simulation): humans get an item
+  // every 150 frames / the last N humans start on their last lap (end of race timeout 10 s); read by src/web_net.c
   testItems: false,
   testFinish: 0,
   /** @type {Map<number, Uint32Array>} frame -> snapshot, only with ?trace */
@@ -93,7 +94,8 @@ const net = {
     }
     return [...first.values()].sort((p, q) => p.frame - q.frame);
   },
-  // read by the engine when the lobby resolves; cheats: engine bits, difficulty: bots 0-3 (src/web_race.c)
+  // read by the engine (src/web_net.c): humans are drivers 0..humans-1 in slot order, me is ours;
+  // cheats: engine gameMode2 bits, difficulty: bots 0-3 (applied by WebRace_OnLevelLoad, src/web_lobby.c)
   race: { humans: 1, me: 0, characters: [0], cheats: 0, difficulty: 1 },
   slot: -1, // our slot in the room, -1 = offline
   /** @type {WebSocket | null} */
@@ -139,6 +141,8 @@ const net = {
     ws.binaryType = 'arraybuffer';
     clearInterval(this.pinger);
     this.ping = null;
+    // round trip for the stats counter (web/race.js): WebSocket pings are invisible to JavaScript, the server answers
+    // this one with a pong to us only
     this.pinger = setInterval(() => this.send({ t: 'ping', id: performance.now() }), 2000);
     // handlers ignore a socket we already left (its close can arrive after we joined another room)
     ws.onmessage = (e) => {
@@ -315,13 +319,14 @@ const net = {
     });
   },
 
-  // end of race (src/web_race.c): characters in finish order; the server counts the host's for the cup standings
+  // end of race (first END_OF_RACE frame, src/web_lockstep.c): characters in finish order; every page sends it,
+  // the server counts the host's for the cup standings (9/6/3/1 points by character)
   /** @param {number[]} order */
   result(order) {
     this.send({ t: 'result', order });
   },
 
-  // --- desync detection: every 30 frames each client hashes its simulation snapshot (src/web_race.c, WebNet_Hash) ---
+  // --- desync detection: every 30 frames each client hashes its simulation snapshot (WebNet_Hash, src/web_trace.c) ---
   /** @param {number} f @param {number} h */
   hash(f, h) {
     h >>>= 0;

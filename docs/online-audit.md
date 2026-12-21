@@ -10,13 +10,14 @@ matters, what we did about it, and what is left.
   patches 008–011 and `src/` on 2026-12-15 (release 0.2.0). Line numbers are upstream's at that commit.
 - Rechecked on 2026-12-15 against upstream `654b71bd6` (47 commits later, see `docs/upstream-update.md`):
   same hits apart from renames, no new site. Files and line numbers may have moved: search by function name.
-- Rechecked on 2026-12-21 against upstream `abdb2a06b` (7 commits after `3e2c68d27`): new hits are the old ones
-  rewritten (`frameTracker` → `GAME_TRACKER`, register hints dropped, `LOAD_OvrLOD` simplified), no new site.
   Same day: local input outside the pads (developer keys, window events), see its section below.
 - Rechecked on 2026-12-18 against upstream `3e2c68d27` (31 commits later): 646 hits before and after, the only
   changed lines lost a register hint (`BOTS.c` demo camera, `threadBuckets[PLAYER].thread`), same code, no new site.
+- Rechecked on 2026-12-21 against upstream `abdb2a06b` (7 commits after `3e2c68d27`): new hits are the old ones
+  rewritten (`frameTracker` → `GAME_TRACKER`, register hints dropped, `LOAD_OvrLOD` simplified), no new site.
 - Searched: `numPlyrCurrGame`, `numPlyrNextGame`, `drivers[0]`, `threadBuckets[PLAYER]`,
-  `DYNAMIC_PLAYER`, `gamepad[0]`, `AnyPlayerTap` / `buttonTapPerPlayer` in `upstream/game`.
+  `DYNAMIC_PLAYER`, `gamepad[0]`, `AnyPlayerTap` / `buttonTapPerPlayer`, the view arrays `pushBuffer[` / `cameraDC[`
+  (patch 010) in `upstream/game` (same pattern as `scripts/upstream-check.sh`).
   Skipped: menus (230), adventure hub (232), cutscenes/podium (233), and code reachable only in
   adventure, battle, time trial, relic, crystal challenge.
 - View-indexed arrays (`pushBuffer[]`, `cameraDC[]`) are handled by patch 010 (`CTR_DRIVER_VIEW`,
@@ -38,7 +39,7 @@ Status: ✅ fixed · ⏳ open · ⚠️ rule to respect (no code fix).
 | 1 | `231/RB_Follower.c:96` (`RB_Follower_Init`, from `VehPickupItem.c:1311/1501`) | Mine "follower" only created if the dropper's camera is not reversed. The flag is set by `CAM.c:674` from the pad, only on a camera that ticks, so it differs between the owner and the others → thread/instance pools diverge. | ✅ patch 011 `CTR_DRIVER_LOOKS_BACK` reads the look-back button from the (lockstep) pad. |
 | 2 | `RECTMENU.c:603` `RECTMENU_ProcessInput` | `RngDeadCoed(&advRng)` every frame a menu shows. `advRng` is also simulation (potion throw `VehPickupItem.c:585`, bot paths/accel `BOTS.c:1752-1813`). A menu shown on one client only desyncs the next potion. | ✅ patch 011 `CTR_MENU_RNG`: online, menus use their own RNG. |
 | 3 | `MAIN/MainFrame.c:466` auto-pause (`connectedPads`, `MainFrame_HaveAllPads`) | Reads local hardware (`ptrControllerPacket`): a missing pad pauses one client only (and feeds #2). | ✅ patch 011 `CTR_PAD_AUTO_PAUSE`: never online. |
-| 4 | Simulation inside the render path | `MainFrame_RenderFrame.c:1219-1230`: `PickupBots_Update`, `PlayLevel_UpdateLapStats` only when `g_loadingStage == LOAD_IDLE`. `UI/UI_RenderFrame.c` (only with `HUD_FLAG_RACE_HUD`, not at end of race): the HUD loop credits Wumpa (`RB_Player_ModifyWumpa`, ~l.380) and the landing boost (`UI_JumpMeter_Update` → `VehFire_Increment`). | ✅ for the HUD part: the HUD loop only runs for the local kart online, `WebNet_HudSimulationForOthers` (`src/web_race.c`) does the same for the other humans. ⚠️ Rule: every client must render exactly once per simulation frame with the same `hudFlags` and loading stage; never skip or gate `RenderFrame` on per-client state online. |
+| 4 | Simulation inside the render path | `MainFrame_RenderFrame.c:1219-1230`: `PickupBots_Update`, `PlayLevel_UpdateLapStats` only when `g_loadingStage == LOAD_IDLE`. `UI/UI_RenderFrame.c` (only with `HUD_FLAG_RACE_HUD`, not at end of race): the HUD loop credits Wumpa (`RB_Player_ModifyWumpa`, ~l.380) and the landing boost (`UI_JumpMeter_Update` → `VehFire_Increment`). | ✅ for the HUD part: the HUD loop only runs for the local kart online, `WebNet_HudSimulationForOthers` (`src/web_online.c`) does the same for the other humans. ⚠️ Rule: every client must render exactly once per simulation frame with the same `hudFlags` and loading stage; never skip or gate `RenderFrame` on per-client state online. |
 
 Checked and fine: missile lock-on view matrix (patch 010), `pushBuffer[driverID].rect` for missile
 bounds; in 1P `DecalMP` is not written so `pushBuffer[1..3]` stay identical; RNG calls outside the
@@ -49,13 +50,13 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 | # | Site | Problem | Status |
 |---|------|---------|--------|
 | 1 | `Vehicle/VehPhysGeneral.c:1777` item odds | `mode = numPlyrCurrGame + numBotsNextGame` = 1 + (8-n), not 8: n=2 → invalid set, uniform random item; n=3/4 → wrong tables (battle/boss sets for last ranks). | ✅ patch 011 `CTR_NUM_HUMANS`. |
-| 2 | `PlayLevel.c:405-417` end of race | 1P rule: race ends for all when the first human finishes, others blasted (l.440-470). | ✅ patch 011 `CTR_NUM_HUMANS` + `CTR_HUMANS_TO_FINISH` (connected humans, 60 s timeout), end handled in `src/web_race.c`. |
+| 2 | `PlayLevel.c:405-417` end of race | 1P rule: race ends for all when the first human finishes, others blasted (l.440-470). | ✅ patch 011 `CTR_NUM_HUMANS` + `CTR_HUMANS_TO_FINISH` (connected humans, 60 s timeout), end handled in `src/web_humans.c`. |
 | 3 | `PickupBots.c:292` `PickupBots_UpdateArcade` | Bot ahead only shoots back at `drivers[0..numPlyrCurrGame-1]` = driver 0. | ✅ patch 011 `CTR_NUM_HUMANS`. (`PickupBots.c:108` only returns when there are no humans: fine.) |
 | 4 | `BOTS.c:2882-2887` rubber band | Bot difficulty rank discounts driver 0 (and 1 in 2P) only. | ✅ patch 011 `CTR_BOT_RANK` discounts the other humans. |
-| 5 | Pause and end menus: `MAIN/MainFrame.c:461-469` (START on `gamepad[0]`), `RECTMENU.c:586/619` (`numListen = numPlyrNextGame`), `222.c:479/540/643/712` (`AnyPlayerTap`, Retry/Quit) | Only driver 0's pad opens or drives them; pause stops everyone. | ✅ Pause: START is stripped from every lockstep pad online, the page shows its own menu instead (Resume / Quit race, the race goes on). End menu: kept closed online (`src/web_race.c`, `ptrActiveMenu = NULL`), automatic return to the room. |
+| 5 | Pause and end menus: `MAIN/MainFrame.c:461-469` (START on `gamepad[0]`), `RECTMENU.c:586/619` (`numListen = numPlyrNextGame`), `222.c:479/540/643/712` (`AnyPlayerTap`, Retry/Quit) | Only driver 0's pad opens or drives them; pause stops everyone. | ✅ Pause: START is stripped from every lockstep pad online, the page shows its own menu instead (Resume / Quit race, the race goes on). End menu: kept closed online (`src/web_lockstep.c`, `ptrActiveMenu = NULL`), automatic return to the room. |
 | 6 | `BOTS.c:1711-1718` starting grid | `numPlyrCurrGame == 1` keeps the 1P spawn order: humans 1..n-1 take bot slots. | ✅ patch 011 `CTR_NUM_HUMANS` (VS 2P / 3P-4P tables). In arcade `BOTS.c:1738` then copies `arcade_1` (identity order) over it anyway: humans take grid slots `0..n-1`, right up to 8. |
 | 7 | `Vehicle/VehBirth.c:749` invisibility cheat | Applies to `driverID < numPlyrCurrGame` = driver 0. | Won't fix: the invisibility cheat is not offered (user's choice, not fun in multiplayer). The other cheats are offered and apply to every kart. |
-| 8 | `MAIN/MainGameEnd.c:316-332` VS cup points | `standingsPoints` counted for driver 0 only. | ✅ Not used: online cups are run by the room (the server counts the points from the finish order the host's page reports, `WebNet_JsResult` in `src/web_race.c`), the engine's cup mode stays off. |
+| 8 | `MAIN/MainGameEnd.c:316-332` VS cup points | `standingsPoints` counted for driver 0 only. | ✅ Not used: online cups are run by the room (the server counts the points from the finish order the host's page reports, `WebNet_JsResult` in `src/web_lockstep.c`), the engine's cup mode stays off. |
 
 ## UI-LOCAL (17)
 
@@ -75,7 +76,7 @@ race are gated by player count (`UI_VsQuip.c:209`) or run on all clients (`MainG
 | 12 | Engine and kart sounds gated on `DYNAMIC_PLAYER`: `HOWL/HOWL_Engine.c:134` via `VehPhysProc.c:1634` and `BOTS.c:4540`; `VehFire.c:216/250`, `VehTurbo.c:322/417`, `VehPhysForce.c:2865`, `BOTS.c:3942/4647/4718` | Every human's engine/turbo/squish/jump plays as the local one; other humans not in the positional engine channels. | ✅ patch 011 `CTR_IS_LOCAL_HUMAN`, `CTR_ENGINE_SOUND_FIRST/NEXT`. ✅ also patch 011: ground/terrain sound `VehEmitter.c:3110`, wall `3310`, skid `3401`, kart crash `VehPhysCrash.c:542`, bot-mode jump `BOTS.c:3865` (sounds only: `audioRNG` is never read by the simulation). `VehFire.c:136` is time trial only (ghost tape). ⏳ Rumble (`VehFire.c:377`, `VehEmitter.c`, `VehPhysCrash.c`) still goes to the pad slot of each human's driver ID, not to the local pad: check whether rumble reaches pads at all on the web build before fixing. |
 | 13 | `HOWL/HOWL_Music.c:253` voice banks; `HOWL/HOWL_AudioState.c:140` mask music; `HOWL/HOWL_Voiceline.c:676` wrong-way XA | Only character 0's voice bank loaded; mask music and Aku/Uka voice follow `drivers[0]`. | ✅ mask music and wrong-way XA (patch 011). ⏳ Voice banks: only the first `numPlyrCurrGame` characters' banks are loaded (sound memory budget), other humans' voice lines may be missing (8-human races with all 16 characters are possible since patch 013): listen for it in real online races. |
 | 14 | `MAIN/MainVisibility.c:192-290` view-0 visibility fallback | Uses `drivers[0]->underDriver`: wrong culling. | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
-| 15 | `Vehicle/VehBirth.c:1049` + `RenderBucket/RenderBucket_QueueExecute.c:846` own-kart gate | Driver ID compared with view index. | ✅ patch 011 (`CTR_DRIVER_HAS_VIEW`, `CTR_DRIVER_VIEW_INDEX`). |
+| 15 | `Vehicle/VehBirth.c:1049` + `RenderBucket/RenderBucket_NativeQueue.c` (`RenderBucket_ApplyOwnerPushBufferGate`) own-kart gate | Driver ID compared with view index. | ✅ patch 011 (`CTR_DRIVER_HAS_VIEW`, `CTR_DRIVER_VIEW_INDEX`). |
 | 16 | `231/RB_Follower.c:23` follower visibility | Hidden in view i unless `driverID == i`. | ✅ patch 011. |
 | 17 | `231/RB_Bubbles.c:48` Roo's Tubes bubbles | Spawn around `drivers[0]`. Deterministic, cosmetic. | Won't fix: they are particles, a shared pool (`JitPools.particle`) that is part of the simulation state; following the local driver would make pools differ between clients. |
 
@@ -118,7 +119,7 @@ stacks, as in 1P); per-view arrays loop over `numPlyrCurrGame` (1); `standingsPo
 `COLL/COLL_MovedPlayerSearch.c`, `CAM.c`, `INSTANCE.c`, `Vector.c`, `DotLights.c`, `DropRain.c`,
 `PushBuffer.c`, `DecalMP.c`, `MAIN/MainInit*.c`, `MAIN/MainFrame_ResetDB.c`, `MAIN/MainDB.c`,
 `LOAD/LOAD_TenStages.c`, `LOAD/LOAD_Overlays.c`, `CTR/CTR_RenderLists.c`,
-`MAIN/MainGameEnd.c:743` (`UI_RaceEnd_GetDriverClock`, also from `BOTS_Driver_Convert`),
+`UI/UI_RaceEndClock.c` (`UI_RaceEnd_GetDriverClock`, called from `MainGameEnd.c` and `BOTS_Driver_Convert`),
 `GAMEPAD.c:1150-1166` (debug pad written into `gamepad[0]` before `WebNet_InstallRemotePads`
 overwrites held and tapped buttons).
 

@@ -1,9 +1,13 @@
-// Server test (no browser, no disc): rooms and race rules, limits (oversized messages, floods, silent clients,
-// racers sending no input, unknown room codes, rooms per address, cross-origin sockets, slow headers), headers. ~65 s.
+// Server test (no browser, no disc): gzipped wasm, build check, rooms, ping/pong, race rules, race options, cups,
+// limits (oversized messages, floods, silent clients, racers sending no input, unknown room codes, rooms per address,
+// cross-origin sockets, slow headers), security headers. ~1 min (the silent client takes 40 s).
 // The rules alone are unit tested in server/tests/ (no network); this one checks the running server from outside.
-// Usage: node server-web.mjs ws://host:port   (Node >= 22, global WebSocket)
+// Usage: node server-web.mjs ws://host:port   (Node >= 22, global WebSocket). From the repo:
+//   docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:web
+//   docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
 // The server must run as in production, plus TRUSTED_PROXIES covering this container's address (the test plays the
-// reverse proxy to pick its X-Forwarded-For addresses) and without CTR_TEST_MODE.
+// reverse proxy to pick its X-Forwarded-For addresses) and without CTR_TEST_MODE (checked).
+// Exits at the first failed check ("FAIL ..."), else prints "all server checks passed".
 import net from 'node:net';
 
 const base = process.argv[2] || 'ws://localhost:8080';
@@ -87,7 +91,7 @@ ok('ping answered to the sender only');
 
 // race rules: only the host starts, characters are distinct, nobody starts while someone races
 guest.send(JSON.stringify({ t: 'start' }));
-await until('guest start refused', () => error(guest, /only the host/), 3000);
+await until('guest start refused', () => error(guest, /Only the host/), 3000);
 guest.send(JSON.stringify({ t: 'pick', character: 0 })); // the host's
 await until('taken character refused', () => error(guest, /taken/), 3000);
 // inputs from someone not in a race are not relayed
@@ -118,8 +122,8 @@ await until(
 );
 ok('race rules: host only, distinct characters, not while racing; inputs relayed only from racers');
 
-// race options: cheats limited to the allowed bits (no invisibility 0x8000), one starting item at most, laps 1-7,
-// bot difficulty 0-3 (medium by default), sent to everyone in "start"
+// race options: cheats limited to the allowed bits (no invisibility 0x8000), two starting items drop both, laps 1/3/5/7
+// (else 3), bot difficulty 0-3 (medium by default, higher clamped to 3), sent to everyone in "start"
 {
   const optRoom = code();
   const h = await join(optRoom, 'OptHost', true);
@@ -187,7 +191,8 @@ ok('race rules: host only, distinct characters, not while racing; inputs relayed
   ok('cups: tracks from the server, host result counted once, characters locked, new cup after 4 races');
 }
 
-// a racer whose page froze (no input, but the browser still answers pings) is dropped: the others wait for it
+// a racer whose page froze (no input, but the browser still answers pings) is dropped after 30 s: the others wait for
+// it. Runs in the background while the checks below go on.
 const stallRoom = code();
 const racer = await join(stallRoom, 'Racer', true);
 await until('racer welcome', () => racer.msgs.some((m) => m.t === 'welcome'), 3000);
@@ -221,6 +226,7 @@ if (guest.readyState !== WebSocket.CLOSED) fail('oversized message did not close
 await until('guest removed after oversized message', () => host.msgs.some((m) => m.t === 'left' && m.slot === 1), 3000);
 ok('oversized message closes the socket');
 
+// over 600 messages per 5 s: dropped (a flood would fill the other players' queues)
 const spammer = await join(room, 'Spam');
 for (let i = 0; i < 1000; i++) spammer.send(JSON.stringify({ t: 'pick', character: 0 }));
 await Promise.race([spammer.closed, new Promise((r) => setTimeout(r, 3000))]);
@@ -233,7 +239,7 @@ for (const h of ['content-security-policy', 'x-content-type-options', 'referrer-
   if (!page.headers.get(h)) fail(`missing header ${h}`);
 ok('security headers present');
 
-// a client that completes the handshake then goes silent (dead network, no pong) must be dropped
+// a client that completes the handshake then goes silent (dead network, no pong) must be dropped (40 s of silence)
 const raw = net.connect(new URL(base).port || 80, new URL(base).hostname);
 raw.write(
   `GET /ws?room=${room}&name=Ghost&v=${build} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +

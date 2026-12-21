@@ -3,7 +3,7 @@
 # Upstream (submodule) is never modified: copy it, apply patches/, then build.
 
 # --- Sources: upstream + our patches ---------------------------------------------
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS sources
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS sources
 RUN apt-get update && apt-get install -y --no-install-recommends patch && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY upstream/ ./
@@ -12,7 +12,7 @@ COPY scripts/apply-patches.sh /usr/local/bin/
 RUN apply-patches.sh /patches /src
 
 # --- Native Linux reference build (32-bit) + upstream tests -----------------------
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS native
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS native
 RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends \
       build-essential gcc-multilib cmake python3 \
       libx11-dev:i386 libxext-dev:i386 libgl-dev:i386 libasound2-dev:i386 libudev-dev:i386 libdbus-1-dev:i386 \
@@ -44,7 +44,7 @@ RUN emcmake cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DCTR_UPSTREAM=/wor
  && cmake --build build -j"$(nproc)"
 
 # --- Rust server (static binary) --------------------------------------------------
-FROM rust:1.100-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS server-build
+FROM rust:1.100-alpine3.25@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS server-build
 RUN apk add --no-cache musl-dev
 # license notices of the crates compiled into the server (server/about.toml, server/about.hbs)
 RUN cargo install cargo-about --version 0.9.3 --locked --features cli
@@ -63,10 +63,12 @@ COPY LICENSE ./public/licenses/LICENSE-GPL-3.0.txt
 COPY --from=sources /src/THIRD_PARTY_NOTICES.md ./public/licenses/ctr-native-THIRD_PARTY_NOTICES.md
 COPY --from=server-build /server/rust-crates.txt ./public/licenses/
 # build id = hash of what the browser loads (page + engine): clients from another build are refused by the server
+# (net.js sends it as `v`, the server reads ./version). wasm and js pre-gzipped, served as is by the server.
 RUN v=$(cat public/*.js public/*.html public/*.css public/ctr_web.wasm | sha256sum | cut -c1-12) \
  && sed -i "s/__BUILD__/$v/" public/net.js && echo "$v" > version \
  && gzip -k -9 public/ctr_web.wasm public/ctr_web.js
 EXPOSE 8080
+# writes nothing at run time: also runs with read_only, cap_drop: ALL, no-new-privileges (README compose)
 USER nobody
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -q --spider "http://127.0.0.1:${PORT:-8080}/" || exit 1
 CMD ["ctr-server"]
@@ -82,7 +84,8 @@ RUN cargo fmt --check && cargo clippy --release --locked --all-targets -- -D war
 RUN cargo test --release --locked && cargo deny check advisories
 
 # --- Browser tests (tests/*.mjs with Playwright): scripts/smoke-web.sh runs them in this image -------------------
-# Playwright and Mesa (CHROME_GL=gl) installed once here instead of at every test run.
+# Playwright and Mesa (CHROME_GL=gl) installed once here instead of at every test run. Playwright lands in
+# /tmp/node_modules: scripts/smoke-web.sh copies the test into /tmp so node finds it.
 FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS browser-test
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl1 libgles2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /tmp

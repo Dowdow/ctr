@@ -42,7 +42,10 @@ const CHARACTERS = [
   'Fake Crash',
   'Nitros Oxide',
 ];
-// Arcade cups, 4 tracks each (engine table ArcadeCups; same list in server/src/main.rs, which picks the tracks).
+// Arcade cups, 4 tracks each (engine table ArcadeCups; same list in server/src/room.rs, CUPS).
+// Online the room runs the cup, not the engine's cup mode: the server picks each race's track and adds points by
+// character from the host's result (net.result), so characters stay locked until the cup is over. Solo uses the
+// engine's own arcade cup (soloMode).
 const CUPS = [
   ['Wumpa Cup', [3, 4, 2, 14]],
   ['Crystal Cup', [6, 0, 1, 8]],
@@ -54,7 +57,8 @@ CUPS.forEach(([name], i) => {
   modeSelect.add(new Option(String(name), String(i + 1)));
 });
 const CUP_COUNTDOWN = 10; // seconds in the room between two cup races
-// Cheats: engine gameMode2 bits (values of #item and the #cheats checkboxes, src/web_race.c), for everyone
+// Cheats: engine gameMode2 bits (values of #item and the #cheats checkboxes, applied by WebRace_OnLevelLoad,
+// src/web_lobby.c), for everyone, bots included. #item is a select: the engine gives a single starting item.
 const cheatBoxes = () => /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('#cheats input')]);
 const cheatsValue = () =>
   Number($('item').value) | cheatBoxes().reduce((m, b) => m | (b.checked ? Number(b.value) : 0), 0);
@@ -130,8 +134,9 @@ const note = (id, text, error = false) => {
 };
 
 // The canvas fills #screen (CSS). SDL resizes the canvas pixels and the engine its picture only on the window's
-// "resize" event (SDL_emscriptenevents.c), so send one whenever #screen or the canvas changes size: layout, fullscreen, panel.
-// Not before the engine has its window (first lobby): SDL reads the canvas CSS size when it creates it.
+// "resize" event (SDL_emscriptenevents.c), so send one whenever #screen or the canvas changes size: layout,
+// fullscreen, panel. Not before the engine has its window (first lobby): SDL reads the canvas CSS size when it creates
+// it. SDL drops a resize to the size it already has: src/web_platform.c copies its window size into the engine's.
 let windowReady = false;
 const resizeGame = () => {
   if (windowReady) dispatchEvent(new Event('resize'));
@@ -205,7 +210,8 @@ const iconImg = (src, alt) => {
   i.alt = alt;
   return i;
 }; // no icon yet: no request for "undefined"
-// track carousel: shows the track select's value (its thumbnail and name); in a cup, the cup's four tracks below
+// track carousel: shows the hidden track select's value (its thumbnail and name); the select stays the value
+// (settings, server sync, tests). In a cup, the cup's four tracks below
 function renderTrackIcons() {
   const track = Number($('track').value),
     cup = CUPS[Number($('mode').value) - 1];
@@ -232,7 +238,8 @@ function stepTrack(step) {
   trackSelect.dispatchEvent(new Event('change'));
 }
 
-// Called by the engine (src/web_race.c) once its main menu level runs (it stays behind the lobby until a race starts).
+// Called by the engine (src/web_lobby.c) once its main menu level runs (it stays behind the lobby until a race
+// starts): at boot and after every race. Also the end of a race for net.js (net.end).
 Module.ctrLobby = () => {
   if (!windowReady) {
     windowReady = true;

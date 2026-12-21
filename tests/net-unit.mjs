@@ -1,5 +1,8 @@
-// Unit test of the lockstep buffers in web/net.js (no browser, no server, no disc).
-// Usage: node net-unit.mjs <path to web/net.js>   (Node >= 22)
+// Unit test of the lockstep buffers in web/net.js (no browser, no server, no disc): net.js runs in a vm context with
+// just the globals it touches, the socket is a stub, inputs and messages are fed to net.onInput / net.onText.
+// Usage: node net-unit.mjs <path to web/net.js>   (Node >= 22). From the repo:
+//   docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
+// Exits at the first failed check ("FAIL ..."), else prints "all net.js checks passed".
 import fs from 'node:fs';
 import vm from 'node:vm';
 

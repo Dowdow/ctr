@@ -51,7 +51,7 @@ What the first update needed (typical cases):
   of the hunk (comment, constant) in `.patch-work/game`.
 - a hunk whose context lost a line (a removed barrier macro): redo the same one-line change.
 - **patch 008's comment-only hunks in `game/UI/UI_RenderFrame.c` fail**: they guard the Wumpa / jump meter block
-  that `src/web_race.c` (`WebNet_HudSimulationForOthers`) mirrors for the other online humans. Report upstream's
+  that `src/web_online.c` (`WebNet_HudSimulationForOthers`) mirrors for the other online humans. Report upstream's
   change into that function, then move the comments. The build applies patches with `--fuzz=0`, so this never
   passes silently.
 - **a hunk can apply in the wrong place without any error**: `start` lists every hunk applied with fuzz
@@ -67,7 +67,7 @@ Keep the rules of `CLAUDE.md`: hooks only (one-word macro or `#ifdef CTR_WEB`), 
 A failing patch is loud; new upstream code that assumes "1 player = humans" or "driver 0 = me" is not.
 The second half of `scripts/upstream-check.sh` lists new lines matching the audit searches: classify
 each one as in `docs/online-audit.md` (SIM-LOCAL first) and fix it with a hook. Renames and moved
-lines (same code) need nothing. Update the "Audit done" line of `docs/online-audit.md`.
+lines (same code) need nothing. Add a "Rechecked on <date> against `<sha>`" line to `docs/online-audit.md`.
 
 Line numbers in `docs/online-audit.md` are those of the audited commit: they drift, the function names
 are what to search for.
@@ -88,7 +88,8 @@ TEST=net-web HUMANS=8 TRACK=12 scripts/smoke-web.sh 40   # 8 humans, 7 extra mod
 TEST=net-web FINISH=1 scripts/smoke-web.sh 60    # end of race, back to the room, second race
 TEST=net-web FINISH=gone scripts/smoke-web.sh 60
 TEST=net-web FINISH=timeout scripts/smoke-web.sh 60
-docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web:8080
+docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:web   # no test mode
+docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
 TEST=net-web LATENCY=50 scripts/smoke-web.sh 40  # with network latency (see the numbers in CLAUDE.md)
 ```
 

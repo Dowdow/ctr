@@ -2,12 +2,14 @@
 // Internal resolution: the engine draws its polygons into a framebuffer the size of the PSX display (~512x240), then
 // scales it up to the window. On the web it is g_webRenderScale times bigger, chosen from the window size
 // (src/web_platform.c), so 3D edges and text stay sharp on a big screen. Textures keep their PSX resolution.
+// Patch 015 scales the main render target, the VRAM -> framebuffer copy, the clip and clear scissors; offscreen
+// (render-to-VRAM) targets and the framebuffer -> VRAM pack stay at PSX size.
 extern int g_webRenderScale;
 #define CTR_RENDER_SCALE g_webRenderScale
 
 // The engine shows each frame from its emulated VRAM, where the framebuffer is packed at PSX size (screen-copy effects
 // read it there): a bigger framebuffer would be scaled back down. Above scale 1 the frame is copied straight from the
-// framebuffer to the window instead (patch 012 calls this), in the same letterbox; the VRAM copy is still made.
+// framebuffer to the window instead (patch 015: Platform_EndScene calls this), in the same letterbox; the VRAM copy is still made.
 static int s_webSharpFrames; // frames shown this way, for tests/smoke-web.mjs
 EMSCRIPTEN_KEEPALIVE int WebRender_SharpFrames(void) { return s_webSharpFrames; }
 static void WebRender_PresentMainTarget(void)

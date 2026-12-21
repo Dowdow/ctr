@@ -28,11 +28,12 @@ use std::{
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
-/// The page loads only its own files and talks only to this server; wasm needs 'wasm-unsafe-eval'. No inline style
-/// either (the CSS is in web/*.css; setting element.style from a script is still allowed).
+/// The page loads only its own files and talks only to this server; wasm needs 'wasm-unsafe-eval'. No inline script
+/// (hence web/pad-test.js beside pad-test.html) and no inline style (setting element.style from a script is allowed).
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; \
                    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-/// Browser features the page never uses, denied (fullscreen, gamepads and screen orientation stay allowed).
+/// Browser features the page never uses, denied (fullscreen, gamepads and screen orientation stay allowed). Not
+/// `bluetooth`: Chromium doesn't know it and logs a console warning.
 const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()";
 
 #[derive(Clone)]
@@ -67,6 +68,7 @@ async fn main() {
             config: Arc::new(config),
             build,
         })
+        // ctr_web.wasm / .js have a .gz next to them, made by the Docker build (2.4 MB -> 0.8 MB)
         .fallback_service(ServeDir::new(&root).precompressed_gzip())
         // browsers revalidate on every load: never a stale wasm after a rebuild
         .layer(header(header::CACHE_CONTROL, "no-cache"))
@@ -82,8 +84,6 @@ async fn main() {
             PERMISSIONS,
         ));
 
-    // no Nagle: race inputs are tiny messages, 30 per second; held back until the previous one is acknowledged,
-    // they would arrive one round trip late and stall the lockstep race (measured: 30 → 20 fps at 100 ms between players)
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
         .expect("port already in use?");
@@ -102,6 +102,9 @@ async fn main() {
             },
             _ = &mut shutdown => return,
         };
+        // no Nagle: race inputs are tiny messages, 30 per second; held back until the previous one is acknowledged,
+        // they would arrive one round trip late and stall the lockstep race (measured: 30 → 20 fps at 100 ms
+        // between players)
         let _ = tcp.set_nodelay(true);
         let service = TowerToHyperService::new(app.clone().layer(Extension(ConnectInfo(peer))));
         tokio::spawn(async move {
@@ -130,6 +133,8 @@ async fn shutdown() {
 /// Logged once: a proxy sends X-Forwarded-For but is not trusted, so every player looks like the proxy.
 static UNTRUSTED_PROXY_LOGGED: AtomicBool = AtomicBool::new(false);
 
+/// A WebSocket for the rooms: refused (403) from another site's page, then the player's address (limit key) and the
+/// query (`room`, `name`, `create`, build id `v`) are handed to client::run.
 async fn ws_handler(
     ws: WebSocketUpgrade,
     Query(q): Query<HashMap<String, String>>,

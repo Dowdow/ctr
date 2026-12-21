@@ -1,5 +1,5 @@
 # Weekly update proposals (pull requests) for everything pinned: base images (by digest), GitHub Actions (by commit),
-# the server's crates and the type checker.
+# the server's crates and the page's checkers (TypeScript, Biome: package.json).
 version: 2
 updates:
   - package-ecosystem: docker

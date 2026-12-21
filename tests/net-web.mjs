@@ -1,8 +1,19 @@
-// Online smoke test: two pages join the same room, the host starts, both hold accelerate.
+// Online test: two browser pages (host A "Ann", guest B "Bob") in one room race in lockstep. Writes <out>/net.log
+// (every page's console + "[test] ..." lines) and screenshots net-{a,b}-NN.png.
+// Usage: TEST=net-web [HUMANS=n] [CHARS=...] [TRACK=n] [CHEATS=1] [FINISH=1|gone|timeout] [LATENCY=ms[,jitter]]
+//   scripts/smoke-web.sh [seconds]   (runs: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
+// The server must run with CTR_TEST_MODE=1 (smoke-web.sh does): the page switches below change the simulation, so
+// the server only lets pages use them in test mode (sent in "start").
+//   ?trace         per-frame snapshot of the simulation (net.traces, TRACE_FIELDS in web/net.js), compared at the end
+//   ?testitems     every human gets an item every 150 game frames (~5 s), the same on every page
+//   ?testfinish=N  the last N humans (in driver order) start on their last lap past the start line; end timeout 10 s
+//   ?scale=1       original resolution: this test measures the lockstep, not the software renderer (SwiftShader)
+// Default run, after the race starts: B reverses (engine flag), both accelerate, B fires items; then B opens and closes
+// the online menu, B's tab is hidden then shown, B drops its connection (its kart becomes a bot on A), A quits.
 // HUMANS=n (2-8): n-2 ghost players (WebSocket only, neutral inputs) join between the two pages, so the guest page
-// is driver n-1 (driver IDs 4..7 hit the engine's 4-player tables).
-// Checks lockstep through the console ("[net] in sync" / "[net] DESYNC") and captures both screens.
-// Usage: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
+// is driver n-1 (driver IDs 4..7 hit the engine's 4-player tables). CHARS: each human's character in driver order.
+// CHEATS=1: every cheat on and extreme bots. FINISH: end of race runs, see `finish` below.
+// Lockstep is checked by the 30-frame hash (console "[net] in sync" / "[net] DESYNC") and by the trace comparison.
 
 import fs from 'node:fs';
 import { chromium } from 'playwright';
@@ -30,9 +41,9 @@ async function player(name, code) {
   page.on('console', (m) => log.push(`[${name}] [${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => log.push(`[${name}] [pageerror] ${e.message}\n${e.stack}`));
   page.on('crash', () => log.push(`[${name}] [crash] page crashed`));
-  // per-frame simulation snapshots compared at the end; humans get an item every 5 s (same on both pages)
-  // FINISH=1|gone: humans finish at their first line crossing (end of race test)
-  // both humans on their last lap for FINISH=1, only the guest otherwise (the idle host must not be pushed over the line)
+  // per-frame simulation snapshots compared at the end; humans get an item every 150 frames (same on both pages)
+  // FINISH=1|gone|timeout: the last humans start on their last lap and finish at their first line crossing:
+  // the last 2 for FINISH=1 (the host too with HUMANS=2), only the guest otherwise (the idle host must not finish)
   const fin = process.env.FINISH;
   // scale=1: this test measures the lockstep's speed, and software rendering (SwiftShader) slows down at higher resolutions
   await page.goto(`${url}?scale=1&trace&testitems${fin ? `&testfinish=${fin === '1' ? 2 : 1}` : ''}`);
@@ -109,7 +120,7 @@ const again = await a.context().newPage();
 await again.goto(url);
 log.push(`[test] name remembered: ${(await again.inputValue('#name')) === 'Ann' ? 'yes' : 'NO'}`);
 await again.close();
-await a.waitForFunction(() => (n) => document.querySelectorAll('#players li').length === n, humans, { timeout: 20000 });
+await a.waitForFunction((n) => document.querySelectorAll('#players li').length === n, humans, { timeout: 20000 });
 // host changes the track (TRACK=n, default Coco Park): guests must follow
 // FINISH=1 runs a cup (Wumpa Cup: Crash Cove, then Tiger Temple)
 const track = process.env.FINISH === '1' ? '3' : process.env.TRACK || '14';
@@ -143,7 +154,7 @@ await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden
 log.push('[test] race started on both pages');
 log.push(`[test] test switches: ${await b.evaluate(() => `items ${net.testItems}, finish ${net.testFinish}`)}`);
 await a.waitForTimeout(8000); // loading + flyover
-// FINISH=1: the guest finishes first, the host 5 s later (the race must wait for it);
+// FINISH=1: the guest finishes first, the host starts driving 5 s later (the race must wait for it);
 // FINISH=gone: the host never drives and leaves once the guest has finished (it no longer counts);
 // FINISH=timeout: the host never drives, the race ends when the time is up (10 s in tests instead of 60)
 const finish = process.env.FINISH;
@@ -417,7 +428,7 @@ log.push(
   `[test] ${botKart.bot && botKart.moved > 100 ? 'bot took over OK' : 'bot took over FAILED'} (bot ${botKart.bot}, speed ${botKart.speed}, moved ${botKart.moved} in 2 s)`,
 );
 await a.screenshot({ path: `${out}/net-a-bot.png` });
-// A quits from the menu (down, then accelerate = ✕): back to the home screen
+// A quits from the online menu (START, down to "Quit race", Enter): leaves the room, back to the home screen
 await a.keyboard.up('ArrowUp');
 await tap(a, 'Enter');
 await tap(a, 'ArrowDown');

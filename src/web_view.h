@@ -4,7 +4,8 @@
 // (pushBuffer[], cameraDC[], 4 entries) with a driverID. Online every client has a single view (0)
 // for its own driver, whatever its driverID, and the other humans have no view on this client.
 // Hook sites in game/ go through these macros instead of pushBuffer[driverID] / cameraDC[driverID]:
-// - offline they are the original expressions (src/web_race.c, WebView_*);
+// - offline they are the original expressions (defaults in include/common.h; WebView_*, src/web_view.c, gives
+//   the same with one human);
 // - online the local driver gets view 0, every other driver a scratch view that is never shown
 //   (its drawing goes to an ordering table nobody renders).
 // Simulation must never read a view (lockstep): such sites are fixed separately (e.g. missile target).

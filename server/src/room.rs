@@ -1,5 +1,5 @@
 //! One room: its players and the race rules (host, characters, options, cups). No sockets here: each player is a
-//! queue of outgoing messages, so the rules can be tested without a network (server/tests/room.rs).
+//! queue of outgoing messages, so the rules can be tested without a network (server/tests/rooms.rs).
 use crate::config::Config;
 use axum::extract::ws::Message;
 use serde_json::{json, Value};
@@ -139,7 +139,8 @@ pub struct Room {
     pub cup: u8,
     /// cup races counted so far (4 = cup over, the next start begins a new one)
     pub cup_race: u8,
-    /// cup points per character (humans and bots alike: every kart has a distinct character)
+    /// cup points per character (humans and bots alike: every kart has a distinct character), so a player joining
+    /// mid-cup takes over the points of the bot that drove their character
     pub points: [u16; CHARACTERS as usize],
     /// a cup race started and its result (finish order from the host's page) has not come yet
     pub awaiting_result: bool,
@@ -271,6 +272,7 @@ impl Room {
         self.players.values().filter(|p| !p.in_lobby).count()
     }
 
+    /// A page's request. One that is refused or changes nothing is answered to its sender only (send_state).
     pub fn handle(&mut self, slot: u8, msg: ClientMsg, config: &Config) {
         let host = self.host() == Some(slot);
         match msg {
@@ -347,16 +349,16 @@ impl Room {
     /// Host asked to start: everyone must be in the lobby with a distinct character.
     fn try_start(&mut self, from: u8, config: &Config) -> Result<(), &'static str> {
         if self.host() != Some(from) {
-            return Err("only the host can start");
+            return Err("Only the host can start the race.");
         }
         if self.players.values().any(|p| !p.in_lobby) {
-            return Err("someone is still racing");
+            return Err("Someone is still racing: wait for the race to end.");
         }
         let mut chars: Vec<u8> = self.players.values().map(|p| p.character).collect();
         chars.sort();
         chars.dedup();
         if chars.len() != self.players.len() {
-            return Err("two players picked the same character");
+            return Err("Two players picked the same character.");
         }
         if self.cup > 0 && self.cup_race >= 4 {
             self.reset_cup(); // the last cup is over: a new one

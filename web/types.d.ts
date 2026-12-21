@@ -11,7 +11,7 @@ interface CtrModule {
   printErr: (text: string) => void;
   onRuntimeInitialized: () => void;
   onAbort: () => void;
-  /** set by the page, called by the engine once its main menu runs behind the lobby (src/web_race.c) */
+  /** set by the page, called by the engine once its main menu runs behind the lobby (src/web_lobby.c) */
   ctrLobby?: () => void;
   /** src/web_icons.c: one lobby icon (kind 0 = character, 1 = track level ID), w x h RGBA */
   ctrIcon?: (kind: number, index: number, w: number, h: number, rgba: Uint8Array) => void;
@@ -31,7 +31,7 @@ interface CtrModule {
   callMain?: (args: string[]) => void;
   /** SDL3's own state (internal: tests/smoke-web.mjs checks audioContext still exists after an SDL update) */
   SDL3?: { audioContext?: AudioContext };
-  // wasm exports (src/web_race.c)
+  // wasm exports (src/web_lobby.c, src/web_platform.c, src/web_render.h)
   _WebRace_MenuOpen?: () => number;
   _WebRace_Frames?: () => number;
   _WebRace_IsLoading?: () => number;

@@ -113,7 +113,8 @@ function setTouch(on) {
 const coarse = matchMedia('(pointer: coarse)');
 document.body.classList.toggle('touch', coarse.matches);
 coarse.addEventListener('change', () => setTouch(coarse.matches));
-// a gamepad in use on a touch screen (a phone with a Bluetooth pad) hides the on-screen controls until the next touch
+// a gamepad in use on a touch screen (a phone with a Bluetooth pad): body.pad-active hides the on-screen controls until
+// the next touch; body.touch stays, so the panel keeps its Touch column
 pads.onPadUsed = () => document.body.classList.add('pad-active');
 addEventListener(
   'pointerdown',
@@ -296,7 +297,7 @@ setInterval(() => {
   const racing = windowReady && !$('canvas').hidden && $('lobby').hidden === true && $('setup').hidden === true;
   if (racing !== document.body.classList.contains('racing')) {
     document.body.classList.toggle('racing', racing);
-    askFullscreen = racing; // the touch class may only come with the first touch
+    askFullscreen = racing; // the first real touch of the race asks for fullscreen (web/lobby.js): browsers need one
     if (!racing)
       screen.orientation?.unlock?.(); // the lobby turns with the phone
     else if (document.fullscreenElement) lockLandscape();
@@ -310,13 +311,14 @@ setInterval(() => {
   el.classList.remove('faded');
   if (shown) touchFade = setTimeout(() => el.classList.add('faded'), 4000);
 }, 200);
-// menu keys while the engine shows a menu (src/web_race.c) or the page's online menu is open
+// menu keys while the engine shows a menu (WebRace_MenuOpen: ptrActiveMenu, src/web_lobby.c) or the page's online
+// menu is open
 pads.inMenu = () => !$('pause').hidden || !!Module._WebRace_MenuOpen?.();
 addEventListener('gamepadconnected', renderControls);
 addEventListener('gamepaddisconnected', renderControls);
 renderControls();
 
-// a still mouse over the game hides its cursor during a race (CSS: body.racing), back at the next move
+// a mouse still for 2 s over the game hides its cursor during a race (CSS: body.racing), back at the next move
 let cursorTimer = 0;
 $('screen').addEventListener('mousemove', () => {
   $('screen').classList.remove('idle-cursor');

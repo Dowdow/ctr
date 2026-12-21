@@ -1,7 +1,7 @@
 #pragma once // included by src/web_race.c
 // Icons for the page's lobby (character portraits, track thumbnails), copied out of the player's own disc data
 // in the emulated VRAM. The thumbnails only exist with the main menu level, which runs behind the lobby
-// (src/web_race.c): the first time it is loaded, WebIcons_SendAll hands every icon to the page. Nothing is stored
+// (src/web_lobby.c): the first time it is loaded, WebIcons_SendAll hands every icon to the page. Nothing is stored
 // or sent anywhere: the page keeps them in memory for this visit.
 
 static int g_webIconsDone; // 0 until the main menu level has been read once

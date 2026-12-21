@@ -22,8 +22,9 @@ use tokio::{
 pub const MAX_MESSAGE: usize = 1024;
 /// Messages queued for a slow client (~5 s of race inputs from 7 others): full, it is dropped.
 const QUEUE: usize = 1024;
-/// Pings keep idle lobbies alive through reverse proxies; a client silent this long (no pong either) is dropped.
+/// Pings keep idle lobbies alive through reverse proxies (they close idle connections) and get a pong back.
 const PING_EVERY: Duration = Duration::from_secs(15);
+/// A client silent this long (no message, no pong either) is dropped: its connection is dead.
 const SILENCE: Duration = Duration::from_secs(40);
 /// A racing client that sends no input this long is dropped: the others wait for its inputs (lockstep), and a page
 /// whose engine froze still answers pings. Loading a track sends none either, so this stays well above a load.
@@ -95,6 +96,7 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
 
     let (mut window, mut count) = (Instant::now(), 0u32);
     let mut last_seen = Instant::now();
+    // how often NO_INPUT is checked
     let mut check = interval(Duration::from_secs(5));
     let reason = loop {
         let msg = tokio::select! {

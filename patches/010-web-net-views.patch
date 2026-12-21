@@ -405,7 +405,7 @@ index 20307b8..96c1dfb 100644
  				if (
  				    // if this is lap 1, and if lap 1 should flash
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index e305f16..d89ba9f 100644
+index e83ceba..3c9566d 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
 @@ -300,7 +300,7 @@ void UI_RenderFrame_Racing(void)

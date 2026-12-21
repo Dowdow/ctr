@@ -1,4 +1,6 @@
-// Gamepads and keyboard for the engine (src/web_input.c reads them once per vblank through pads.read()).
+// Gamepads, keyboard and touch controls for the engine (src/web_input.c reads them once per vblank through
+// pads.read(), patch 009). The page reads the pads, not SDL: SDL on Emscripten only maps pads the browser reports as
+// mapping "standard", and many are not (raw buttons, d-pad as a hat on one axis).
 // Browser Gamepad API → PSX buttons, by position: bottom face button = ✕ (accelerate).
 // Layouts use the format of web/pad-profiles.js ("b1", "a6+", "h9").
 // The keyboard drives the first pad, with a layout common in racing games (KEYS below), and so do the touch controls.
@@ -86,6 +88,8 @@ const pads = (() => {
   /** @param {Gamepad} pad */
   const source = (pad) =>
     saved(pad) ? 'custom' : pad.mapping === 'standard' ? 'standard' : profiles()[usbId(pad.id)] ? 'profile' : 'guess';
+  // Layout order: the player's own remap (localStorage) → the browser's "standard" mapping → web/pad-profiles.js by
+  // vendor:product → a standard guess.
   /** @param {Gamepad} pad @returns {Layout} */
   const layout = (pad) => saved(pad) || (pad.mapping === 'standard' ? STANDARD : profiles()[usbId(pad.id)]) || STANDARD;
 
@@ -123,8 +127,10 @@ const pads = (() => {
   // ◻ only brakes (◻ + down reverses slowly).
   // Powerslide: hold one shoulder button to slide, tap the other for a boost (R1 Space, L1 Shift).
   // Two layouts: driving, and menus (original pause and end menus, the page's online menu), where the arrows
-  // navigate and Enter confirms instead of accelerating and pausing. No Select (unused by the game) and no Tab:
-  // keys here are taken from the browser, Tab must still move the focus out of the game screen. web/controls.js lists them in the controls panel.
+  // navigate and Enter confirms instead of accelerating and pausing (switched every vblank, keyboardBits).
+  // No Select (unused by the game) and no Tab: keys here are taken from the browser, Tab must still move the focus
+  // out of the game screen. No Ctrl: Ctrl+W closes the tab and a page can't prevent it.
+  // web/controls.js lists them in the controls panel.
   /** @type {Record<'race' | 'menu', Partial<Record<Action, string[]>>>} */
   const KEYS = {
     race: {
@@ -339,7 +345,7 @@ const pads = (() => {
   let remapping = false; // while remapping, the game gets no gamepad input
   let lastIds = '';
 
-  // Called by the engine every frame: [held | CONNECTED, sticks] for each slot.
+  // Called by the engine every vblank (src/web_input.c): [held | CONNECTED, sticks] for each slot.
   /** @param {number} count @returns {number[]} */
   function read(count) {
     const out = new Array(count * 2).fill(0);

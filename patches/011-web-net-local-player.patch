@@ -425,7 +425,7 @@ index a9d6c68..4585063 100644
  
  		trackDirection = &trackDir;
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index d89ba9f..2e7a633 100644
+index 3c9566d..7944dc2 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
 @@ -237,7 +237,7 @@ void UI_RenderFrame_Racing(void)

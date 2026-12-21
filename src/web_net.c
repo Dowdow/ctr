@@ -5,6 +5,9 @@
 // Every client simulates the same race: humans are drivers 0..humans-1 everywhere, bots fill the rest.
 // Each frame, each client sends its pad for frame + delay and waits for everyone's pad for this frame
 // (web/net.js), so all simulations get identical inputs. Only the camera and HUD follow the local driver.
+// Rule: nothing that differs per client (g_netMe, view 0, camera, HUD, menus, local pad hardware) may change the
+// simulation; every engine site that broke it is listed in docs/online-audit.md. Part of the simulation runs in the
+// render path (WebNet_HudSimulationForOthers), so every client renders once per simulation frame online.
 global_variable int g_netHumans = 1; // humans in this race (1 = solo)
 global_variable int g_netMe;         // local player's driver index
 global_variable s16 g_netChars[8];   // character of each human driver
@@ -46,7 +49,7 @@ EM_JS(int, WebNet_JsMenu, (u32 tapped), { return Module.ctrPauseMenu(tapped >>> 
 #define WEBNET_MENU_CLOSED 0
 #define WEBNET_MENU_OPEN 1 // the race goes on, our kart gets neutral inputs
 #define WEBNET_MENU_QUIT 2 // the page has left the room: go back to the lobby
-// End of race: characters in finish order, for the room's cup standings (server/src/main.rs counts the host's).
+// End of race: characters in finish order, for the room's cup standings (server/src/room.rs counts the host's).
 EM_JS(void, WebNet_JsResult, (const u32 *chars, int n), { Module.ctrNet.result(Array.from(HEAPU32.subarray(chars >> 2, (chars >> 2) + n))); });
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
 // Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.

@@ -12,6 +12,13 @@ Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested rel
   a gamepad on a phone hides only the touch controls, the panel keeps its touch column (0.14 showed the keyboard's).
 - Emscripten 4.0.20 → 7.0.5 (no source change; wasm and page script slightly smaller).
 - Upstream updated `3e2c68d27` → `abdb2a06b` (7 commits, refactors only): every patch applies unchanged, no new audit site.
+- Base images: Debian trixie-slim rebuild, Rust 1.100 on Alpine 3.25 (same Alpine as the served image); the latency
+  test's Alpine pinned too.
+- Server: the room's refusals are full sentences like the other errors.
+- Code and docs: every comment checked against the code (moved files, old designs); how things work now lives in the
+  code comments, CLAUDE.md keeps rules, decisions and pointers; README gains a Play section, the full keys and a
+  working server test command.
+- Tests: the network test now really waits for every player in the room; the solo cup test keeps the race options.
 
 ## 0.14.0 (2026-12-21)
 

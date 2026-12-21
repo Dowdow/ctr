@@ -1,5 +1,10 @@
-// Browser smoke test: open the page, provide the .bin, start, wait, capture screenshots and the console.
-// Usage: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>
+// Solo browser test (headless Chromium): disc picked and remembered (OPFS), boot, lobby and room (icons, stats,
+// carousel, narrow and fullscreen layouts), then a solo race: render scale, disc read in chunks, responsive canvas,
+// frame rate, keyboard, hidden tab sound, idle cursor, touch controls. Every check logs a "[test] ..." line to
+// <out>/web.log (with the page console) and goes on; screenshots web-*.png.
+// Usage: [CHARACTER=n] [TRACK=n] [CUP=n] [SCALE=n] [CHROME_GL=gl] scripts/smoke-web.sh [seconds of racing, 15]
+//   (runs: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
+// CUP=n plays solo arcade cup n with ?testfinish instead of the race checks (it needs no server test mode in solo).
 
 import fs from 'node:fs';
 import { chromium } from 'playwright';
@@ -137,7 +142,7 @@ await page.evaluate(() => {
   }, 20);
 });
 await page.click('#start');
-// race-only mode: the lobby must open, start the default race
+// race-only mode: the boot opens the page's lobby (the original menus run hidden behind it)
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
 const boot = await page.evaluate(() => ({
@@ -147,7 +152,8 @@ const boot = await page.evaluate(() => ({
 log.push(
   `[test] boot silent: peak ${boot.peak.toFixed(3)}${boot.done && boot.peak < 0.005 ? ' OK' : ` FAILED${boot.done ? '' : ' (loading never seen)'}`}`,
 );
-// lobby icons read from the disc at boot (src/web_icons.c): every character portrait and arcade track thumbnail
+// lobby icons decoded from the main menu level's VRAM at boot (src/web_icons.c): every character portrait and arcade
+// track thumbnail
 const lobbyIcons = await page.evaluate(() => [
   icons.character.filter(Boolean).length,
   icons.track.filter(Boolean).length,
@@ -300,11 +306,11 @@ if (process.env.CUP) {
   // CUP=n (1-4): solo arcade cup, the engine's own. ?testfinish ends each race at the first line crossing; ↑ (✕) drives
   // and passes the "press ✕" screens; the cup must load its second track by itself
   await page.selectOption('#mode', process.env.CUP);
-  // same as opening the page with ?testfinish=1 (read at load)
+  // same as opening the page with ?testfinish=1 (net.solo reads it at each solo start)
   await page.evaluate(() => {
     net.solo = ((solo) =>
-      function (c) {
-        solo.call(this, c);
+      function (...args) {
+        solo.apply(this, args);
         this.testFinish = 1;
       })(net.solo);
   });
@@ -362,7 +368,7 @@ log.push(
   `[test] rendering setting: scale ${original[0]}, remembered ${original[1]}${original[0] === 1 && original[1] === '1' ? ' OK' : ' WRONG'}`,
 );
 await page.screenshot({ path: `${out}/web-original.png` });
-// the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (~600 MB before)
+// the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (the whole ~600 MB before)
 const mem = await page.evaluate(() => ({
   heap: Math.round(performance.memory.usedJSHeapSize / 1048576),
   reads: Module.ctrDisc.reads,
@@ -584,7 +590,7 @@ const driftReleased = await page.evaluate(() => {
     .dispatchEvent(new PointerEvent('pointerup', { pointerId: 6, pointerType: 'touch', bubbles: true }));
   return (pads.read(1)[0] & 0xffff) === 0 && !document.querySelector('#touch .down, #touch .boost, #touch.drifting');
 });
-// a phone held sideways, then a landscape tablet: the buttons stay on screen and apart
+// the test window (1280×960), then a phone held sideways (800×360): the buttons stay on screen and apart
 const touchLayout = async (width, height) => {
   await page.setViewportSize({ width, height });
   await settle(page, resized);
@@ -674,8 +680,8 @@ await page.screenshot({ path: `${out}/web-touch.png` });
 await page.waitForTimeout(4500); // then they fade out
 const faded = await page.evaluate(() => document.getElementById('touch').classList.contains('faded'));
 await page.screenshot({ path: `${out}/web-touch-faded.png` });
-// a gamepad used on a touch screen (a phone with a Bluetooth pad): touch controls hidden and the panel as on a
-// desktop, back at the next touch
+// a gamepad used on a touch screen (a phone with a Bluetooth pad): the on-screen controls hide (body.pad-active), the
+// panel keeps its Touch column, the controls are back at the next touch
 const padOnTouch = await page.evaluate(() => {
   const shown = () => getComputedStyle(document.getElementById('touch')).display !== 'none';
   const column = () => document.querySelector('#controls th.col:last-child')?.textContent;

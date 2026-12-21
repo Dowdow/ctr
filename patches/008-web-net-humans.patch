@@ -54,7 +54,7 @@ index 4ae9c8f..16421df 100644
  					BOTS_Driver_Init(i);
  				}
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index 23f43f8..fd0bfae 100644
+index e8b5f55..ddbeab2 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -455,6 +455,9 @@ int main(void)
@@ -68,7 +68,7 @@ index 23f43f8..fd0bfae 100644
  			// Start new frame (ClearOTagR)
  			MainFrame_ResetDB(GAME_TRACKER, g_gamepadsPtr);
 diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
-index 8c66cc1..e305f16 100644
+index 8c66cc1..e83ceba 100644
 --- a/game/UI/UI_RenderFrame.c
 +++ b/game/UI/UI_RenderFrame.c
 @@ -276,6 +276,9 @@ void UI_RenderFrame_Racing(void)
@@ -85,7 +85,7 @@ index 8c66cc1..e305f16 100644
  			if ((GAME_TRACKER->gameMode1 & PAUSE_ALL) == 0)
  			{
  				// execute Jump meter and landing boost processes
-+				// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
++				// web: mirrored by src/web_online.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
  				UI_JumpMeter_Update(playerStruct);
  			}
  
@@ -93,7 +93,7 @@ index 8c66cc1..e305f16 100644
  			// If game is not paused
  			if ((GAME_TRACKER->gameMode1 & PAUSE_ALL) == 0)
  			{
-+				// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
++				// web: mirrored by src/web_online.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
  				if (playerStruct->PickupWumpaHUD.numCollected != 0)
  				{
  					struct Icon **iconPtrArray;
@@ -101,7 +101,7 @@ index 8c66cc1..e305f16 100644
  						              hud[UI_HUD_SLOT_FRUIT_MODEL].x, hud[UI_HUD_SLOT_FRUIT_MODEL].y, playerStruct->PickupWumpaHUD.cooldown, 5);
  
  						// subtract one from timer
-+						// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
++						// web: mirrored by src/web_online.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
  						playerStruct->PickupWumpaHUD.cooldown--;
  					}
  					else
@@ -109,7 +109,7 @@ index 8c66cc1..e305f16 100644
  						    // If you're not in Adventure Arena
  						    ((GAME_TRACKER->gameMode1 & ADVENTURE_ARENA) == 0))
  						{
-+							// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
++							// web: mirrored by src/web_online.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
  							RB_Player_ModifyWumpa(playerStruct, 1);
  						}
  
@@ -117,7 +117,7 @@ index 8c66cc1..e305f16 100644
  						// if timer is already running, set new timer value
  						if (playerStruct->PickupWumpaHUD.numCollected != 0)
  						{
-+							// web: mirrored by src/web_race.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
++							// web: mirrored by src/web_online.c (WebNet_HudSimulationForOthers) for the other online humans: change it there too
  							playerStruct->PickupWumpaHUD.cooldown = 5;
  						}
  					}

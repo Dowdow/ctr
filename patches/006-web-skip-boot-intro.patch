@@ -1,5 +1,5 @@
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index e186027..7d8fe6e 100644
+index e186027..8bf7d70 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -1,4 +1,7 @@
@@ -15,7 +15,7 @@ index e186027..7d8fe6e 100644
  	GAME_TRACKER->overlayIndex_null_notUsed = 0;
  
 +#ifdef CTR_WEB
-+	// web: first level is the race picked in the lobby, no boot crate or intro
++	// web: no boot crate or intro: the main menu level, behind the lobby (WebRace_OnLevelLoad)
 +	GAME_TRACKER->levelID = WebRace_OnLevelLoad(NAUGHTY_DOG_CRATE);
 +#else
  	GAME_TRACKER->levelID = NAUGHTY_DOG_CRATE;

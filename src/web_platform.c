@@ -4,7 +4,8 @@
 // client would slow down to ~1 frame/s and, in lockstep, everyone would wait for it. While hidden the wait yields
 // through MessageChannel messages instead (not throttled) until the vblank is due, so the race keeps real-time
 // speed (also when several players are hidden, or while a track loads). SDL's own yield at each buffer swap
-// (emscripten_sleep(0)) is turned off meanwhile. The player can't steer: web/race.js sends neutral inputs.
+// (emscripten_sleep(0)) is turned off meanwhile. The player can't steer: web/race.js reports
+// the online menu open while hidden, so WebNet_ExchangePads sends neutral inputs.
 #include <emscripten.h>
 
 // web/net.js: hidden, in a room, at least one other human still in the race (alone, nobody waits for us)
@@ -15,7 +16,9 @@ EM_ASYNC_JS(void, WebPlatform_JsYield, (void), {
 
 // Window size: the canvas is sized by CSS (web/index.html). SDL took that size when it created the window, but drops
 // a resize event to the size it already has, so the engine kept the size it asked for (800x600) and drew there, in
-// the bottom left corner of a bigger canvas, until the first real resize. Follow SDL's size instead.
+// the bottom left corner of a bigger canvas, until the first real resize. Follow SDL's size instead, at the start
+// of every vblank wait (patch 012: a slow frame never reaches the sleep). SDL only hears the window's resize event:
+// web/lobby.js sends one whenever the game screen changes size.
 extern SDL_Window *g_window; // defined just after the #include of this file
 extern int g_windowWidth, g_windowHeight;
 void NativeRenderer_ResetDevice(void);

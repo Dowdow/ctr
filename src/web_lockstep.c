@@ -73,8 +73,9 @@ internal void WebNet_StartLockstep(struct GameTracker *gt)
 	gt->elapsedEventTime = 0;
 }
 
-// Sends our pad for frame + delay (neutral while the page's online menu is open) and gets every human's pad for this
-// frame into g_netPads, waiting for it if needed.
+// Sends our pad for frame + delay (web/net.js; the delay comes from the server, env INPUT_DELAY, 3 frames by
+// default; neutral while the page's online menu is open) and gets every human's pad for this frame into g_netPads,
+// waiting for it (asyncify) if needed.
 internal void WebNet_ExchangePads(struct GamepadSystem *gs)
 {
 	struct GamepadBuffer *local = &gs->gamepad[0];
@@ -185,8 +186,9 @@ internal void WebNet_TestSwitches(struct GameTracker *gt)
 	}
 }
 
-// Right after the engine decoded the local pads (patch 008, MainMain.c): replace every human's pad
-// with the lockstep inputs for this frame.
+// Once per game frame, right after the engine decoded the local pads (patch 008, MainMain.c): page bookkeeping
+// (frame counter, loading screen, volume, main menu behind the lobby), then during an online race every human's
+// pad replaced with the lockstep inputs for this frame.
 internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;

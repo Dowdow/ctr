@@ -26,7 +26,8 @@ $('mute').onclick = () => {
 };
 
 // Hidden tab: the engine drops to ~1 frame/s (timers are throttled), so the music, ticked once per frame, would hang
-// on held notes. Mute it, except during an online race, which keeps real-time speed (src/web_platform.c).
+// on held notes. Suspend SDL's audio, except during an online race with another human (net.hiddenRace), which keeps
+// real-time speed (src/web_platform.c).
 document.addEventListener('visibilitychange', () => {
   const ctx = Module.SDL3?.audioContext; // SDL's own (tests/smoke-web.mjs checks this still works after an SDL update)
   if (ctx) document.hidden && !net.hiddenRace() ? ctx.suspend() : ctx.resume();
@@ -121,8 +122,9 @@ $('copy').onclick = () => {
   copyText(code).finally(() => note('room-note', `Code ${code} copied: send it to your friends.`));
 };
 
-// Remove the loading screen once the engine has loaded the track: it calls ctrLoaded at the end of every level load
-// (src/web_lockstep.c); after a race start the next one is the race's.
+// The page's own loading screen (with our attribution notice), shown at boot until the lobby opens and for a race
+// until the engine has loaded the track: it calls ctrLoaded at the end of every level load (src/web_lockstep.c, no
+// polling); after a race start the next one is the race's.
 let awaitingLoad = false;
 function hideLoadingWhenReady() {
   awaitingLoad = true;

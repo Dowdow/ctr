@@ -1,8 +1,9 @@
 #!/bin/sh
 # Every test, with a pass/fail summary (~10 min): the image is built once, the tests without a browser (type check,
-# lockstep buffers, server rules) run in the background while the browser tests run one after the other (each page
-# holds the disc in memory: two at once would not fit in WSL's RAM, and would skew the frame rate checks).
+# lockstep buffers, server rules) run in the background while the browser tests run one after the other (two
+# Chromium pages running the engine at once would not fit in WSL's RAM, and would skew the frame rate checks).
 # A run fails if a test exits with an error or logs a failure (FAIL_MARKERS, scripts/smoke-web.sh).
+# Not in it: CHROME_GL=gl (slower) and the native build.
 # Usage: scripts/test-all.sh  ->  summary on stdout, every log in out/all/
 set -u
 cd "$(dirname "$0")/.."

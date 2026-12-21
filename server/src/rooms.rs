@@ -8,8 +8,9 @@ use tokio::{
     time::Instant,
 };
 
-/// Joins with an unknown room code allowed per address and minute: room codes are short, this keeps anyone
-/// from trying them all (4 letters: ~330,000 codes, ~23 days at this rate).
+/// Joins with an unknown room code allowed per address and minute, then every join from it is refused until the
+/// window ends: room codes are short, this keeps anyone from trying them all (the page draws 4 of 24 letters:
+/// ~330,000 codes, ~23 days at this rate).
 pub const MAX_FAILED_JOINS: u32 = 10;
 const FAILED_JOINS_WINDOW: Duration = Duration::from_secs(60);
 

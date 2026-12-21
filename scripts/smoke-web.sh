@@ -1,9 +1,13 @@
 #!/bin/sh
-# Rebuild the web image, restart the server and run the browser test (headless Chromium).
+# Rebuild the web image and the browser-test image, restart the server (ctr-web, after `docker compose down` to free
+# port 8080, with CTR_TEST_MODE=1) and run the browser test (headless Chromium).
 # Usage: [CHROME_GL=gl] [TEST=net-web] [HUMANS=n] [CHARS=a,b,...] [CHARACTER=n] [TRACK=n] [CUP=n] [SCALE=n] scripts/smoke-web.sh [seconds]  ->  screenshots and log in out/
 # TEST=net-web: two players in one room (tests/net-web.mjs) instead of the solo test (tests/smoke-web.mjs)
 # CHARACTER=n, TRACK=n: solo test with this character (engine ID 0-15) / track (0-17)
 # CHEATS=1 (with TEST=net-web): every cheat on and extreme bots, the race must stay in sync
+# HUMANS=n (with TEST=net-web, up to 8): n-2 extra players without a page (WebSocket only, neutral inputs)
+# CHARS=a,b,... (with TEST=net-web): each human's character, in driver order
+# FINISH=1|gone|timeout (with TEST=net-web): end of race tests (`finish` in tests/net-web.mjs)
 # CUP=n: solo arcade cup n (1-4), checks the engine loads the second race by itself
 # SCALE=n: internal resolution limit (?scale=n, 1 = original PSX resolution)
 # CHROME_GL=gl: render through ANGLE/OpenGL (Mesa), closer to a real GPU than SwiftShader (default)
@@ -11,7 +15,8 @@
 # container's loopback, both ways): ping page<->server = 2x, input from one player to another = 2x
 set -eu
 cd "$(dirname "$0")/.."
-# lines of a test log that mean a check failed (also used by scripts/test-all.sh)
+# lines of a test log that mean a check failed: the tests log every check and go on, so a new check must word its
+# failure with one of these
 FAIL_MARKERS='\[test\].*(FAILED|WRONG|DIFFER|TRACE DIFF|NOT SILENT|ACTIVE|: NO\b)|DESYNC|\[crash\]|\[pageerror\]'
 
 TEST="${TEST:-smoke-web}"
@@ -27,7 +32,7 @@ docker rm -f ctr-web >/dev/null 2>&1 || true
 docker run -d --name ctr-web --network ctrnet -p 8080:8080 -e CTR_TEST_MODE=1 ctr:web >/dev/null  # test switches allowed
 if [ -n "${LATENCY:-}" ]; then
   delay="${LATENCY%%,*}ms"; case "$LATENCY" in *,*) delay="$delay ${LATENCY#*,}ms";; esac
-  docker run --rm --cap-add NET_ADMIN --network container:ctr-web alpine:3.22 sh -c "apk add -q iproute2 >/dev/null && tc qdisc add dev lo root netem delay $delay"
+  docker run --rm --cap-add NET_ADMIN --network container:ctr-web alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e sh -c "apk add -q iproute2 >/dev/null && tc qdisc add dev lo root netem delay $delay"
   echo "latency: $delay each way"
 fi
 # the browser shares the server container's network: http://localhost is a secure origin (OPFS, remembered disc)
