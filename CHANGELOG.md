@@ -6,6 +6,7 @@ Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested rel
 ## Unreleased
 
 - Emscripten 4.0.20 → 7.0.5 (no source change; wasm and page script slightly smaller).
+- Upstream updated `3e2c68d27` → `abdb2a06b` (7 commits, refactors only): every patch applies unchanged, no new audit site.
 
 ## 0.14.0 (2026-12-21)
 

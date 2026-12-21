@@ -10,6 +10,8 @@ matters, what we did about it, and what is left.
   patches 008–011 and `src/` on 2026-12-15 (release 0.2.0). Line numbers are upstream's at that commit.
 - Rechecked on 2026-12-15 against upstream `654b71bd6` (47 commits later, see `docs/upstream-update.md`):
   same hits apart from renames, no new site. Files and line numbers may have moved: search by function name.
+- Rechecked on 2026-12-21 against upstream `abdb2a06b` (7 commits after `3e2c68d27`): new hits are the old ones
+  rewritten (`frameTracker` → `GAME_TRACKER`, register hints dropped, `LOAD_OvrLOD` simplified), no new site.
   Same day: local input outside the pads (developer keys, window events), see its section below.
 - Rechecked on 2026-12-18 against upstream `3e2c68d27` (31 commits later): 646 hits before and after, the only
   changed lines lost a register hint (`BOTS.c` demo camera, `threadBuckets[PLAYER].thread`), same code, no new site.

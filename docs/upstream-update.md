@@ -4,7 +4,8 @@
 (mostly refactors of `game/`: decompiler names, register pins, file splits), so update often and in small
 steps. Written from the first real update (2026-12-15: `8701b4e89` → `654b71bd6`, 47 commits, 4 patches
 broken, 8 hunks to redo, no new audit site). Second one: 2026-12-18, `654b71bd6` → `3e2c68d27`, 31 commits in three
-tested steps, 2 hunks to redo, 1 misplaced by fuzz, no new audit site.
+tested steps, 2 hunks to redo, 1 misplaced by fuzz, no new audit site. Third: 2026-12-21, `3e2c68d27` → `abdb2a06b`,
+7 commits in one step, nothing to redo.
 
 Never run `git submodule update --remote`: it moves the pin without this procedure.
 
