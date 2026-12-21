@@ -3,6 +3,10 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
+## Unreleased
+
+- Emscripten 4.0.20 → 7.0.5 (no source change; wasm and page script slightly smaller).
+
 ## 0.14.0 (2026-12-21)
 
 - Online end of race: the results show our lap times again (their box flew out 10 s after we finished, so they were
