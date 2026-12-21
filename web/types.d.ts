@@ -35,6 +35,8 @@ interface CtrModule {
   _WebRace_MenuOpen?: () => number;
   _WebRace_Frames?: () => number;
   _WebRace_IsLoading?: () => number;
+  /** level load stage, 0-9 while in LOAD_TenStages, negative otherwise (tests) */
+  _WebRace_LoadStage?: () => number;
   /** track | character << 8 | laps << 16 | cup << 24: leaves the main menu for this race */
   _WebRace_Start?: (config: number) => void;
   /** 0-100 % of the engine's default volumes, applied at the next frame */

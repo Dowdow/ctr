@@ -122,8 +122,8 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   choice, TypeScript was considered and dropped).
 - Page style: late-90s console menus in softened colours (`:root` in `web/style.css`): the user found a flat style
   "too modern", saturated colours tiring, a faded palette too dull.
-- Disc: stays a `File` read in chunks (`web/disc.js`, patch 014), never whole in memory: the page's JS heap went from
-  712 MB to 150 MB. A copy is kept in OPFS (secure origins only).
+- Disc: stays a `File` read in chunks (`web/disc.js`, patch 014), never whole in memory (`[test] disc in chunks`:
+  ~22 MB of array buffers, was ~600 MB). A copy is kept in OPFS (secure origins only).
 - Lockstep rule: nothing that differs per client may change the simulation (`src/web_net.c` header). Every engine site
   that broke it and its fix: `docs/online-audit.md` (keep it up to date, recheck after upstream updates).
 - Characters online: up to 7 models outside driver 0's pack (patch 013); on Polar Pass they leave ~1.9 MB of the
@@ -167,7 +167,6 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
 
 ## Known issues
 
-- Perf: the synchronous VRAM readback (`glReadPixels`, patch 003, still made for screen-copy effects) stalls the GPU each frame.
 - Audio: SDL renders on the main thread (~46 ms buffer): a frame longer than that crackles, no cheap fix.
 
 ## Upstream facts
@@ -175,6 +174,9 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
 - Native build is 32-bit (`-m32`, `:i386` deps), single-threaded, SDL3 vendored (`externals/SDL`). Unity build: `main.c` includes `platform/*.c`, `game/game_unity.h` includes all of `game/`.
 - Disc: `platform/native_disc_image.c`; file overrides in `platform/native_cd.c`. Assets dir: `platform/native_assets.c`.
 - Renderer: `platform/native_renderer.c`, GL 3.x core via glad.
+- VRAM: each frame the framebuffer is packed into the VRAM texture on the GPU; `glReadPixels` (patch 003: RGBA) only
+  runs when the CPU reads a GPU-drawn region (`NativeRenderer_SyncGpuVRAMToCPU`: solo pause capture, boot, lobby
+  icons), never during a race. Nothing in the simulation reads VRAM.
 - Input: `platform/native_input.c`. Engine: `drivers[8]`, `numPlyrCurrGame` / `numPlyrNextGame` / `numBotsNextGame` (`include/namespace_Main.h`). Number of humans = number of split-screen views (max 4) in the original; decoupled online by patches 010/011.
 - RNG: `game/MixRNG` (same seed everywhere). Determinism already used by `--record` / `--replay` (`upstream/docs/REPLAYS.md`).
 
@@ -185,7 +187,9 @@ Closed on 2026-12-19 for the beta, each with its reason, so they are not reopene
 - The HUD code mirrored for other humans is guarded by sentinel hunks in patch 008, not turned into a real hook. No `ASYNCIFY_ADD` list; `-flto` measured at 1%, not kept.
 - Tests: the solo test waits on conditions (`settle` in `tests/smoke-web.mjs`); fixed waits are left only where a duration is the point (driving, frame rate windows, keys held across engine frames, fades, checks that something does NOT happen; the network test's waits are all of that kind). Not automated: Firefox/Safari (the user tests Firefox by hand; a second browser would need WebGL2 in software too), a disc read failure mid-race, C unit tests (the lockstep traces compare the whole simulation between clients).
 - `getComputedStyle` 5×/s in the touch loop: negligible, kept.
-- Emscripten 4.0.20 → 7.0.5 (2026-12-21, alone in its own commit, user's decision; released in 0.15.0): no source or flag change; every test passed, traces identical, same frame rates, gzipped wasm 764 → 762 KB and JS 50 → 45 KB; the solo test's JS heap read 159 → 30 MB (not explained yet: maybe counted differently). Changelog read for removed settings and `Module` properties: none used here.
+- Emscripten 4.0.20 → 7.0.5 (2026-12-21, alone in its own commit, user's decision; released in 0.15.0): no source or flag change; every test passed, traces identical, same frame rates, gzipped wasm 764 → 762 KB and JS 50 → 45 KB. The solo test's `performance.memory` read 159 → 30 MB: the 128 MB wasm
+  memory was counted with Emscripten 4, not with 7 (22 MB buffers + 5 MB heap = 28); the test now measures ArrayBuffer
+  bytes through CDP instead. Changelog read for removed settings and `Module` properties: none used here.
 - Kept: no TypeScript sources and no bundler (JS ≈ 20 KB gzipped vs 760 KB of wasm), Rust/axum, ASYNCIFY (JSPI not in every browser yet), lockstep, WebSocket relay; test switches stay in the prod binary (gated by the server's test mode).
 
 ## Roadmap and releases

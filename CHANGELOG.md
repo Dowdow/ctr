@@ -3,6 +3,16 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
+## 0.15.1 (2026-12-21)
+
+- Tests: `boot silent` stops listening when the menu level's load starts its music (load stage 8), not when the load
+  ends: with a busy disk the menu music was heard first and failed the check now and then; it also fails if it never
+  listened. `disc in chunks` measures the page's ArrayBuffer bytes exactly (DevTools protocol) instead of
+  `performance.memory` (rounded, and counting the 128 MB wasm memory or not depending on the Emscripten version: this
+  was the 159 → 30 MB drop of 0.15.0).
+- Docs: the "VRAM readback every frame" known issue was wrong (the framebuffer is copied on the GPU; the CPU only reads
+  VRAM for the solo pause screen, the boot and the lobby icons), replaced by the facts.
+
 ## 0.15.0 (2026-12-21)
 
 - Room: each character's stats (speed, accel, turn, from the game's own garage table) under the character grid,

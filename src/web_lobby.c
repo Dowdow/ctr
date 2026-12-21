@@ -146,6 +146,13 @@ EMSCRIPTEN_KEEPALIVE int WebRace_IsLoading(void)
 	return (GAME_TRACKER->gameMode1 & LOADING) != 0;
 }
 
+// Read by the tests (tests/smoke-web.mjs, boot silent): the level load stage, 0-9 in LOAD_TenStages, negative
+// outside them. Stage 8 starts the main menu level's music, a few frames before the LOADING flag clears.
+EMSCRIPTEN_KEEPALIVE int WebRace_LoadStage(void)
+{
+	return g_loadingStage;
+}
+
 // Read by the tests (tests/smoke-web.mjs): the window size the engine draws into, width << 16 | height. It follows
 // the canvas CSS size through SDL's resize events (web/lobby.js).
 extern int g_windowWidth, g_windowHeight; // platform/native_renderer.c, included after this file

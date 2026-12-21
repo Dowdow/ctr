@@ -114,30 +114,34 @@ await page.waitForFunction(
   null,
   { timeout: 60000 },
 );
-// boot: silent until the main menu level is loaded (its music); the original intro jingle used to play a moment before
+// boot: silent until the main menu level's load starts its music (stage 8 of LOAD_TenStages; LOADING only clears after
+// stage 9 and the VLC table's disc read: with a busy disk the music reached the analyser and failed the check); the intro
+// jingle (patch 007) played from the boot until stage 5 of that load. A late poll can only miss samples: it stops
+// before sampling once stage 8 is reached, and the analyser shows output that lags behind the engine.
 await page.evaluate(() => {
   const w = /** @type {any} */ (window);
-  w.bootPeak = 0;
-  w.bootLoading = false;
+  w.boot = { peak: 0, peakStage: 0, reads: 0, loading: false, done: false };
   let an = null;
   const buf = new Float32Array(2048);
   const timer = setInterval(() => {
     const S = Module.SDL3,
-      loading = Module._WebRace_IsLoading?.() === 1;
-    if (loading) w.bootLoading = true;
-    else if (w.bootLoading) {
+      stage = Module._WebRace_LoadStage?.() ?? -1;
+    if (stage >= 0 && stage < 8) w.boot.loading = true;
+    else if (w.boot.loading) {
       clearInterval(timer);
-      w.bootDone = true;
+      w.boot.done = true;
       return;
-    } // menu level loaded: its music may start
+    }
     if (!an && S?.audio_playback?.scriptProcessorNode) {
       an = S.audioContext.createAnalyser();
       an.fftSize = 2048;
       S.audio_playback.scriptProcessorNode.connect(an);
     }
-    if (an) {
+    if (an && S.audioContext.state === 'running') {
       an.getFloatTimeDomainData(buf);
-      for (const v of buf) w.bootPeak = Math.max(w.bootPeak, Math.abs(v));
+      w.boot.reads++;
+      const p = buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      if (p > w.boot.peak) Object.assign(w.boot, { peak: p, peakStage: stage });
     }
   }, 20);
 });
@@ -145,12 +149,10 @@ await page.click('#start');
 // race-only mode: the boot opens the page's lobby (the original menus run hidden behind it)
 await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
 log.push('[test] lobby shown');
-const boot = await page.evaluate(() => ({
-  peak: /** @type {any} */ (window).bootPeak,
-  done: /** @type {any} */ (window).bootDone,
-}));
+const boot = await page.evaluate(() => /** @type {any} */ (window).boot);
+const bootWhy = !boot.done ? ' (load never seen)' : !boot.reads ? ' (never listened)' : '';
 log.push(
-  `[test] boot silent: peak ${boot.peak.toFixed(3)}${boot.done && boot.peak < 0.005 ? ' OK' : ` FAILED${boot.done ? '' : ' (loading never seen)'}`}`,
+  `[test] boot silent: peak ${boot.peak.toFixed(3)} at stage ${boot.peakStage}, ${boot.reads} reads${!bootWhy && boot.peak < 0.005 ? ' OK' : ` FAILED${bootWhy}`}`,
 );
 // lobby icons decoded from the main menu level's VRAM at boot (src/web_icons.c): every character portrait and arcade
 // track thumbnail
@@ -369,10 +371,19 @@ log.push(
 );
 await page.screenshot({ path: `${out}/web-original.png` });
 // the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (the whole ~600 MB before)
+// measured through CDP, exact: ArrayBuffer bytes (V8's backingStorageSize: disc chunks, file reads, MEMFS files; not
+// the wasm memory) must stay far below one disc. performance.memory, used before, is rounded to ~6% steps, cached, and
+// counted the 128 MB wasm memory or not depending on the browser and Emscripten versions (159 → 30 MB with Emscripten 7).
+const memCdp = await page.context().newCDPSession(page);
+const heapUsage = await memCdp.send('Runtime.getHeapUsage');
+await memCdp.detach();
 const mem = await page.evaluate(() => ({
-  heap: Math.round(performance.memory.usedJSHeapSize / 1048576),
   reads: Module.ctrDisc.reads,
+  // HEAPU8: global of the classic engine script (ctr_web.js), its buffer is the wasm memory
+  wasm: typeof HEAPU8 === 'object' ? Math.round(HEAPU8.length / 1048576) : -1,
 }));
+mem.buffers = Math.round((heapUsage.backingStorageSize ?? Number.NaN) / 1048576);
+mem.heap = Math.round(heapUsage.usedSize / 1048576);
 // another tab can't forget the copy this race reads from (lock 'ctr-disc'), nor rewrite it
 const other = await browser.newPage();
 await other.goto(url);
@@ -395,7 +406,8 @@ log.push(
   `[test] disc kept while racing: ${refused && kept === 605698800 ? 'OK' : `FAILED (refused ${refused}, size ${kept})`}`,
 );
 log.push(
-  `[test] disc in chunks: ${mem.reads} MB read, JS heap ${mem.heap} MB${mem.heap < 200 && mem.reads > 0 ? '' : ' FAILED'}`,
+  `[test] disc in chunks: ${mem.reads} MB read, array buffers ${mem.buffers} MB, JS heap ${mem.heap} MB, ` +
+    `wasm memory ${mem.wasm} MB${mem.buffers < 200 && mem.reads > 0 ? '' : ' FAILED'}`,
 );
 // one screenshot every 5 s (web-05.png, web-10.png…), the last one also as web.png
 for (let t = 5; t <= Number(secs); t += 5) {
