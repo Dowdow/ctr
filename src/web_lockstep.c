@@ -147,6 +147,12 @@ internal void WebNet_EndOfRace(struct GameTracker *gt)
 	{
 		// the solo end menu (Retry, Quit...) would read driver 0's pad for everyone: keep it closed
 		ptrActiveMenu = NULL;
+		// our lap times box (AA_EndEvent_DisplayTime) flies out 10 s after we finished: in solo the race ends then,
+		// online it may end much later and the results came without our times. Show it again from the race end, as in
+		// solo (render only: the counter is not in the simulation)
+		struct Driver *me = gt->drivers[WebView_DriverID(0)];
+		if (g_netEndFrames == 0 && me)
+			me->framesSinceRaceEnded_forThisDriver = 0;
 		// same frame on every client: back to the lobby (like "Quit"), the page then shows the room
 		if (++g_netEndFrames == WEBNET_END_FRAMES)
 		{

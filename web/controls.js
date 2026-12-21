@@ -108,6 +108,13 @@ function enableTouch() {
   renderControls();
 }
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+// a gamepad in use on a touch screen (a phone with a Bluetooth pad): the panel and the screen as on a desktop,
+// until the next touch
+pads.onPadUsed = () => {
+  if (!isTouch()) return;
+  document.body.classList.remove('touch');
+  renderControls();
+};
 addEventListener(
   'pointerdown',
   (e) => {

@@ -29,6 +29,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #screen:fullscreen { overflow-y: auto; align-items: safe center; }
 #fullscreen, #mute { position: absolute; right: .7rem; bottom: .7rem; z-index: 4; padding: .1rem .5rem; font-size: 1.1rem; line-height: 1.3; opacity: .6; }
 #mute { right: 3.4rem; }
+#fullscreen[hidden] + #mute { right: .7rem; } /* no fullscreen (iPhone Safari): the mute button takes its place */
 #fullscreen:hover, #fullscreen:focus-visible, #mute:hover, #mute:focus-visible { opacity: 1; }
 #setup { width: min(440px, 100%); padding: 2rem; text-align: center; }
 #setup h2 { margin-top: 0; }
@@ -150,6 +151,7 @@ td:last-child { text-align: right; white-space: nowrap; }
 body.touch #screen:not(:has(#canvas[hidden], #lobby:not([hidden]), #loading:not([hidden]), #setup:not([hidden]), #pause:not([hidden]))) #touch { display: block; }
 body.touch #fullscreen, body.touch #mute { right: auto; left: .7rem; top: .7rem; bottom: auto; }
 body.touch #mute { left: 3.4rem; }
+body.touch #fullscreen[hidden] + #mute { left: .7rem; }
 body.touch .keyboard-only { display: none; }
 /* shown clearly when the race starts, then faded out (web/controls.js adds .faded) except the button under a finger */
 #touch [data-action], #touch-steer .base { transition: opacity .6s; }

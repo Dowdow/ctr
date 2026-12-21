@@ -369,6 +369,8 @@ const pads = (() => {
         if (active(pad, map[/** @type {Action} */ (action)], /** @type {Action} */ (action))) held |= bit;
       const [lx, ly, rx, ry] = (map.sticks || [0, 1, 2, 3]).map((i) => stickByte(pad.axes[i]));
       out[slot * 2] |= held;
+      // a stick counts past half way only: a resting pad whose stick drifts must not hide the touch controls
+      if (held !== CONNECTED || Math.abs(lx - 0x80) > 0x40 || Math.abs(ly - 0x80) > 0x40) api.onPadUsed?.();
       if (slot > 0 || !touchStick) out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
     });
     return out;
@@ -464,6 +466,8 @@ const pads = (() => {
     listenTouch,
     /** @type {(() => void) | null} */
     onChange: null,
+    /** a gamepad button pressed or a stick pushed (every vblank while it lasts) @type {(() => void) | null} */
+    onPadUsed: null,
     /** @type {(() => boolean) | null} */
     inMenu: null,
   };

@@ -631,6 +631,44 @@ await page.screenshot({ path: `${out}/web-touch.png` });
 await page.waitForTimeout(4500); // then they fade out
 const faded = await page.evaluate(() => document.getElementById('touch').classList.contains('faded'));
 await page.screenshot({ path: `${out}/web-touch-faded.png` });
+// a gamepad used on a touch screen (a phone with a Bluetooth pad): touch controls hidden and the panel as on a
+// desktop, back at the next touch
+const padOnTouch = await page.evaluate(() => {
+  const shown = () => getComputedStyle(document.getElementById('touch')).display !== 'none';
+  const column = () => document.querySelector('#controls th.col:last-child')?.textContent;
+  const before = shown() && column() === 'Touch';
+  const fake = {
+    id: 'Fake pad (Vendor: 045e Product: 028e)',
+    index: 0,
+    connected: true,
+    mapping: 'standard',
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 0, touched: i === 0, value: i === 0 ? 1 : 0 })),
+  };
+  const [getGamepads, hasFocus] = [navigator.getGamepads, document.hasFocus];
+  navigator.getGamepads = () => [fake];
+  document.hasFocus = () => true;
+  pads.read(1);
+  navigator.getGamepads = getGamepads;
+  document.hasFocus = hasFocus;
+  pads.read(1);
+  const padMode = !shown() && column() === 'Keyboard';
+  const ev = (type) =>
+    document.body.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', bubbles: true }));
+  ev('pointerdown');
+  ev('pointerup');
+  // no fullscreen (iPhone Safari): the mute button takes the fullscreen button's place
+  const full = document.getElementById('fullscreen');
+  const place = full.getBoundingClientRect().left;
+  full.hidden = true;
+  const muteMoved = document.getElementById('mute').getBoundingClientRect().left === place;
+  full.hidden = false;
+  return { before, padMode, back: shown() && column() === 'Touch', muteMoved };
+});
+log.push(
+  `[test] gamepad on a touch screen: ${padOnTouch.before && padOnTouch.padMode && padOnTouch.back ? 'OK' : `FAILED (${JSON.stringify(padOnTouch)})`}`,
+);
+log.push(`[test] mute without fullscreen: ${padOnTouch.muteMoved ? 'OK' : 'FAILED'}`);
 log.push(
   `[test] touch buttons: slide ${touch.slide ? 'OK' : 'FAILED'}, drift ${touch.drift ? 'OK' : 'FAILED'}, boost out of the circle ${touch.boost ? 'OK' : 'FAILED'}, gas off while drifting ${touch.gasOff ? 'OK' : 'FAILED'}, item while drifting ${touch.item ? 'OK' : 'FAILED'}, released ${driftReleased ? 'OK' : 'FAILED'}`,
 );

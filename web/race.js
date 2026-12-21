@@ -32,6 +32,21 @@ document.addEventListener('visibilitychange', () => {
   if (ctx) document.hidden && !net.hiddenRace() ? ctx.suspend() : ctx.resume();
 });
 
+// iPhone Safari: Web Audio follows the silent switch unless the page asks for playback (iOS 16.4+), and it starts only
+// after a finished touch (SDL resumes on touchstart, too early for iOS) or stays "interrupted" after a call or a lock:
+// resume it on every tap, click or key.
+const audioSession = /** @type {any} */ (navigator).audioSession;
+if (audioSession) audioSession.type = 'playback';
+for (const type of ['pointerup', 'keydown'])
+  addEventListener(
+    type,
+    () => {
+      const ctx = Module.SDL3?.audioContext;
+      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) ctx.resume();
+    },
+    true,
+  );
+
 // Frame rate of the engine (30 at full speed) and, online, round trip to the server: top right of the game screen.
 let lastFrames = 0;
 setInterval(() => {
