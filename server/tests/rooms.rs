@@ -6,7 +6,7 @@ use ctr_server::{
     rooms::{player_name, room_code, Rooms, MAX_FAILED_JOINS},
 };
 use serde_json::Value;
-use std::{net::IpAddr, sync::Arc};
+use std::{collections::BTreeSet, net::IpAddr, sync::Arc, time::Duration};
 use tokio::sync::{
     mpsc::{channel, Receiver},
     Notify,
@@ -123,8 +123,7 @@ fn join_rules() {
         "8 players at most"
     );
     let room = &rooms.rooms["ABCD"];
-    let mut chars: Vec<u8> = room.players.values().map(|p| p.character).collect();
-    chars.dedup();
+    let chars: BTreeSet<u8> = room.players.values().map(|p| p.character).collect();
     assert_eq!(chars.len(), 8, "each player gets a free character");
     // leaving frees the slot, the others hear when it left; the last one out closes the room
     rooms.leave("ABCD", 1);
@@ -236,13 +235,13 @@ fn race_rules() {
         .rooms
         .get_mut("RACE")
         .unwrap()
-        .relay_input(guest.slot, &[3, 0, 0, 0, 1, 0, 0, 0, 0x80, 0x80, 0, 0]);
+        .relay_input(guest.slot, &[4, 0, 0, 0, 1, 0, 0, 0, 0x80, 0x80, 0, 0]);
     assert_eq!(
         host.inputs(),
-        vec![vec![1, 3, 0, 0, 0, 1, 0, 0, 0, 0x80, 0x80, 0, 0]],
+        vec![vec![1, 4, 0, 0, 0, 1, 0, 0, 0, 0x80, 0x80, 0, 0]],
         "relayed with the sender's slot"
     );
-    rooms.rooms.get_mut("RACE").unwrap().relay_input(guest.slot, &[3, 0, 0]);
+    rooms.rooms.get_mut("RACE").unwrap().relay_input(guest.slot, &[5, 0, 0]);
     assert!(host.inputs().is_empty(), "wrong size dropped");
     send(&mut rooms, &config, "RACE", &guest, r#"{"t":"pick","character":9}"#);
     assert!(!host.json().iter().any(|m| m["t"] == "room"), "no pick during a race");
@@ -323,6 +322,13 @@ fn settings_and_cheats() {
     );
     assert!(guest.json().is_empty());
     assert_eq!(last_of(&host.json(), "room").unwrap()["track"], 3);
+    // every page starts the race with them
+    send(&mut rooms, &config, "OPTS", &host, r#"{"t":"start"}"#);
+    let start = last_of(&guest.json(), "start").unwrap();
+    assert_eq!(
+        (start["cheats"].as_u64(), start["difficulty"].as_u64()),
+        (Some(0x10000), Some(1))
+    );
 }
 
 #[test]
@@ -379,6 +385,91 @@ fn cups() {
     let room = &rooms.rooms["CUPS"];
     assert_eq!(room.cup_race, 0);
     assert!(room.points.iter().all(|p| *p == 0), "a new cup");
+}
+
+/// A race input for `frame` (server/src/room.rs, INPUT_LEN), relayed as the player's socket would.
+fn input(rooms: &mut Rooms, code: &str, who: &Client, frame: u8) {
+    let data = [frame, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x80, 0, 0];
+    rooms.rooms.get_mut(code).unwrap().relay_input(who.slot, &data);
+}
+
+#[test]
+fn stalled_racer_is_the_one_behind() {
+    let config = Config::default();
+    let mut rooms = Rooms::default();
+    let host = join(&mut rooms, &config, "1.1.1.1", "SLOW", "Host", true).unwrap();
+    let mut guest = join(&mut rooms, &config, "2.2.2.2", "SLOW", "Guest", false).unwrap();
+    let now = Duration::ZERO; // every racer is silent for at least this long
+    assert!(!rooms.rooms["SLOW"].stalled(0, now), "nobody races");
+    send(&mut rooms, &config, "SLOW", &host, r#"{"t":"start"}"#);
+    // the host froze after frame 3; the guest sent a few more frames, then waits for it
+    input(&mut rooms, "SLOW", &host, 3);
+    for frame in 3..=6 {
+        input(&mut rooms, "SLOW", &guest, frame);
+    }
+    // a frame number out of order does not make it look ahead
+    input(&mut rooms, "SLOW", &host, 200);
+    input(&mut rooms, "SLOW", &host, 3);
+    let room = &rooms.rooms["SLOW"];
+    assert!(room.stalled(host.slot, now), "the frozen one");
+    assert!(!room.stalled(guest.slot, now), "the one waiting for it");
+    assert!(
+        !room.stalled(host.slot, Duration::from_secs(30)),
+        "not silent long enough"
+    );
+    // someone who only waited in the room leaves: the silence goes on
+    let late = join(&mut rooms, &config, "3.3.3.3", "SLOW", "Late", false).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    rooms.leave("SLOW", late.slot);
+    assert!(rooms.rooms["SLOW"].stalled(host.slot, Duration::from_millis(20)));
+    guest.json();
+    rooms.leave("SLOW", host.slot);
+    let left = last_of(&guest.json(), "left").unwrap();
+    assert_eq!(left["after"], 3, "last frame it sent: its kart goes to the AI there");
+    assert!(!rooms.rooms["SLOW"].stalled(guest.slot, now), "alone in its race");
+}
+
+#[test]
+fn slow_client_kicked() {
+    let config = Config::default();
+    let mut rooms = Rooms::default();
+    let _host = join(&mut rooms, &config, "1.1.1.1", "KICK", "Host", true).unwrap();
+    let kick = Arc::new(Notify::new());
+    let (tx, _rx) = channel(1); // "welcome" fills it, the room state does not fit
+    rooms
+        .join(&config, ip("2.2.2.2"), "KICK", "Slow".into(), false, tx, kick.clone())
+        .unwrap();
+    assert!(futures_util::FutureExt::now_or_never(kick.notified()).is_some());
+    // its writer gave up (client.rs drops the receiver)
+    let kick = Arc::new(Notify::new());
+    let (tx, rx) = channel(100);
+    rooms
+        .join(&config, ip("3.3.3.3"), "KICK", "Gone".into(), false, tx, kick.clone())
+        .unwrap();
+    drop(rx);
+    rooms.rooms["KICK"].send_state(None);
+    assert!(futures_util::FutureExt::now_or_never(kick.notified()).is_some());
+}
+
+#[test]
+fn cup_result_counted_when_the_host_left() {
+    let config = Config::default();
+    let mut rooms = Rooms::default();
+    let host = join(&mut rooms, &config, "1.1.1.1", "CUPH", "Host", true).unwrap();
+    let guest = join(&mut rooms, &config, "2.2.2.2", "CUPH", "Guest", false).unwrap();
+    let settings = r#"{"t":"settings","track":3,"laps":3,"cup":1}"#;
+    send(&mut rooms, &config, "CUPH", &host, settings);
+    send(&mut rooms, &config, "CUPH", &host, r#"{"t":"start"}"#);
+    rooms.leave("CUPH", host.slot);
+    // takes the free slot 0: the host now, but not in this race
+    let late = join(&mut rooms, &config, "3.3.3.3", "CUPH", "Late", false).unwrap();
+    assert_eq!(late.slot, 0);
+    let result = r#"{"t":"result","order":[1,0]}"#;
+    send(&mut rooms, &config, "CUPH", &late, result);
+    assert_eq!(rooms.rooms["CUPH"].cup_race, 0, "not from someone outside the race");
+    send(&mut rooms, &config, "CUPH", &guest, result);
+    let room = &rooms.rooms["CUPH"];
+    assert_eq!((room.cup_race, room.points[1], room.points[0]), (1, 9, 6));
 }
 
 #[test]

@@ -3,12 +3,9 @@
 use crate::config::Config;
 use axum::extract::ws::Message;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::{
-    sync::{
-        mpsc::{error::TrySendError, Sender},
-        Notify,
-    },
+    sync::{mpsc::Sender, Notify},
     time::Instant,
 };
 
@@ -107,7 +104,7 @@ pub struct Player {
     pub last_frame: u32,
     pub last_input: Instant,
     pub tx: Sender<Message>,
-    /// notified when the player's queue is full: its socket loop drops it
+    /// notified when the player's queue is full or closed: its socket loop drops it
     pub kick: Arc<Notify>,
 }
 
@@ -142,7 +139,7 @@ pub struct Room {
     /// cup points per character (humans and bots alike: every kart has a distinct character), so a player joining
     /// mid-cup takes over the points of the bot that drove their character
     pub points: [u16; CHARACTERS as usize],
-    /// a cup race started and its result (finish order from the host's page) has not come yet
+    /// a cup race started and its result (finish order, from Room::reporter's page) has not come yet
     pub awaiting_result: bool,
 }
 
@@ -196,6 +193,12 @@ impl Room {
     pub fn remove(&mut self, slot: u8) {
         if let Some(p) = self.players.remove(&slot) {
             self.send_all(text(json!({"t": "left", "slot": slot, "after": p.last_frame})), None);
+            // the others may have been waiting for it (stalled): their own silence counts from now
+            if !p.in_lobby {
+                for q in self.players.values_mut() {
+                    q.last_input = Instant::now();
+                }
+            }
             self.send_state(None);
         }
     }
@@ -203,8 +206,9 @@ impl Room {
     pub fn send_all(&self, msg: Message, except: Option<u8>) {
         for (slot, p) in &self.players {
             if Some(*slot) != except {
-                // a client too slow to drain its queue would miss inputs and stall the race: drop it instead
-                if let Err(TrySendError::Full(_)) = p.tx.try_send(msg.clone()) {
+                // a client too slow to drain its queue (full), or whose writer gave up on it (closed, client.rs), would
+                // miss inputs and stall the race: drop it instead
+                if p.tx.try_send(msg.clone()).is_err() {
                     p.kick.notify_one();
                 }
             }
@@ -251,7 +255,9 @@ impl Room {
     }
 
     /// A race input from `slot`, relayed to the others with the sender's slot in front. Only from players in the
-    /// race: someone who joined since (maybe in a slot freed during it) has no kart there.
+    /// race: someone who joined since (maybe in a slot freed during it) has no kart there. Frames come one by one
+    /// (web/net.js, `frame`): any other number is ignored, or a racer could claim a frame far ahead, stop, and have
+    /// the ones waiting for it dropped in its place (`stalled`).
     pub fn relay_input(&mut self, slot: u8, data: &[u8]) {
         if data.len() != INPUT_LEN {
             return;
@@ -259,7 +265,11 @@ impl Room {
         let Some(p) = self.players.get_mut(&slot).filter(|p| !p.in_lobby) else {
             return;
         };
-        p.last_frame = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+        let frame = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+        if Some(frame) != p.last_frame.checked_add(1) {
+            return;
+        }
+        p.last_frame = frame;
         p.last_input = Instant::now();
         let mut out = Vec::with_capacity(1 + INPUT_LEN);
         out.push(slot);
@@ -270,6 +280,26 @@ impl Room {
     /// Racers of this room still in a race.
     pub fn racers(&self) -> usize {
         self.players.values().filter(|p| !p.in_lobby).count()
+    }
+
+    /// This racer sent no input for `limit` and the others wait for it. They stop sending too (lockstep), so only the
+    /// one furthest behind is to blame. Never a racer alone in its race: its page runs a solo race and sends none.
+    pub fn stalled(&self, slot: u8, limit: Duration) -> bool {
+        self.racers() > 1
+            && self.players.get(&slot).is_some_and(|p| {
+                !p.in_lobby
+                    && p.last_input.elapsed() >= limit
+                    && self
+                        .players
+                        .values()
+                        .all(|q| q.in_lobby || q.last_frame >= p.last_frame)
+            })
+    }
+
+    /// The racer whose cup result counts: the lowest slot still racing. The host, unless it left during the race (a
+    /// newcomer in its slot is the host but has no race).
+    fn reporter(&self) -> Option<u8> {
+        self.players.iter().find(|(_, p)| !p.in_lobby).map(|(slot, _)| *slot)
     }
 
     /// A page's request. One that is refused or changes nothing is answered to its sender only (send_state).
@@ -320,9 +350,9 @@ impl Room {
                     self.send_state(Some(slot));
                 }
             },
-            // end of a cup race: characters in finish order, from the host's page (every page sends it, the
-            // lockstep races are identical); counted once per race
-            ClientMsg::Result(order) if host && self.awaiting_result => {
+            // end of a cup race: characters in finish order (every page sends it, the lockstep races are identical);
+            // counted once per race
+            ClientMsg::Result(order) if self.awaiting_result && self.reporter() == Some(slot) => {
                 let mut seen = [false; CHARACTERS as usize];
                 let mut place = 0;
                 for c in order {
@@ -341,7 +371,7 @@ impl Room {
                 text(json!({"t": "hash", "slot": slot, "frame": frame, "hash": hash})),
                 Some(slot),
             ),
-            // settings or result from someone else than the host
+            // settings from someone else than the host, result from someone else than the reporter
             _ => {}
         }
     }
@@ -377,7 +407,7 @@ impl Room {
             .collect();
         for p in self.players.values_mut() {
             p.in_lobby = false;
-            p.last_frame = 0;
+            p.last_frame = config.input_delay as u32 - 1; // the frames before are neutral, never sent
             p.last_input = Instant::now();
         }
         self.send_all(text(json!({"t": "start", "track": track, "laps": self.laps, "cheats": self.cheats, "difficulty": self.difficulty,

@@ -5,7 +5,7 @@
 //! race each client sends a 12-byte binary input [frame u32][buttons u32][sticks u32] (little endian); the server
 //! prepends the sender's slot and relays it to the other players of the room. The server never simulates anything:
 //! clients run the game in lockstep. Cups (room setting `cup`): the server picks each race's track and adds up the
-//! points from the finish order the host's page reports (`result`) at the end of each race.
+//! points from the finish order one page reports (`result`) at the end of each race.
 //!
 //! main.rs: HTTP (static files, headers, /ws) · client.rs: one socket · rooms.rs: rooms and who may join ·
 //! room.rs: one room's rules · address.rs: player address, proxies, origin · config.rs: environment.

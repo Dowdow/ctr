@@ -15,7 +15,7 @@ use std::{
 };
 use tokio::{
     sync::{mpsc::channel, Notify},
-    time::{interval, sleep_until, Instant},
+    time::{interval, sleep_until, timeout, Instant},
 };
 
 /// Largest message accepted (the socket is closed beyond).
@@ -64,7 +64,8 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
                 m = rx.recv() => match m { Some(m) => m, None => break },
                 _ = ping.tick() => Message::Ping(Default::default()),
             };
-            if sink.send(msg).await.is_err() {
+            // a client that stops reading must not keep this task and its socket
+            if !matches!(timeout(SILENCE, sink.send(msg)).await, Ok(Ok(()))) {
                 break;
             }
         }
@@ -110,9 +111,7 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
             _ = check.tick() => {
                 let rooms = rooms.lock().unwrap();
                 let Some(room) = rooms.rooms.get(&code) else { break "room gone" };
-                // only when another racer waits for our inputs: alone in the race, the page runs it as a solo race
-                // and sends none (it used to be dropped after 30 s, "connection lost")
-                if room.racers() > 1 && room.players.get(&slot).is_some_and(|p| !p.in_lobby && p.last_input.elapsed() >= NO_INPUT) {
+                if room.stalled(slot, NO_INPUT) {
                     break "no input during a race";
                 }
                 continue;
