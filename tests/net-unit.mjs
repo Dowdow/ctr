@@ -1,4 +1,5 @@
-// Unit test of the lockstep buffers in web/net.js (no browser, no server, no disc): net.js runs in a vm context with
+// Unit test of the lockstep buffers in web/net.js and of the gamepad mapping in web/pads.js (same folder; no browser,
+// no server, no disc): net.js runs in a vm context with
 // just the globals it touches, the socket is a stub, inputs and messages are fed to net.onInput / net.onText.
 // Usage: node net-unit.mjs <path to web/net.js>   (Node >= 22). From the repo:
 //   docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:22-alpine node /t/net-unit.mjs /w/net.js
@@ -23,6 +24,7 @@ const ctx = {
   ArrayBuffer,
   Infinity,
   WebSocket: { OPEN: 1 },
+  clearInterval,
 };
 vm.createContext(ctx);
 vm.runInContext(`${fs.readFileSync(process.argv[2] || 'web/net.js', 'utf8')}\nglobalThis.net = net;`, ctx);
@@ -97,9 +99,11 @@ for (let f = 0; f < 10; f++) {
   net.frame(f, 0, 0x8080);
 }
 net.onInput(relayed(5, 13, 0xffffffff));
-if (net.inputs.get(13)[1][0] !== 0xffff)
-  fail(`peer input not cut to the PSX buttons: ${net.inputs.get(13)[1][0].toString(16)}`);
-ok("peer buttons cut to the 16 PSX bits: a peer can't set the GONE flag (its kart handed to the AI)");
+if (net.inputs.get(13)[1][0] !== 0x7ffff)
+  fail(`peer input not cut to the engine's buttons: ${net.inputs.get(13)[1][0].toString(16)}`);
+net.onInput(relayed(5, 14, 0x40000));
+if (net.inputs.get(14)[1][0] !== 0x40000) fail('△ (0x40000) lost from a peer: false "Out of sync"');
+ok("peer buttons cut to the engine's, △ included: a peer can't set the GONE flag (its kart handed to the AI)");
 const before = net.inputs.size;
 for (let f = 0; f < 50; f++) net.onInput(relayed(5, 100000 + f * 1000, 1));
 if (net.inputs.size !== before) fail('inputs for far future frames kept');
@@ -132,4 +136,66 @@ net.onText({ t: 'left', slot: 5, after: 9 });
 net.onInput(relayed(5, 20, 1));
 if (net.left.size || net.inputs.size) fail('departure or input kept after the race');
 ok('after the race (end): not racing, departures and inputs ignored');
+
+// desync detection: hashes compared whichever comes first; the trace comparison names the field and frame
+const two = [
+  { slot: 0, character: 0 },
+  { slot: 5, character: 1 },
+];
+net.begin(two, 3);
+const desyncs = [];
+net.onDesync = (s) => desyncs.push(s);
+net.hash(0, 5);
+net.checkHash(5, 0, 5);
+if (desyncs.length) fail('equal hashes reported as a desync');
+net.hash(30, 1);
+net.checkHash(5, 30, 2); // theirs after ours
+net.checkHash(5, 60, 9);
+net.hash(60, 8); // theirs before ours
+if (desyncs.join() !== '5,5') fail(`desync not reported (${desyncs})`);
+net.trace(1, Uint32Array.of(1, 2));
+const [d, ...more] = net.traceDiff(new Map([[1, Uint32Array.of(1, 3)]]));
+if (more.length || d?.field !== 'rand' || d.frame !== 1) fail('trace difference missed');
+ok('desync and trace differences detected');
+
+// connection lost while the engine waits for a frame: the race goes on without the others
+net.begin(two, 3);
+for (let f = 0; f < 3; f++) net.frame(f, 0, 0x8080);
+let got;
+net.waitFrame(3).then((v) => {
+  got = v;
+});
+net.leave();
+await new Promise((r) => setTimeout(r, 0));
+if (got?.[2] >>> 0 !== 0x80000000) fail('race stuck after losing the connection');
+ok('connection lost while waiting: the race goes on');
+
+// gamepads (web/pads.js): what the engine receives for a pad's raw buttons and axes
+let pad;
+const web = (process.argv[2] || 'web/net.js').replace(/net\.js$/, '');
+const pageCtx = {
+  navigator: { getGamepads: () => [pad] },
+  document: { hasFocus: () => true },
+  localStorage: { getItem: () => null },
+  addEventListener() {},
+  console,
+};
+vm.createContext(pageCtx);
+const padSources = ['pad-profiles.js', 'pads.js'].map((f) => fs.readFileSync(web + f, 'utf8')).join('\n');
+vm.runInContext(`${padSources}\nglobalThis.pads = pads;`, pageCtx);
+function expectPad(what, id, mapping, button, axes, buttons, stickX) {
+  const pressed = (i) => ({ pressed: i === button, value: 0 });
+  pad = { id, mapping, axes, connected: true, index: 0, buttons: Array.from({ length: 17 }, (_, i) => pressed(i)) };
+  const [held, sticks] = pageCtx.pads.read(1);
+  if ((held & 0xffff) !== buttons || (sticks & 0xff) !== stickX)
+    fail(`${what}: buttons ${(held & 0xffff).toString(16)}, stick ${sticks & 0xff}`);
+}
+expectPad('standard pad, drifting stick', 'Std', 'standard', 0, [0.1, 0, 0, 0], 0x4000, 0x80);
+expectPad('worn stick', 'Std', 'standard', -1, [0.9, 0, 0, 0], 0, 255);
+const POWERA = 'PowerA (Vendor: 20d6 Product: a713)'; // web/pad-profiles.js: d-pad as a hat on axis 9
+const hat = (v) => [0, 0, 0, 0, 0, 0, 0, 0, 0, v];
+expectPad('profile button', POWERA, '', 1, hat(1.28), 0x4000, 0x80);
+expectPad('hat up', POWERA, '', -1, hat(-1), 0x10, 0x80);
+expectPad('hat right', POWERA, '', -1, hat(-3 / 7), 0x20, 0x80);
+ok('gamepads: standard, profile, hat, dead zone, worn stick');
 console.log('all net.js checks passed');

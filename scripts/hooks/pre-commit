@@ -3,6 +3,6 @@
 # scripts/typecheck.sh --write fixes the format).
 # shortcut: checks the working tree, not the staged version (same unless part of a file is staged); CI checks the commit.
 # Enable once per clone: git config core.hooksPath scripts/hooks
-if git diff --cached --name-only | grep -qE '^(web/.*\.(js|d\.ts)|tests/.*\.mjs|tsconfig\.json|biome\.json|package(-lock)?\.json)$'; then
+if git diff --cached --name-only | grep -qE '^(web/.*\.(js|css|d\.ts)|tests/.*\.(mjs|json|d\.ts)|tsconfig\.json|biome\.json|package(-lock)?\.json)$'; then
   scripts/typecheck.sh || { echo 'pre-commit: checks failed (scripts/typecheck.sh; format: scripts/typecheck.sh --write)'; exit 1; }
 fi

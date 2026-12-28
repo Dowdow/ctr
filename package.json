@@ -1,13 +1,11 @@
 {
   "private": true,
-  "description": "Checks only (no build): tsc reads the JSDoc types of web/*.js, biome lints and formats web/ and tests/. Run scripts/typecheck.sh.",
-  "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "lint": "biome ci",
-    "format": "biome check --write"
-  },
+  "description": "Checks and tests only (no build, nothing served): tsc and biome (scripts/typecheck.sh), Playwright and axe (browser-test image).",
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.8",
+    "playwright": "1.66.1",
     "typescript": "7.1.2"
   }
 }

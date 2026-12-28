@@ -1,18 +1,25 @@
-# Game disc image and anything extracted from it: never in git or in a Docker image.
+# Disc image and anything extracted from it: never in an image
 /assets/
-*:Zone.Identifier
-/memcards/
 /debug/
+/memcards/
 /out/
-node_modules/
-/package.json
-/package-lock.json
-/tsconfig.json
-# type check only, not served
-/server/target/
+
+# Git
 /.git
 /upstream/.git
+
+# Patch editing (scripts/edit-patches.sh)
 /.patch-work/
-# asset packs dropped at the root to pick icons from (web/icons keeps only the files used)
-/*.zip
+
+# Rust build
+/server/target/
+
+# Type check and lint only, not served
+node_modules/
+/tests/
+/tsconfig.json
 /web/types.d.ts
+
+# Dropped by hand: icon packs, Windows download marks
+/*.zip
+*:Zone.Identifier

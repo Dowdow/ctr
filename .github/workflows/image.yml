@@ -26,7 +26,7 @@ jobs:
         with:
           submodules: true
 
-      # JSDoc types of the page (tsconfig.json), lint and format of the page and tests (biome.json)
+      # types of the page and tests (tsconfig.json, tests/tsconfig.json), lint and format of both, CSS included (biome.json)
       - name: Type check and lint
         run: scripts/typecheck.sh
 

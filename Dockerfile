@@ -44,10 +44,12 @@ RUN emcmake cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DCTR_UPSTREAM=/wor
  && cmake --build build -j"$(nproc)"
 
 # --- Rust server (static binary) --------------------------------------------------
-FROM rust:1.100-alpine3.25@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS server-build
+FROM rust:1.100-alpine3.25@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS rust-tools
 RUN apk add --no-cache musl-dev
 # license notices of the crates compiled into the server (server/about.toml, server/about.hbs)
 RUN cargo install cargo-about --version 0.9.3 --locked --features cli
+
+FROM rust-tools AS server-build
 WORKDIR /server
 COPY server/ ./
 RUN cargo build --release --locked && cargo about generate --locked about.hbs -o rust-crates.txt
@@ -76,17 +78,22 @@ CMD ["ctr-server"]
 # --- Server unit tests (server/tests/, no network): docker build --target server-test . ---
 # Not part of the prod image; scripts/test-all.sh and the CI build this target. Test stages come after prod: the
 # legacy builder (no BuildKit) builds every stage written before its target.
-FROM server-build AS server-test
+# From rust-tools: a change in server/ must not install the tools again (minutes).
+FROM rust-tools AS server-test
 # known vulnerabilities in the crates (RustSec advisory database, fetched at build: a new advisory fails this stage)
 RUN apk add --no-cache git && cargo install cargo-deny --version 0.22.3 --locked && rustup component add rustfmt clippy
+COPY --from=server-build /server /server
+WORKDIR /server
 # format (server/rustfmt.toml) and lints: run `cargo fmt` to fix the first
 RUN cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 RUN cargo test --release --locked && cargo deny check advisories
 
 # --- Browser tests (tests/*.mjs with Playwright): scripts/smoke-web.sh runs them in this image -------------------
-# Playwright and Mesa (CHROME_GL=gl) installed once here instead of at every test run. Playwright lands in
+# Playwright, axe, Mesa (CHROME_GL=gl) and tc (LATENCY) installed once here instead of at every test run. Versions:
+# package-lock.json; Playwright's must match this image's tag (its browsers). The packages land in
 # /tmp/node_modules: scripts/smoke-web.sh copies the test into /tmp so node finds it.
 FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS browser-test
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl1 libgles2 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl1 libgles2 iproute2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /tmp
-RUN npm i -s playwright@1.66.1
+COPY package.json package-lock.json ./
+RUN npm ci -s

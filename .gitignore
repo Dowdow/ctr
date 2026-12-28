@@ -1,11 +1,18 @@
-# Game disc image and anything extracted from it: never in git or in a Docker image.
+# Disc image and anything extracted from it: never in git
 /assets/
-*:Zone.Identifier
-/memcards/
 /debug/
+/memcards/
 /out/
-node_modules/
-/server/target/
+
+# Patch editing (scripts/edit-patches.sh)
 /.patch-work/
-# asset packs dropped at the root to pick icons from (web/icons keeps only the files used)
+
+# Rust build
+/server/target/
+
+# Type check and lint
+node_modules/
+
+# Dropped by hand: icon packs (web/icons keeps only the files used), Windows download marks
 /*.zip
+*:Zone.Identifier

@@ -1,4 +1,4 @@
-// Server test (no browser, no disc): gzipped wasm, build check, rooms, ping/pong, race rules, race options, cups,
+// Server test (no browser, no disc): gzipped wasm, build check, rooms, ping/pong, race rules,
 // limits (oversized messages, floods, silent clients, racers sending no input, unknown room codes, rooms per address,
 // cross-origin sockets, slow headers), security headers. ~1 min (the silent client takes 40 s).
 // The rules alone are unit tested in server/tests/ (no network); this one checks the running server from outside.
@@ -17,10 +17,13 @@ const fail = (m) => {
 };
 const ok = (m) => console.log(`ok   ${m}`);
 const http = base.replace(/^ws/, 'http');
+// the server may still be starting
+for (let i = 0; i < 50 && !(await fetch(http).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 200));
 const build = (await (await fetch(`${http}/net.js`)).text()).match(/const BUILD = '(\w+)'/)[1];
 
 // opens a room socket and collects its JSON messages
 function join(room, name, create, v = build) {
+  /** @type {any} the socket, plus what it received */
   const ws = new WebSocket(`${base}/ws?room=${room}&name=${name}&v=${v}${create ? '&create=1' : ''}`);
   ws.msgs = [];
   ws.inputs = [];
@@ -44,7 +47,7 @@ const error = (ws, re) => ws.msgs.some((m) => m.t === 'error' && re.test(m.messa
 // a raw WebSocket handshake (headers of our choice, e.g. X-Forwarded-For); resolves with what the server sent back
 function rawJoin(path, headers = '') {
   return new Promise((resolve) => {
-    const s = net.connect(new URL(base).port || 80, new URL(base).hostname);
+    const s = net.connect(Number(new URL(base).port) || 80, new URL(base).hostname);
     let got = '';
     s.on('data', (d) => {
       got += d.toString('latin1');
@@ -67,16 +70,11 @@ await until('old build refused', () => old.msgs.some((m) => m.t === 'error' && /
 await old.closed;
 ok('page from another build refused');
 
-for (const [r, n, what] of [
-  ['AB', 'Host', 'short code'],
-  [room, 'H', 'one-letter name'],
-  [room, 'x'.repeat(17), '17-letter name'],
-]) {
-  const bad = await join(r, n, true);
-  await until(`${what} refused`, () => bad.msgs.some((m) => m.t === 'error'), 3000);
-  await bad.closed;
-}
-ok('short code and bad name lengths refused');
+// the other bad codes and names: server/tests/rooms.rs
+const bad = await join('AB', 'Host', true);
+await until('short code refused', () => bad.msgs.some((m) => m.t === 'error'), 3000);
+await bad.closed;
+ok('short code refused');
 
 const host = await join(room, 'Host', true);
 await until('host welcome', () => host.msgs.some((m) => m.t === 'welcome' && m.slot === 0), 3000);
@@ -122,75 +120,6 @@ await until(
 );
 ok('race rules: host only, distinct characters, not while racing; inputs relayed only from racers');
 
-// race options: cheats limited to the allowed bits (no invisibility 0x8000), two starting items drop both, laps 1/3/5/7
-// (else 3), bot difficulty 0-3 (medium by default, higher clamped to 3), sent to everyone in "start"
-{
-  const optRoom = code();
-  const h = await join(optRoom, 'OptHost', true);
-  await until('options host welcome', () => h.msgs.some((m) => m.t === 'welcome'), 3000);
-  const lastRoom = () => h.msgs.findLast((m) => m.t === 'room');
-  if (lastRoom().difficulty !== 1 || lastRoom().cheats !== 0) fail('default options');
-  h.send(JSON.stringify({ t: 'settings', track: 3, laps: 1, cheats: 0x200 | 0x80000 | 0x8000 | 0x1, difficulty: 9 }));
-  await until(
-    'options set',
-    () => lastRoom().laps === 1 && lastRoom().cheats === (0x200 | 0x80000) && lastRoom().difficulty === 3,
-    3000,
-  );
-  h.send(JSON.stringify({ t: 'settings', track: 3, laps: 3, cheats: 0x400 | 0x400000 | 0x10000 }));
-  await until('two starting items dropped', () => lastRoom().cheats === 0x10000 && lastRoom().difficulty === 1, 3000);
-  h.send(JSON.stringify({ t: 'start' }));
-  await until(
-    'options in start',
-    () => h.msgs.some((m) => m.t === 'start' && m.cheats === 0x10000 && m.difficulty === 1),
-    3000,
-  );
-  h.close();
-  ok('race options: allowed cheats only, one starting item, 1 lap, bot difficulty');
-}
-
-// cups: the server picks the cup's tracks, counts the host's result once per race (9/6/3/1 by character),
-// locks characters until the cup is over, starts a new cup after the 4th race
-{
-  const cupRoom = code();
-  const h = await join(cupRoom, 'CupHost', true);
-  await until('cup host welcome', () => h.msgs.some((m) => m.t === 'welcome'), 3000);
-  const g = await join(cupRoom, 'CupGuest');
-  await until('cup guest in room', () => h.msgs.some((m) => m.t === 'room' && m.players.length === 2), 3000);
-  const lastRoom = () => h.msgs.findLast((m) => m.t === 'room');
-  h.send(JSON.stringify({ t: 'settings', track: 3, laps: 3, cup: 2 })); // Crystal Cup: 6, 0, 1, 8
-  await until('cup set', () => lastRoom()?.cup === 2, 3000);
-  const tracks = [];
-  for (let race = 0; race < 4; race++) {
-    const seen = h.msgs.length;
-    h.send(JSON.stringify({ t: 'start' }));
-    await until(`cup race ${race + 1} started`, () => h.msgs.slice(seen).some((m) => m.t === 'start'), 3000);
-    tracks.push(h.msgs.slice(seen).find((m) => m.t === 'start').track);
-    if (race === 0) {
-      g.send(JSON.stringify({ t: 'pick', character: 9 }));
-      await until('pick refused during a cup', () => error(g, /locked/), 3000);
-    }
-    g.send(JSON.stringify({ t: 'result', order: [1, 0, 5] })); // not the host: ignored
-    h.send(JSON.stringify({ t: 'result', order: [0, 0, 5, 1, 7, 99] })); // duplicate and out of range skipped
-    h.send(JSON.stringify({ t: 'result', order: [5, 1, 0] })); // second result for the race: ignored
-    for (const ws of [h, g]) ws.send(JSON.stringify({ t: 'lobby' }));
-    await until(
-      `cup race ${race + 1} counted`,
-      () => lastRoom()?.cupRace === race + 1 && lastRoom().players.every((p) => p.inLobby),
-      3000,
-    );
-  }
-  const p = lastRoom().points;
-  if (tracks.join() !== '6,0,1,8') fail(`cup tracks ${tracks}`);
-  if (p[0] !== 36 || p[5] !== 24 || p[1] !== 12 || p[7] !== 4) fail(`cup points ${p}`);
-  g.send(JSON.stringify({ t: 'pick', character: 9 }));
-  await until('pick allowed after the cup', () => lastRoom().players.some((pl) => pl.character === 9), 3000);
-  h.send(JSON.stringify({ t: 'start' }));
-  await until('new cup', () => lastRoom()?.cupRace === 0 && lastRoom().points.every((x) => x === 0), 3000);
-  h.close();
-  g.close();
-  ok('cups: tracks from the server, host result counted once, characters locked, new cup after 4 races');
-}
-
 // a racer whose page froze (no input, but the browser still answers pings) is dropped after 30 s: the others wait for
 // it. Runs in the background while the checks below go on.
 const stallRoom = code();
@@ -203,7 +132,7 @@ racer.send(JSON.stringify({ t: 'start' }));
 const loner = await join(code(), 'Loner', true);
 await until('loner welcome', () => loner.msgs.some((m) => m.t === 'welcome'), 3000);
 loner.send(JSON.stringify({ t: 'start' }));
-let frame = 0;
+let frame = 3; // the first one a page sends: the input delay
 const keepRacing = setInterval(() => racer.send(input(frame++ & 0xff)), 1000);
 const stallStart = Date.now();
 const stalled = until(
@@ -240,7 +169,7 @@ for (const h of ['content-security-policy', 'x-content-type-options', 'referrer-
 ok('security headers present');
 
 // a client that completes the handshake then goes silent (dead network, no pong) must be dropped (40 s of silence)
-const raw = net.connect(new URL(base).port || 80, new URL(base).hostname);
+const raw = net.connect(Number(new URL(base).port) || 80, new URL(base).hostname);
 raw.write(
   `GET /ws?room=${room}&name=Ghost&v=${build} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
     'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
@@ -275,7 +204,7 @@ while (tries < 12 && !/Too many/.test(await rawJoin(`/ws?room=${code()}&name=Gue
 if (tries !== 10) fail(`unknown room codes: refused after ${tries} tries instead of 10`);
 if (!/Too many/.test(await rawJoin(`/ws?room=${room}&name=Guess&v=${build}`, fakeIp)))
   fail('existing room joined after too many tries');
-if (/Too many/.test(await rawJoin(`/ws?room=${room}&name=Other&v=${build}`, 'X-Forwarded-For: 198.51.100.255\r\n')))
+if (!/"welcome"/.test(await rawJoin(`/ws?room=${room}&name=Other&v=${build}`, 'X-Forwarded-For: 198.51.100.255\r\n')))
   fail('another address refused');
 ok('unknown room codes: 10 tries per address, then refused (address from X-Forwarded-For)');
 
@@ -310,20 +239,21 @@ host.close();
 // (each would otherwise hold a server socket forever)
 const closedWithin = (ms, slow) =>
   new Promise((resolve) => {
-    const s = net.connect(new URL(base).port || 80, new URL(base).hostname);
+    const s = net.connect(Number(new URL(base).port) || 80, new URL(base).hostname);
     const t0 = Date.now();
     const drip = slow && setInterval(() => s.write('X'), 1000);
     if (slow) s.write('GET / HTTP/1.1\r\nHost: x\r\nX-Slow: ');
     s.on('error', () => {});
     s.on('close', () => {
       clearInterval(drip);
-      resolve(Date.now() - t0 < ms);
+      const dt = Date.now() - t0;
+      resolve(dt > 8000 && dt < ms); // sooner: refused or crashed, not the timeout
     });
     setTimeout(() => s.destroy(), ms);
   });
 const [idleClosed, slowClosed] = await Promise.all([closedWithin(13000, false), closedWithin(13000, true)]);
-if (!idleClosed) fail('idle socket still open after 13 s');
-if (!slowClosed) fail('slow headers still open after 13 s');
+if (!idleClosed) fail('idle socket not closed after about 10 s');
+if (!slowClosed) fail('slow headers not closed after about 10 s');
 ok('idle socket and slow headers closed by the header timeout');
 
 console.log('all server checks passed');

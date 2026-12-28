@@ -32,7 +32,7 @@ start)
     out="$(patch -p1 --forward --batch --no-backup-if-mismatch < "$p" 2>&1)" || echo "FAILED hunks in $(basename "$p")"
     # a hunk applied with fuzz may sit in the wrong place without any error (same context elsewhere): check it by hand
     echo "$out" | awk -v p="$(basename "$p")" '/^patching file/ { f = $3 } /with fuzz/ { print "FUZZY hunk in " p ": " f ", " $0 }'
-    git add -A && git commit -qm "$(basename "$p" .patch)"
+    git add -A && git commit -q --allow-empty -m "$(basename "$p" .patch)" # empty: every hunk rejected
   done
   echo "Ready: edit files in .patch-work/ and commit (see the header of this script)."
   git log --oneline upstream..
