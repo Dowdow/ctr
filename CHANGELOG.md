@@ -3,6 +3,31 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
+## 0.16.0 (2026-12-28)
+
+- Upstream updated `abdb2a06b` → `ca5d8570c` (16 commits: bounds and NULL checks in the track renderer, HUD and
+  snowballs, SDL start-up errors, reformatting): every patch applies.
+- Online: snowballs and barrels start at the same place for every player; their position used to depend on what each
+  browser had played before (possible desync).
+- Online, fixed:
+  - △ pressed by another player was dropped by the page (possible "Out of sync");
+  - a player whose page froze could get the others disconnected instead of itself;
+  - race inputs must come frame by frame: a modified page can't claim to be ahead to get the others disconnected;
+  - a cup race did not count when the host left during it;
+  - an engine crash (wasm trap) leaves the room at once instead of blocking the others for 30 s;
+  - a client that stops reading is dropped instead of keeping its connection forever;
+  - the HUD's rank tracker read the wrong player's data for players 5 to 8.
+- "Forget this disc" during the copy really removes it. Starting a solo race cancels a room still being joined.
+- Side panel: the gamepad's "Brake / reverse" shows the d-pad (□ only brakes).
+- Tests: the guest races solo before the online race (two pages with a different past), snowballs and barrels are
+  compared too, a check without an explicit `OK` fails the run, more server, lockstep and gamepad unit tests.
+- Checks: Biome also lints and formats the CSS, `tsc` also reads the tests, and axe checks the accessibility of the
+  disc page, lobby and room.
+- `web/style.css`, `src/CMakeLists.txt` and the ignore files sorted by topic, same result.
+- Dependencies: Biome 2.6.12, tokio 1.55.1.
+- README rewritten: examples first, details folded.
+- The game's cursor stays visible until the mouse is idle (upstream now hides it for good).
+
 ## 0.15.1 (2026-12-21)
 
 - Tests: `boot silent` stops listening when the menu level's load starts its music (load stage 8), not when the load
