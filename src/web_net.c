@@ -23,7 +23,7 @@ global_variable int g_netLocalPrev;   // buttons the local pad held last frame (
 #define WEBNET_END_FRAMES (8 * 30)    // results shown this long, then everyone goes back to the room together
 // rand() also drives the HUD item roulette, which shows a different kart on each client: the HUD gets its own seed,
 // swapped in at the HUD (WebNet_HudThread) and back before the next simulation step (WebNet_InstallRemotePads).
-// Assumes no simulation rand() runs between the two (today: only RB_Crate thread ticks, before the HUD).
+// Assumes no simulation rand() runs between the two (today: only RB_Crate's collision handlers, before the HUD).
 global_variable u32 g_netHudSeed = 1, g_netSimSeed;
 global_variable int g_netHudSeedActive;
 
@@ -49,7 +49,7 @@ EM_JS(int, WebNet_JsMenu, (u32 tapped), { return Module.ctrPauseMenu(tapped >>> 
 #define WEBNET_MENU_CLOSED 0
 #define WEBNET_MENU_OPEN 1 // the race goes on, our kart gets neutral inputs
 #define WEBNET_MENU_QUIT 2 // the page has left the room: go back to the lobby
-// End of race: characters in finish order, for the room's cup standings (server/src/room.rs counts the host's).
+// End of race: characters in finish order, for the room's cup standings (server/src/room.rs counts one page's).
 EM_JS(void, WebNet_JsResult, (const u32 *chars, int n), { Module.ctrNet.result(Array.from(HEAPU32.subarray(chars >> 2, (chars >> 2) + n))); });
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
 // Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.

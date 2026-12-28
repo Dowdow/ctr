@@ -51,7 +51,7 @@ for (const type of ['pointerup', 'keydown'])
 // Frame rate of the engine (30 at full speed) and, online, round trip to the server: top right of the game screen.
 let lastFrames = 0;
 setInterval(() => {
-  const frames = Module._WebRace_Frames?.() ?? 0; // game frames (src/web_race.c), not vblanks (60 Hz)
+  const frames = Module._WebRace_Frames?.() ?? 0; // game frames (WebRace_Frames, src/web_lobby.c), not vblanks (60 Hz)
   $('stats').hidden = $('canvas').hidden || !$('lobby').hidden || !$('loading').hidden;
   $('stats').textContent = `${frames - lastFrames} fps${net.ping !== null ? ` · ping ${net.ping} ms` : ''}`;
   lastFrames = frames;
@@ -60,7 +60,7 @@ setInterval(() => {
 // --- Online race menu ---
 // The original pause would freeze every player, so online START opens this menu instead and the race goes on
 // (our kart gets neutral inputs while it is open). Called by the engine every online race frame with the buttons
-// tapped on the local pad or keyboard (engine bits, src/web_race.c); returns 0 closed, 1 open, 2 quit.
+// tapped on the local pad or keyboard (engine bits BTN_*); returns 0 closed, 1 open, 2 quit (WEBNET_MENU_*, src/web_net.c).
 const BTN = { up: 0x1, down: 0x2, cross: 0x4010, start: 0x1000, triangle: 0x40000 };
 const MENU_ITEMS = ['resume', 'quit'];
 let menuItem = 0,

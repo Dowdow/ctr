@@ -33,6 +33,7 @@ const TRACE_FIELDS = [
   'gameMode1',
   'timer',
   'eventTime',
+  'obstacles',
   ...Array.from({ length: 8 }, (_, d) =>
     [
       'x',
@@ -56,7 +57,7 @@ const TRACE_FIELDS = [
   ).flat(),
 ];
 
-/** @typedef {[number, number]} Pad  buttons, sticks (lx | ly << 8 | rx << 16 | ry << 24) */
+/** @typedef {[number, number]} Pad  engine buttons (BTN_*), left stick (x | y << 8) */
 /** @typedef {{ slot: number, character: number }} RosterEntry */
 /** @typedef {{ slot: number, name: string, character: number, inLobby: boolean }} RoomPlayer */
 /** cup: 0 = single race, 1..4 = arcade cup; cupRace: cup races counted so far (4 = over); points: per character
@@ -95,7 +96,7 @@ const net = {
     return [...first.values()].sort((p, q) => p.frame - q.frame);
   },
   // read by the engine (src/web_net.c): humans are drivers 0..humans-1 in slot order, me is ours;
-  // cheats: engine gameMode2 bits, difficulty: bots 0-3 (applied by WebRace_OnLevelLoad, src/web_lobby.c)
+  // cheats: engine gameMode2 bits, difficulty: bots 0-3 (applied by WebRace_StartRace, src/web_lobby.c)
   race: { humans: 1, me: 0, characters: [0], cheats: 0, difficulty: 1 },
   slot: -1, // our slot in the room, -1 = offline
   /** @type {WebSocket | null} */
@@ -267,8 +268,9 @@ const net = {
     if (frame <= this.played || frame > this.played + MAX_AHEAD || this.inputs.get(frame)?.[d]) return;
     const row = this.inputs.get(frame) ?? [];
     this.inputs.set(frame, row);
-    // PSX buttons (16 bits) and the left stick (2 bytes) only: the GONE flag is set by this page, never by a peer
-    row[d] = [dv.getUint32(5, true) & 0xffff, dv.getUint32(9, true) & 0xffff];
+    // engine buttons (BTN_*, up to BTN_TRIANGLE 0x40000) and the left stick (2 bytes) only: the GONE flag is set by
+    // this page, never by a peer
+    row[d] = [dv.getUint32(5, true) & 0x7ffff, dv.getUint32(9, true) & 0xffff];
     this.lastFrom.set(d, Math.max(frame, this.lastFrom.get(d) ?? 0));
     this.waiter?.();
   },
@@ -320,7 +322,7 @@ const net = {
   },
 
   // end of race (first END_OF_RACE frame, src/web_lockstep.c): characters in finish order; every page sends it,
-  // the server counts the host's for the cup standings (9/6/3/1 points by character)
+  // the server counts one (Room::reporter) for the cup standings (9/6/3/1 points by character)
   /** @param {number[]} order */
   result(order) {
     this.send({ t: 'result', order });

@@ -29,8 +29,8 @@ interface CtrModule {
   ENV?: Record<string, string>;
   FS?: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array, opts?: { canOwn?: boolean }): void };
   callMain?: (args: string[]) => void;
-  /** SDL3's own state (internal: tests/smoke-web.mjs checks audioContext still exists after an SDL update) */
-  SDL3?: { audioContext?: AudioContext };
+  /** SDL3's own state (internal: tests/smoke-web.mjs checks it still exists after an SDL update) */
+  SDL3?: { audioContext?: AudioContext; audio_playback?: { scriptProcessorNode: ScriptProcessorNode } };
   // wasm exports (src/web_lobby.c, src/web_platform.c, src/web_render.h)
   _WebRace_MenuOpen?: () => number;
   _WebRace_Frames?: () => number;

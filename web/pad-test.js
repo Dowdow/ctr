@@ -40,7 +40,7 @@ function frame() {
       `<div class="pad"><b>#${p.index} ${esc(p.id)}</b><br>mapping: ` +
       (standard
         ? '<span class="ok">standard</span> (browser knows this pad)'
-        : `<span class="warn">"${esc(p.mapping)}"</span> (not standard: raw button order, SDL can only guess)`) +
+        : `<span class="warn">"${esc(p.mapping)}"</span> (not standard: raw button order, the game needs a profile or a remap)`) +
       `<br>${p.buttons.length} buttons, ${p.axes.length} axes<div class="grid">`;
     p.buttons.forEach((b, i) => {
       const on = b.pressed || b.value > 0.5;
@@ -80,6 +80,9 @@ byId('copy').onclick = async () => {
     axisRange: p.axes.map((_, i) => [state[p.index]?.min[i], state[p.index]?.max[i]].map((v) => +(v ?? 0).toFixed(2))),
   }));
   const report = JSON.stringify({ browser: navigator.userAgent, pads, presses: log }, null, 1);
-  await navigator.clipboard.writeText(report);
-  byId('copied').textContent = 'Copied.';
+  // no clipboard on plain http over the LAN
+  await (navigator.clipboard?.writeText(report) ?? Promise.reject()).then(
+    () => (byId('copied').textContent = 'Copied.'),
+    () => prompt('Copy this report:', report),
+  );
 };

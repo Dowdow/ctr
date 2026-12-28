@@ -13,7 +13,6 @@ const ICONS = {
     r1: 'playstation_trigger_r1',
     l2: 'playstation_trigger_l2',
     r2: 'playstation_trigger_r2',
-    select: 'playstation3_button_select',
     start: 'playstation3_button_start',
     dpad: 'playstation_dpad',
     stick: 'playstation_stick_l_horizontal',
@@ -27,7 +26,6 @@ const ICONS = {
     r1: 'switch_button_r',
     l2: 'switch_button_zl',
     r2: 'switch_button_zr',
-    select: 'switch_button_minus',
     start: 'switch_button_plus',
     dpad: 'switch_dpad',
     stick: 'switch_stick_l_horizontal',
@@ -41,7 +39,6 @@ const ICONS = {
     r1: 'xbox_rb',
     l2: 'xbox_lt',
     r2: 'xbox_rt',
-    select: 'xbox_button_view',
     start: 'xbox_button_menu',
     dpad: 'xbox_dpad',
     stick: 'xbox_stick_l_horizontal',
@@ -69,7 +66,7 @@ const ACTION_NAMES = {
 const CONTROLS = [
   'Driving',
   ['Accelerate', ['cross'], ['race:cross']],
-  ['Brake / reverse', ['square'], ['race:down']],
+  ['Brake / reverse', ['dpad'], ['race:down']], // ◻ only brakes (web/pads.js)
   ['Steer', ['stick', 'dpad'], ['race:left', 'race:right']],
   ['Hop / powerslide', ['r1'], ['race:r1']],
   ['Powerslide boost', ['l1'], ['race:l1']],
@@ -252,7 +249,7 @@ function renderControls() {
       // column titles share the first section's row
       tr.innerHTML = rows.length
         ? `<th colspan="3">${c}</th>`
-        : `<th>${c}</th><th class="col">${pad ? 'Gamepad' : ''}</th><th class="col">${isTouch() ? 'Touch' : 'Keyboard'}</th>`;
+        : `${pad ? `<th>${c}</th><th class="col">Gamepad</th>` : `<th colspan="2">${c}</th>`}<th class="col">${isTouch() ? 'Touch' : 'Keyboard'}</th>`;
       rows.push(tr);
       continue;
     }
@@ -309,7 +306,7 @@ setInterval(() => {
   touchShown = shown;
   clearTimeout(touchFade);
   el.classList.remove('faded');
-  if (shown) touchFade = setTimeout(() => el.classList.add('faded'), 4000);
+  if (shown) touchFade = window.setTimeout(() => el.classList.add('faded'), 4000);
 }, 200);
 // menu keys while the engine shows a menu (WebRace_MenuOpen: ptrActiveMenu, src/web_lobby.c) or the page's online
 // menu is open
@@ -323,5 +320,5 @@ let cursorTimer = 0;
 $('screen').addEventListener('mousemove', () => {
   $('screen').classList.remove('idle-cursor');
   clearTimeout(cursorTimer);
-  cursorTimer = setTimeout(() => $('screen').classList.add('idle-cursor'), 2000);
+  cursorTimer = window.setTimeout(() => $('screen').classList.add('idle-cursor'), 2000);
 });

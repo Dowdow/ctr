@@ -44,7 +44,7 @@ const CHARACTERS = [
 ];
 // Arcade cups, 4 tracks each (engine table ArcadeCups; same list in server/src/room.rs, CUPS).
 // Online the room runs the cup, not the engine's cup mode: the server picks each race's track and adds points by
-// character from the host's result (net.result), so characters stay locked until the cup is over. Solo uses the
+// character from the race result (net.result), so characters stay locked until the cup is over. Solo uses the
 // engine's own arcade cup (soloMode).
 const CUPS = [
   ['Wumpa Cup', [3, 4, 2, 14]],
@@ -57,7 +57,7 @@ CUPS.forEach(([name], i) => {
   modeSelect.add(new Option(String(name), String(i + 1)));
 });
 const CUP_COUNTDOWN = 10; // seconds in the room between two cup races
-// Cheats: engine gameMode2 bits (values of #item and the #cheats checkboxes, applied by WebRace_OnLevelLoad,
+// Cheats: engine gameMode2 bits (values of #item and the #cheats checkboxes, applied by WebRace_StartRace,
 // src/web_lobby.c), for everyone, bots included. #item is a select: the engine gives a single starting item.
 const cheatBoxes = () => /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('#cheats input')]);
 const cheatsValue = () =>
@@ -143,8 +143,8 @@ const resizeGame = () => {
 };
 const screenSize = new ResizeObserver(resizeGame);
 screenSize.observe($('screen'));
-screenSize.observe($('canvas')); // the narrow lobby gives the canvas only a band of the screen (index.html)
-// Fullscreen: the game screen (the lobby scrolls in it when taller, index.html). In a race a phone is also turned to
+screenSize.observe($('canvas')); // the narrow lobby gives the canvas only a band of the screen (style.css)
+// Fullscreen: the game screen (the lobby scrolls in it when taller, style.css). In a race a phone is also turned to
 // landscape: browsers only allow the lock in fullscreen (Android; iPhones have neither), and fullscreen needs a touch,
 // hence the first touch of each race.
 const lockLandscape = () => /** @type {any} */ (screen.orientation)?.lock?.('landscape').catch(() => {});
@@ -309,6 +309,8 @@ const playerName = () => {
 };
 
 $('solo').onclick = () => {
+  net.leave(); // a connection still opening would put us in a room during the solo race
+  refreshHome();
   online = false;
   $('room-title').textContent = 'Solo race';
   $('room-share').hidden = true;

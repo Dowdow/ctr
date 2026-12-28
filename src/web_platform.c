@@ -14,7 +14,7 @@ EM_ASYNC_JS(void, WebPlatform_JsYield, (void), {
 	await new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = resolve; c.port2.postMessage(0); });
 });
 
-// Window size: the canvas is sized by CSS (web/index.html). SDL took that size when it created the window, but drops
+// Window size: the canvas is sized by CSS (web/style.css). SDL took that size when it created the window, but drops
 // a resize event to the size it already has, so the engine kept the size it asked for (800x600) and drew there, in
 // the bottom left corner of a bigger canvas, until the first real resize. Follow SDL's size instead, at the start
 // of every vblank wait (patch 012: a slow frame never reaches the sleep). SDL only hears the window's resize event:

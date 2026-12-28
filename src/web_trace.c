@@ -1,7 +1,17 @@
 // Desync detection: the simulation snapshot, its hash every 30 frames, the ?trace snapshots.
 // Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
 
-#define WEBNET_SNAPSHOT_LEN (17 + 8 * 17)
+#define WEBNET_SNAPSHOT_LEN (18 + 8 * 17)
+
+// Where the track's own objects are (snowballs, barrels, seals, crates...).
+internal u32 WebNet_ObstaclesHash(void)
+{
+	u32 h = 2166136261u;
+	for (struct Thread *t = GAME_TRACKER->threadBuckets[STATIC].thread; t; t = t->siblingThread)
+		for (int i = 0; t->inst && i < 3; i++)
+			h = (h ^ (u32)t->inst->matrix.t[i]) * 16777619u;
+	return h;
+}
 
 // The simulation state every client must agree on: RNGs, pools, per-driver fields. Field order must match
 // TRACE_FIELDS in web/net.js. Fields that legitimately differ per client (audio flags, local HUD) are masked.
@@ -15,17 +25,19 @@ internal int WebNet_Snapshot(u32 v[WEBNET_SNAPSHOT_LEN])
 	v[n++] = advRng.state1;
 	v[n++] = gt->deadcoed_struct.state0;
 	v[n++] = gt->deadcoed_struct.state1;
-	v[n++] = (u32)gt->JitPools.thread.taken.count;
-	v[n++] = (u32)gt->JitPools.instance.taken.count;
-	v[n++] = (u32)gt->JitPools.smallStack.taken.count;
-	v[n++] = (u32)gt->JitPools.mediumStack.taken.count;
-	v[n++] = (u32)gt->JitPools.largeStack.taken.count;
-	v[n++] = (u32)gt->JitPools.particle.taken.count;
-	v[n++] = (u32)gt->JitPools.oscillator.taken.count;
-	v[n++] = (u32)gt->JitPools.rain.taken.count;
+	// free, not taken: threads, stacks, particles and oscillators are never put in their pool's taken list
+	v[n++] = (u32)gt->JitPools.thread.free.count;
+	v[n++] = (u32)gt->JitPools.instance.free.count;
+	v[n++] = (u32)gt->JitPools.smallStack.free.count;
+	v[n++] = (u32)gt->JitPools.mediumStack.free.count;
+	v[n++] = (u32)gt->JitPools.largeStack.free.count;
+	v[n++] = (u32)gt->JitPools.particle.free.count;
+	v[n++] = (u32)gt->JitPools.oscillator.free.count;
+	v[n++] = (u32)gt->JitPools.rain.free.count;
 	v[n++] = gt->gameMode1 & ~(ROLLING_ITEM | AKU_SONG | UKA_SONG); // audio flags, per client (local HUD / local driver)
 	v[n++] = (u32)gt->timer; // frame counter: its parity gates particle spawns (exhaust, sparks: VehEmitter.c)
 	v[n++] = (u32)gt->elapsedEventTime; // race clock: counts on in the main menu (reset when the lockstep starts)
+	v[n++] = WebNet_ObstaclesHash();
 	for (int i = 0; i < 8; i++)
 	{
 		struct Driver *d = gt->drivers[i];

@@ -25,9 +25,16 @@ var Module = {
     if (!disc) $('status').textContent = 'Engine ready, waiting for the disc.';
     refresh();
   },
-  // the engine crashed: leave the room, or the others would wait for our inputs (a lost player becomes a bot)
+  // the engine aborted: leave the room, or the others would wait for our inputs (a lost player becomes a bot)
   onAbort: () => net.leave(),
 };
+
+// same for a wasm trap (out of bounds, signature mismatch), which does not go through onAbort
+for (const type of ['error', 'unhandledrejection'])
+  addEventListener(type, (e) => {
+    const { error, reason } = /** @type {any} */ (e);
+    if ((error ?? reason) instanceof WebAssembly.RuntimeError) net.leave();
+  });
 
 function refresh() {
   $('start').disabled = !(disc && engineReady);

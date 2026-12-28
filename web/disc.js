@@ -22,7 +22,8 @@ async function rememberDisc(file) {
   try {
     const out = await (await (await storage()).getFileHandle(DISC_FILE, { create: true })).createWritable();
     await file.stream().pipeTo(out); // written to a temporary file, committed only once complete
-    $('forget').hidden = false;
+    if (disc === file) $('forget').hidden = false;
+    else await (await storage()).removeEntry(DISC_FILE); // forgotten during the copy (the open file could not be removed)
   } catch (e) {
     console.warn('[disc] not remembered:', e); // e.g. not enough space: don't leave an empty file behind
     storage()
