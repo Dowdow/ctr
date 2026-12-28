@@ -1,5 +1,5 @@
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index e186027..8bf7d70 100644
+index 157b628..bf6736c 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
 @@ -1,4 +1,7 @@

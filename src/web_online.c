@@ -42,6 +42,14 @@ internal void WebNet_LoadCharacterModels(struct BigHeader *bigfile)
 	printf("[net] %d character models beside the pack\n", extra);
 }
 
+// Zero the free items of a pool (after their list links). The engine reuses them as they are and some objects read a
+// field they never set (RB_Snowball_LInB keeps the last pointIndex): it would start differently on each client.
+internal void WebNet_ClearFreeItems(struct JitPool *pool)
+{
+	for (struct Item *item = pool->free.first; item; item = item->next)
+		memset(item + 1, 0, (pool->itemSize & ~3u) - sizeof(*item)); // whole words, as JitPool_Clear's stride
+}
+
 // Start of MainInit_Drivers (patch 008): models are loaded, drivers not born yet. The main menu ran behind the lobby
 // a different number of frames on each client: reset the RNGs here, before BOTS_Adv_AdjustDifficulty draws the
 // starting grid and the bots' start acceleration (accelerateOrder, botAccel, botPath) from advRng. What the load
@@ -59,6 +67,15 @@ internal void WebNet_BeforeDriverBirth(void)
 	advRng.state0 = 0x30215400;
 	advRng.state1 = 0x493583fe;
 	PSX_BIOS_SetRandSeed(1);
+	// MainInit_JitPoolsReset just ran: every item is free. Offline they keep retail's leftovers.
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.thread);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.instance);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.smallStack);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.mediumStack);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.largeStack);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.particle);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.oscillator);
+	WebNet_ClearFreeItems(&GAME_TRACKER->JitPools.rain);
 }
 
 // 1 during an online race (lockstep running), for engine code that must not depend on this client's view.

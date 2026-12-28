@@ -1,8 +1,8 @@
 diff --git a/platform/native_renderer.c b/platform/native_renderer.c
-index 1c62b66..43288e8 100644
+index 1b98e78..3ef802f 100644
 --- a/platform/native_renderer.c
 +++ b/platform/native_renderer.c
-@@ -690,8 +690,11 @@ internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader);
+@@ -703,8 +703,11 @@ internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader);
  internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program);
  #ifdef __EMSCRIPTEN__
  #define GLSL_VERSION_LINE "#version 300 es\n"
@@ -14,7 +14,7 @@ index 1c62b66..43288e8 100644
  #endif
  
  internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader);
-@@ -929,14 +932,14 @@ internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program)
+@@ -942,14 +945,14 @@ internal int NativeRenderer_Shader_CheckProgramStatus(GLuint program)
  internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxShader)
  {
  	const char *GLSL_HEADER_VERT = GLSL_VERSION_LINE
@@ -31,7 +31,7 @@ index 1c62b66..43288e8 100644
  	                               "	precision highp float;\n"
  	                               "	#define varying     in\n"
  	                               "	#define texture2D   texture\n"
-@@ -1822,10 +1825,30 @@ internal void NativeRenderer_SyncGpuVRAMToCPU(int x, int y, int w, int h)
+@@ -1836,10 +1839,30 @@ internal void NativeRenderer_SyncGpuVRAMToCPU(int x, int y, int w, int h)
  	glGetIntegerv(GL_PACK_ALIGNMENT, &previousPackAlignment);
  
  	glBindFramebuffer(GL_READ_FRAMEBUFFER, s_glVramFramebuffer);

@@ -262,7 +262,7 @@ index 5b2c8e7..eb22fd7 100644
  				pushBuffer++;
  			}
 diff --git a/game/MAIN/MainFrame_RenderFrame.c b/game/MAIN/MainFrame_RenderFrame.c
-index 8223a1b..b918297 100644
+index c8a91e1..e693d6a 100644
 --- a/game/MAIN/MainFrame_RenderFrame.c
 +++ b/game/MAIN/MainFrame_RenderFrame.c
 @@ -109,7 +109,7 @@ static __inline__ void RenderAllConfetti(struct GameTracker *gGT)
@@ -275,7 +275,7 @@ index 8223a1b..b918297 100644
  	}
  }
 diff --git a/game/MAIN/MainGameEnd.c b/game/MAIN/MainGameEnd.c
-index 14cb4cc..7033454 100644
+index 365a8af..8fb4569 100644
 --- a/game/MAIN/MainGameEnd.c
 +++ b/game/MAIN/MainGameEnd.c
 @@ -410,9 +410,9 @@ void MainGameEnd_Initialize(void)
@@ -427,10 +427,10 @@ index e83ceba..3c9566d 100644
  		if ((((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((GAME_TRACKER->gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
  		    ((
 diff --git a/game/UI/UI_TrackerSelf.c b/game/UI/UI_TrackerSelf.c
-index 74510b8..c0ef01c 100644
+index 74510b8..b3f9548 100644
 --- a/game/UI/UI_TrackerSelf.c
 +++ b/game/UI/UI_TrackerSelf.c
-@@ -136,20 +136,20 @@ void UI_TrackerSelf(struct Driver *d)
+@@ -136,25 +136,25 @@ void UI_TrackerSelf(struct Driver *d)
  	driverID = d->driverID;
  	// NOTE(aalhendi): Retain this initialized ID copy across GCC's copy forwarding.
  	CTR_PSX_KEEP_VALUE(driverID);
@@ -454,6 +454,21 @@ index 74510b8..c0ef01c 100644
  			x = (s16)CTR_ReadU16AlignedLE(animationPair);
  			y = (s16)CTR_ReadU16AlignedLE(animationPair + sizeof(s16));
  		}
+ 		trackerTh = RB_GetThread_ClosestTracker(d);
+-		if ((trackerTh == NULL) && ((timerSlot = UITracker_TimerSlot(driverID)), *timerSlot == 0))
++		if ((trackerTh == NULL) && ((timerSlot = UITracker_TimerSlot(CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID))), *timerSlot == 0))
+ 		{
+ 			// A mask-grabbed target can leave its warpball repathing, not finished.
+ 			trackerObject = d->thTrackingMe->object;
+@@ -165,7 +165,7 @@ void UI_TrackerSelf(struct Driver *d)
+ 		else
+ 		{
+ 			if ((((d->actionsFlagSet & ACTION_TRACKER_TARGETED) != 0) && (trackerTh == d->thTrackingMe)) ||
+-			    ((timerSlot = UITracker_TimerSlot(driverID)), *timerSlot != 0))
++			    ((timerSlot = UITracker_TimerSlot(CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, driverID))), *timerSlot != 0))
+ 				goto UpdateTrackerState;
+ 			d->actionsFlagSet |= ACTION_TRACKER_TARGETED;
+ 			resetTimer = UI_TRACKER_TIMER_NEW_TARGET_FRAMES;
 @@ -173,14 +173,14 @@ void UI_TrackerSelf(struct Driver *d)
  		*timerSlot = resetTimer;
  	UpdateTrackerState:
@@ -481,7 +496,7 @@ index 74510b8..c0ef01c 100644
  			if (missileDist > UI_TRACKER_BEEP_DIST_MID_MAX)
  				beepRate = UI_TRACKER_BEEP_RATE_FAR;
  			else if (missileDist > UI_TRACKER_BEEP_DIST_NEAR_MAX)
-@@ -223,13 +223,13 @@ void UI_TrackerSelf(struct Driver *d)
+@@ -223,19 +223,19 @@ void UI_TrackerSelf(struct Driver *d)
  				// Wrap a warpball behind the driver through the remaining lap distance.
  				if (warpballDist < 0)
  					warpballDist += lapLength;
@@ -498,6 +513,13 @@ index 74510b8..c0ef01c 100644
  		if (warpballDist < UI_TRACKER_WARPBALL_DRAW_DIST_MAX)
  		{
  			s16 *typeBase = trackerType;
+ 			side = 0;
+ 			packetViewport = driverID;
+-			typeSlot = &typeBase[packetViewport];
++			typeSlot = &typeBase[CTR_DRIVER_VIEW_INDEX(GAME_TRACKER, packetViewport)];
+ 			sideOuterX = trackerDistance + (x >> 8);
+ 			screen = projection.screen;
+ 			sideHalfHeight = (s16)((y * UI_TRACKER_SIDE_HEIGHT_SCALE) >> UI_TRACKER_SIDE_HEIGHT_SHIFT);
 @@ -279,7 +279,7 @@ void UI_TrackerSelf(struct Driver *d)
  				poly->x0 = projection.screen[0] + orientedX;
  				poly->y0 = screen[1] - sideTopTip;
@@ -547,7 +569,7 @@ index a1c22c6..9df0496 100644
  	                      MakeColorPacked(0, 0, 0xff));
  }
 diff --git a/game/Vehicle/VehBirth.c b/game/Vehicle/VehBirth.c
-index 3d6bd15..af6dd30 100644
+index ba1376b..96b4e5c 100644
 --- a/game/Vehicle/VehBirth.c
 +++ b/game/Vehicle/VehBirth.c
 @@ -687,7 +687,7 @@ VehBirth_RotationReady:
@@ -573,7 +595,7 @@ index 47ba0a9..6b5ad8f 100644
  		// gamepad vibration
  		GAMEPAD_ShockForce1(driver, VEH_FIRE_RUMBLE_CHANNEL, VEH_FIRE_RUMBLE_FORCE);
 diff --git a/game/Vehicle/VehPickState.c b/game/Vehicle/VehPickState.c
-index fa962bf..756deb7 100644
+index a8a2a71..7135c98 100644
 --- a/game/Vehicle/VehPickState.c
 +++ b/game/Vehicle/VehPickState.c
 @@ -306,15 +306,15 @@ DamageApplied:

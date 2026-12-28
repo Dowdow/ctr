@@ -1,8 +1,8 @@
 diff --git a/platform/native_renderer.c b/platform/native_renderer.c
-index 43288e8..59f6fbe 100644
+index 3ef802f..f7bd965 100644
 --- a/platform/native_renderer.c
 +++ b/platform/native_renderer.c
-@@ -778,7 +778,13 @@ GLint u_psxTextureOutputStpLoc;
+@@ -791,7 +791,13 @@ GLint u_psxTextureOutputStpLoc;
  	"		return color;\n"                                           \
  	"	}\n"
  

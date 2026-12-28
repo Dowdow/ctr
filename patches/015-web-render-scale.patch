@@ -1,8 +1,8 @@
 diff --git a/platform/native_platform.c b/platform/native_platform.c
-index 91cc129..91dec43 100644
+index c103fe9..6dcd0e2 100644
 --- a/platform/native_platform.c
 +++ b/platform/native_platform.c
-@@ -384,6 +384,11 @@ void Platform_EndScene(void)
+@@ -381,6 +381,11 @@ void Platform_EndScene(void)
  	// NOTE(aalhendi): Keep the displayed VRAM region current for screen-copy
  	// effects without forcing a CPU readback.
  	NativeRenderer_StoreFrameBuffer(activeDispEnv.disp.x, activeDispEnv.disp.y, activeDispEnv.disp.w, activeDispEnv.disp.h);
@@ -15,7 +15,7 @@ index 91cc129..91dec43 100644
  	NativeRenderer_EndGpuFrame();
  	NativeRenderer_SwapWindow();
 diff --git a/platform/native_renderer.c b/platform/native_renderer.c
-index 59f6fbe..d9427f0 100644
+index f7bd965..a54fe7b 100644
 --- a/platform/native_renderer.c
 +++ b/platform/native_renderer.c
 @@ -148,6 +148,13 @@ internal void NativeRenderer_DestroyTexture(TextureID texture);
@@ -32,7 +32,7 @@ index 59f6fbe..d9427f0 100644
  internal void NativeRenderer_SetPresentationAspect(int width, int height);
  internal void NativeRenderer_UpdatePresentationViewport(void);
  internal void NativeRenderer_ClearPresentationBars(void);
-@@ -561,7 +568,7 @@ internal void NativeRenderer_BindMainRenderTarget(void)
+@@ -574,7 +581,7 @@ internal void NativeRenderer_BindMainRenderTarget(void)
  		height = activeDrawEnv.clip.h;
  	}
  
@@ -41,7 +41,7 @@ index 59f6fbe..d9427f0 100644
  	glBindFramebuffer(GL_FRAMEBUFFER, s_mainRenderTarget.framebuffer);
  }
  
-@@ -588,7 +595,8 @@ internal void NativeRenderer_LoadRenderTargetFromVRAM(struct NativeRenderTarget
+@@ -601,7 +608,8 @@ internal void NativeRenderer_LoadRenderTargetFromVRAM(struct NativeRenderTarget
  	glDisable(GL_SCISSOR_TEST);
  	glDisable(GL_STENCIL_TEST);
  	glViewport(0, 0, target->width, target->height);
@@ -51,7 +51,7 @@ index 59f6fbe..d9427f0 100644
  	glClear(GL_STENCIL_BUFFER_BIT);
  	glEnable(GL_STENCIL_TEST);
  
-@@ -1347,8 +1355,8 @@ void NativeRenderer_SetupClipMode(const RECT16 *rect, const DISPENV *displayEnv,
+@@ -1361,8 +1369,8 @@ void NativeRenderer_SetupClipMode(const RECT16 *rect, const DISPENV *displayEnv,
  	// coordinates are introduced only by the final presentation pass.
  	const float viewportX = 0.0f;
  	const float viewportY = 0.0f;
@@ -62,7 +62,7 @@ index 59f6fbe..d9427f0 100644
  	const float flipOffset = viewportY + viewportH - clipRectH * viewportH;
  	const float crx = viewportX + clipRectX * viewportW;
  	const float cry = clipRectY * viewportH;
-@@ -1725,7 +1733,7 @@ void NativeRenderer_Clear(int x, int y, int w, int h, u8 r, u8 g, u8 b)
+@@ -1739,7 +1747,7 @@ void NativeRenderer_Clear(int x, int y, int w, int h, u8 r, u8 g, u8 b)
  	glGetIntegerv(GL_SCISSOR_BOX, previousScissorBox);
  
  	glEnable(GL_SCISSOR_TEST);

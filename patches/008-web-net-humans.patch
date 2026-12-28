@@ -54,10 +54,10 @@ index 4ae9c8f..16421df 100644
  					BOTS_Driver_Init(i);
  				}
 diff --git a/game/MAIN/MainMain.c b/game/MAIN/MainMain.c
-index e8b5f55..ddbeab2 100644
+index eafd7b1..21520c4 100644
 --- a/game/MAIN/MainMain.c
 +++ b/game/MAIN/MainMain.c
-@@ -455,6 +455,9 @@ int main(void)
+@@ -457,6 +457,9 @@ int main(void)
  			}
  #endif
  			GAMEPAD_ProcessAnyoneVars(g_gamepadsPtr);
