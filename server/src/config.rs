@@ -24,7 +24,7 @@ impl Default for Config {
         Config {
             max_rooms: 64,
             rooms_per_address: 4,
-            input_delay: 3,
+            input_delay: 2,
             test_mode: false,
             password: None,
             trusted_proxies: Vec::new(),

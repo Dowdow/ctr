@@ -39,6 +39,7 @@ const until = async (what, cond, ms) => {
 };
 const code = () => `T${Math.random().toString(36).slice(2, 5).toUpperCase().padEnd(3, '0')}`;
 const room = code();
+const FIRST_FRAME = 2; // sent by a page: the default input delay (server/src/config.rs)
 const input = (frame) => new Uint8Array([frame, 0, 0, 0, 1, 0, 0, 0, 0x80, 0x80, 0, 0]);
 const error = (ws, re) => ws.msgs.some((m) => m.t === 'error' && re.test(m.message));
 // a raw WebSocket handshake (headers of our choice, e.g. X-Forwarded-For); resolves with what the server sent back
@@ -123,10 +124,10 @@ await until(
 );
 if (host.msgs.find((m) => m.t === 'start').testMode !== false)
   fail('test mode is on (CTR_TEST_MODE): pages could use their test switches');
-guest.send(input(3));
+guest.send(input(FIRST_FRAME));
 await until(
   'race input relayed with the sender slot',
-  () => host.inputs.some((b) => b.length === 13 && b[0] === 1 && b[1] === 3),
+  () => host.inputs.some((b) => b.length === 13 && b[0] === 1 && b[1] === FIRST_FRAME),
   3000,
 );
 host.send(JSON.stringify({ t: 'start' }));
@@ -151,7 +152,7 @@ racer.send(JSON.stringify({ t: 'start' }));
 const loner = await join(code(), 'Loner', true);
 await until('loner welcome', () => loner.msgs.some((m) => m.t === 'welcome'), 3000);
 loner.send(JSON.stringify({ t: 'start' }));
-let frame = 3; // the first one a page sends: the input delay
+let frame = FIRST_FRAME;
 const keepRacing = setInterval(() => racer.send(input(frame++ & 0xff)), 1000);
 const stallStart = Date.now();
 const stalled = until(

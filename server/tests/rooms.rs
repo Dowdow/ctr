@@ -430,7 +430,11 @@ fn input(rooms: &mut Rooms, code: &str, who: &Client, frame: u8) {
 
 #[test]
 fn stalled_racer_is_the_one_behind() {
-    let config = Config::default();
+    // the first frame a page sends is 3
+    let config = Config {
+        input_delay: 3,
+        ..Config::default()
+    };
     let mut rooms = Rooms::default();
     let host = join(&mut rooms, &config, "1.1.1.1", "SLOW", "Host", true).unwrap();
     let mut guest = join(&mut rooms, &config, "2.2.2.2", "SLOW", "Guest", false).unwrap();
@@ -469,7 +473,11 @@ fn stalled_racer_is_the_one_behind() {
 
 #[test]
 fn racer_back_in_the_room_is_not_waited_for() {
-    let config = Config::default();
+    // the first frame a page sends is 3
+    let config = Config {
+        input_delay: 3,
+        ..Config::default()
+    };
     let mut rooms = Rooms::default();
     let mut host = join(&mut rooms, &config, "1.1.1.1", "BACK", "Host", true).unwrap();
     let guest = join(&mut rooms, &config, "2.2.2.2", "BACK", "Guest", false).unwrap();

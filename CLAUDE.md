@@ -121,9 +121,12 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   Behind a proxy, `TRUSTED_PROXIES` must be set: `X-Forwarded-For` from anyone else is never read (it can be faked).
 - Supply chain: base images pinned by digest, Actions by commit, dependabot weekly, `cargo deny` in `server-test`; CI
   pushes the very image it tested.
-- Networking: **deterministic lockstep** (pad inputs per frame), WebSocket relay, 3 frames of input delay
-  (`INPUT_DELAY`). Rollback (`native_savestate.c`) / WebRTC only if needed.
-- Measured with `LATENCY` (added each way; delay between players ≈ 2×), frames/s: 25 ms 30, 50 ms 30, 80 ms 24,
+- Networking: **deterministic lockstep** (pad inputs per frame), WebSocket relay, 2 frames of input delay
+  (`INPUT_DELAY`, 3 until 0.18.0: steering felt stiff). Rollback (`native_savestate.c`) / WebRTC only if needed.
+- Measured per `INPUT_DELAY` (2 pages, ping to the server): 1, 2 and 3 all smooth at 10 and 30 ms; at 50 ms, 1 has a few
+  hiccups, 2 none; with an unstable ping (15 ± 25 ms each way), 1 has 40 hiccups in 20 s, 2 none; at 100 ms, 2 runs at
+  25–27 frames/s (3: 30). The worst connection slows everyone.
+- Measured with 3 frames and `LATENCY` (added each way; delay between players ≈ 2×), frames/s: 25 ms 30, 50 ms 30, 80 ms 24,
   150 ms 12 (30, 20, 13, 8 without `TCP_NODELAY`). Up to ~100 ms between players the race runs at full speed; beyond,
   raise `INPUT_DELAY` or look at rollback.
 - Web main loop: **`-sASYNCIFY`** (JSPI not in every browser yet). Build flags, measured, and why no `CTR_INTERNAL`,

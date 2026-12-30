@@ -2,7 +2,7 @@
 // The engine calls frame()/waitFrame() once per race frame (WebNet_InstallRemotePads, src/web_lockstep.c); each client
 // sends its pad for frame + delay and plays frame N only once it has every human's pad for N (waitFrame blocks the
 // engine through asyncify). The server only relays: every client simulates the whole race, bots included.
-// The delay (frames of input delay, 3 = 100 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
+// The delay (frames of input delay, 2 = 67 ms at 30 fps) comes from the server (env INPUT_DELAY) in "start".
 const URL_PARAMS = new URLSearchParams(location.search); // read at load: the page then rewrites its URL (invite link)
 const NEUTRAL = [0, 0x8080] as Pad; // no button, sticks centred
 const GONE = [0x80000000, 0x8080] as Pad; // a human who left: neutral, flagged for the engine (WEBNET_GONE, src/web_net.c)
@@ -137,7 +137,7 @@ export const net = {
   /** true: the race has waited STUCK_AFTER for another player; false: it goes on */
   onStuck: null as ((stuck: boolean) => void) | null,
   // lockstep state, set by begin()
-  delay: 3,
+  delay: 2,
   /** room slot -> driver */
   driverOf: null as Map<number, number> | null,
   /** frame -> pad per driver */
@@ -242,7 +242,7 @@ export const net = {
   },
 
   // --- lockstep ---
-  begin(roster: RosterEntry[], delay = 3, testMode = false, cheats = 0, difficulty = 1) {
+  begin(roster: RosterEntry[], delay = 2, testMode = false, cheats = 0, difficulty = 1) {
     roster = roster.slice(0, MAX_HUMANS);
     this.delay = delay;
     this.testItems = testMode && URL_PARAMS.has('testitems');

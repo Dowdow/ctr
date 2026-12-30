@@ -88,7 +88,7 @@ services:
 |----------|---------|---------|
 | `TRUSTED_PROXIES` | unset | addresses or ranges of your reverse proxies, comma separated |
 | `SERVER_PASSWORD` | unset | asked once, before anything online; solo races stay open to anyone |
-| `INPUT_DELAY` | `3` | online input delay, 1–15 frames of 33 ms: raise it if races stutter |
+| `INPUT_DELAY` | `2` | online input delay, 1–15 frames of 33 ms: 1 if every ping stays under 40 ms, more if races stutter |
 | `MAX_ROOMS` | `64` | rooms open at the same time |
 | `MAX_ROOMS_PER_ADDRESS` | `4` | same, created from one address |
 | `PORT` | `8080` | port inside the container |

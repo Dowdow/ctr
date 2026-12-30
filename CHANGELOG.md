@@ -3,8 +3,10 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality.
 
-## Unreleased
+## 0.18.1 (2026-12-30)
 
+- Online, steering answers sooner: 67 ms instead of 100 (`INPUT_DELAY` is now 2 by default; 1 if every ping stays under
+  40 ms, 3 if races stutter).
 - Online, sounds: you no longer hear the other players' falls, jumps, hits, items and voices as if they were yours. The
   final lap and finish music follow your own race, not the leader's.
 - Online, fixed:
