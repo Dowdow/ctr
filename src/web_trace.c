@@ -1,5 +1,4 @@
 // Desync detection: the simulation snapshot, its hash every 30 frames, the ?trace snapshots.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
 
 #define WEBNET_SNAPSHOT_LEN (18 + 8 * 17)
 
@@ -14,7 +13,7 @@ internal u32 WebNet_ObstaclesHash(void)
 }
 
 // The simulation state every client must agree on: RNGs, pools, per-driver fields. Field order must match
-// TRACE_FIELDS in web/net.js. Fields that legitimately differ per client (audio flags, local HUD) are masked.
+// TRACE_FIELDS in web/src/engine/net.ts. Fields that legitimately differ per client (audio flags, local HUD) are masked.
 internal int WebNet_Snapshot(u32 v[WEBNET_SNAPSHOT_LEN])
 {
 	struct GameTracker *gt = GAME_TRACKER;
@@ -62,8 +61,7 @@ internal int WebNet_Snapshot(u32 v[WEBNET_SNAPSHOT_LEN])
 	return n;
 }
 
-// Desync check every 30 frames (web/net.js compares the players' hashes): FNV-1a over the whole snapshot, so a
-// difference in items, Wumpa fruit, RNGs or pools shows up too, not only once karts drive apart.
+// Every 30 frames: FNV-1a over the whole snapshot (compared by web/src/engine/net.ts).
 internal u32 WebNet_Hash(void)
 {
 	u32 v[WEBNET_SNAPSHOT_LEN], h = 2166136261u;

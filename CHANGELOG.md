@@ -5,7 +5,12 @@ Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested rel
 
 ## Unreleased
 
-- Dependencies: Node 22 → 26 for the checks and tests (images and `@types/node` 26.6.12); nothing served changes.
+- The page is rewritten in Vue, TypeScript and Tailwind, same look and same behaviour. `npm run dev` reloads it as you edit.
+- Unit tests of the page (Vitest, jsdom): home steps, rooms, cups, disc, pause menu.
+- The licenses and gamepad test pages moved to `/#/licenses` and `/#/pad-test`.
+- Oldest Safari: 16.4 (iOS 16.4).
+- "Could not reach the server." instead of an endless "Connecting…"; Host and Join can be tried again meanwhile.
+- Dependencies: Node 22 → 26 for the checks and tests (images and `@types/node` 26.6.12).
 
 ## 0.17.0 (2026-12-30)
 

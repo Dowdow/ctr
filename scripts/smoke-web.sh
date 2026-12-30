@@ -16,21 +16,21 @@
 # container's loopback, both ways): ping page<->server = 2x, input from one player to another = 2x
 set -eu
 cd "$(dirname "$0")/.."
-# The tests log every check and go on: "[test] ... OK" when it passed. A "[test]" line without OK fails the run, and so
-# do these (a line may hold several verdicts). Lines that only inform start with "[info]".
-FAIL_MARKERS='\[test\].*(FAILED|WRONG|DIFFER|TRACE DIFF|NOT SILENT)|DESYNC|\[crash\]|\[pageerror\]'
+# A "[test]" line without OK fails the run, and so do these (a line may hold several verdicts, and Vue only logs the
+# exceptions of its handlers and watchers). "[info]" lines only inform.
+FAIL_MARKERS='\[test\].*(FAILED|WRONG|DIFFER|TRACE DIFF|NOT SILENT)|DESYNC|\[crash\]|\[pageerror\]|\[error\] [A-Za-z]*Error:'
 
 TEST="${TEST:-smoke-web}"
 # seconds of racing: solo counts from the end of loading (15 s covers the flyover), net-web from the start
 SECS="${1:-$([ "$TEST" = smoke-web ] && echo 15 || echo 40)}"
-if [ -z "${SKIP_BUILD:-}" ]; then  # test-all.sh builds them once
+if [ -z "${SKIP_BUILD:-}" ]; then
   docker build -q --target prod -t ctr:web . >/dev/null
   docker build -q --target browser-test -t ctr:browser-test . >/dev/null  # Playwright + Mesa, built once
 fi
 LOG="out/$([ "$TEST" = smoke-web ] && echo web || echo net).log"
 mkdir -p out && rm -f "$LOG"  # a test that dies before writing its log must not leave the previous run's
 docker network create ctrnet >/dev/null 2>&1 || true
-docker compose down >/dev/null 2>&1 || true  # frees port 8080
+docker compose down >/dev/null 2>&1 || true
 docker rm -f ctr-web >/dev/null 2>&1 || true
 docker run -d --name ctr-web --network ctrnet -p 8080:8080 -e CTR_TEST_MODE=1 ctr:web >/dev/null  # test switches allowed
 if [ -n "${LATENCY:-}" ]; then
@@ -40,8 +40,7 @@ if [ -n "${LATENCY:-}" ]; then
 fi
 # the browser shares the server container's network: http://localhost is a secure origin (OPFS, remembered disc)
 docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e SCALE="${SCALE:-}" -e CHEATS="${CHEATS:-}" -e FINISH="${FINISH:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -e LATENCY="${LATENCY:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
-  ctr:browser-test sh -c "cp /t/$TEST.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
-# a check that logged a failure fails the run (the tests write it to their log and go on, to report every check)
+  ctr:browser-test sh -c "cp /t/*.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
 [ -s "$LOG" ] || { echo "FAILED: no $LOG (the test died before writing it)"; exit 1; }
 grep -q '^\[test\]' "$LOG" || { echo "FAILED: no check in $LOG"; exit 1; }
 if grep -E "$FAIL_MARKERS" "$LOG" || grep '^\[test\]' "$LOG" | grep -vw OK; then echo "FAILED: see $LOG"; exit 1; fi

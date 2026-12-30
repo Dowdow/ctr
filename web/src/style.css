@@ -1,0 +1,99 @@
+/* late-90s console menus: black outlines, bevels, hard shadows, no transparency except over the game */
+@import "tailwindcss";
+
+/* softened on purpose: saturated colours tired the eyes. static: touch-controls.css reads them */
+@theme static {
+  --color-page: #121a3e;
+  --color-box: #2c3d92;
+  --color-box-2: #213074;
+  --color-hi: #6b82d8;
+  --color-lo: #111838;
+  --color-cream: #f4eedc;
+  --color-muted: #b0bbe0;
+  --color-orange: #ec8226;
+  --color-yellow: #f2c94a;
+  --color-red: #c03a2c;
+  --color-ink: #0a0c18;
+  --color-error: #ff8a80;
+  --color-ok: #5fe07a;
+  --color-on-yellow: #2a1200;
+  --radius-box: 3px;
+  --radius-card: 4px;
+  --text-note: 0.85rem;
+  --text-heading: 1.35rem;
+  --font-sans: "Trebuchet MS", Verdana, system-ui, sans-serif;
+  --font-title: "Arial Black", "Trebuchet MS", sans-serif;
+  /* below: the panel goes under the game */
+  --breakpoint-wide: 1001px;
+  --breakpoint-phone: 601px;
+  --animate-blink: blink 1s ease-in-out infinite alternate;
+  @keyframes blink {
+    to {
+      opacity: 0.35;
+    }
+  }
+}
+
+/* body classes set by stores/game.ts */
+@custom-variant touch (body.touch &);
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+  body {
+    @apply overflow-hidden bg-page font-sans text-[15px]/normal font-semibold text-cream max-wide:overflow-auto;
+    background-image:
+      repeating-linear-gradient(135deg, transparent 0 22px, rgb(255 255 255 / 0.025) 22px 44px),
+      radial-gradient(circle at 30% 15%, #26368a 0%, var(--color-page) 70%);
+  }
+  body.touch.racing {
+    overflow: hidden;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-yellow);
+    outline-offset: 2px;
+  }
+}
+
+@utility title {
+  @apply font-title font-black tracking-[0.02em] text-yellow uppercase italic;
+  -webkit-text-stroke: 1px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 2px 2px 0 var(--color-ink);
+}
+
+@utility bevel {
+  border-color: var(--color-hi) var(--color-lo) var(--color-lo) var(--color-hi);
+}
+@utility bevel-in {
+  border-color: var(--color-lo) var(--color-hi) var(--color-hi) var(--color-lo);
+}
+@utility shadow-hard {
+  box-shadow:
+    0 0 0 2px var(--color-ink),
+    6px 6px 0 2px rgb(0 0 0 / 0.55);
+}
+
+@utility pixelated {
+  image-rendering: pixelated;
+}
+
+@utility checkered {
+  background: repeating-conic-gradient(#e8e2d0 0 25%, #1a1c26 0 50%) 0 0 / 24px 24px;
+}
+
+@utility field {
+  @apply min-w-0 rounded-box border-2 bg-lo px-[0.6rem] py-[0.4rem] text-cream outline-none disabled:opacity-65;
+  border-color: var(--color-ink) var(--color-hi) var(--color-hi) var(--color-ink);
+  &:focus {
+    border-color: var(--color-yellow);
+  }
+}
+
+/* label and control, aligned everywhere */
+@utility labelled {
+  @apply grid grid-cols-[5.5rem_1fr] items-center gap-4;
+}

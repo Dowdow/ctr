@@ -98,7 +98,7 @@ impl Rooms {
         tx: Sender<Message>,
         kick: Arc<Notify>,
     ) -> Result<u8, &'static str> {
-        // same rules as the page (web/lobby.js): codes of 4 letters or digits, names of 2 to 16 characters
+        // same rules as the page (web/src/stores/lobby.ts): codes of 4 letters or digits, names of 2 to 16 characters
         if code.len() != 4 {
             return Err("A room code has 4 letters or digits.");
         }

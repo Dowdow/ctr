@@ -1,7 +1,5 @@
-# Type check the page, build the prod image, run the server and net.js tests, then push that same image to the GitHub registry (ghcr.io/<owner>/<repo>).
-# Actions pinned by commit (version in the comment); .github/dependabot.yml proposes the updates.
+# Checks, prod image, server tests, then push of that same image to ghcr.io.
 # Two channels: push to main -> :edge + :sha-<commit> (testing); tag X.Y.Z (no "v") -> :X.Y.Z, :X.Y, :latest (releases).
-# No game data is involved (the image never contains any).
 name: Image
 
 on:
@@ -26,8 +24,7 @@ jobs:
         with:
           submodules: true
 
-      # types of the page and tests (tsconfig.json, tests/tsconfig.json), lint and format of both, CSS included (biome.json)
-      - name: Type check and lint
+      - name: Types, lint, page unit tests
         run: scripts/typecheck.sh
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -73,7 +70,7 @@ jobs:
           docker run -d --name ctr-web-pw --network ctrnet -e SERVER_PASSWORD=s3cret ctr:ci
           sleep 1
           docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:26-alpine node /t/server-web.mjs ws://ctr-web:8080 ws://ctr-web-pw:8080
-          docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:26-alpine node /t/net-unit.mjs /w/net.js
+          docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:26-alpine node /t/net-unit.mjs /w/src/engine
 
       - name: Server logs
         if: failure()

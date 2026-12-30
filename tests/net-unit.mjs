@@ -1,34 +1,26 @@
-// Unit test of the lockstep buffers in web/net.js and of the gamepad mapping in web/pads.js (same folder; no browser,
-// no server, no disc): net.js runs in a vm context with
-// just the globals it touches, the socket is a stub, inputs and messages are fed to net.onInput / net.onText.
-// Usage: node net-unit.mjs <path to web/net.js>   (Node >= 22). From the repo:
-//   docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:26-alpine node /t/net-unit.mjs /w/net.js
-// Exits at the first failed check ("FAIL ..."), else prints "all net.js checks passed".
-import fs from 'node:fs';
-import vm from 'node:vm';
-
+// Lockstep buffers (web/src/engine/net.ts) and gamepad mapping (pads.ts), without browser, server or disc.
+// Usage: node net-unit.mjs <path to web/src/engine>   (Node >= 24). From the repo:
+//   docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:26-alpine node /t/net-unit.mjs /w/src/engine
 const fail = (m) => {
   console.error(`FAIL ${m}`);
   process.exit(1);
 };
 const ok = (m) => console.log(`ok   ${m}`);
 
-const ctx = {
+const dir = process.argv[2] || '../web/src/engine';
+/** @type {any} */
+let pad; // the gamepad plugged in
+const page = {
   location: { search: '', protocol: 'http:', host: 'x' },
-  document: { hidden: false },
-  URLSearchParams,
-  console,
-  Map,
-  Uint32Array,
-  DataView,
-  ArrayBuffer,
-  Infinity,
-  WebSocket: { OPEN: 1 },
-  clearInterval,
+  document: { hidden: false, hasFocus: () => true },
+  navigator: { getGamepads: () => [pad] },
+  localStorage: { getItem: () => null },
+  addEventListener() {},
 };
-vm.createContext(ctx);
-vm.runInContext(`${fs.readFileSync(process.argv[2] || 'web/net.js', 'utf8')}\nglobalThis.net = net;`, ctx);
-const { net } = ctx;
+for (const [name, value] of Object.entries(page))
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+const { net } = await import(`${dir}/net.ts`);
+const { pads } = await import(`${dir}/pads.ts`);
 // a relayed input: [slot][frame u32][buttons u32][sticks u32], little endian
 const relayed = (slot, frame, buttons) => {
   const dv = new DataView(new ArrayBuffer(13));
@@ -128,7 +120,7 @@ net.begin(
   ],
   3,
 );
-ctx.document.hidden = true;
+page.document.hidden = true;
 if (!net.hiddenRace()) fail('hidden during a race with another human: not seen');
 net.end();
 if (net.hiddenRace()) fail('hidden in the room after a race: still taken for a race');
@@ -161,6 +153,7 @@ ok('desync and trace differences detected');
 // connection lost while the engine waits for a frame: the race goes on without the others
 net.begin(two, 3);
 for (let f = 0; f < 3; f++) net.frame(f, 0, 0x8080);
+/** @type {any} */
 let got;
 net.waitFrame(3).then((v) => {
   got = v;
@@ -170,29 +163,17 @@ await new Promise((r) => setTimeout(r, 0));
 if (got?.[2] >>> 0 !== 0x80000000) fail('race stuck after losing the connection');
 ok('connection lost while waiting: the race goes on');
 
-// gamepads (web/pads.js): what the engine receives for a pad's raw buttons and axes
-let pad;
-const web = (process.argv[2] || 'web/net.js').replace(/net\.js$/, '');
-const pageCtx = {
-  navigator: { getGamepads: () => [pad] },
-  document: { hasFocus: () => true },
-  localStorage: { getItem: () => null },
-  addEventListener() {},
-  console,
-};
-vm.createContext(pageCtx);
-const padSources = ['pad-profiles.js', 'pads.js'].map((f) => fs.readFileSync(web + f, 'utf8')).join('\n');
-vm.runInContext(`${padSources}\nglobalThis.pads = pads;`, pageCtx);
+// gamepads (pads.ts): what the engine receives for a pad's raw buttons and axes
 function expectPad(what, id, mapping, button, axes, buttons, stickX) {
   const pressed = (i) => ({ pressed: i === button, value: 0 });
   pad = { id, mapping, axes, connected: true, index: 0, buttons: Array.from({ length: 17 }, (_, i) => pressed(i)) };
-  const [held, sticks] = pageCtx.pads.read(1);
+  const [held, sticks] = pads.read(1);
   if ((held & 0xffff) !== buttons || (sticks & 0xff) !== stickX)
     fail(`${what}: buttons ${(held & 0xffff).toString(16)}, stick ${sticks & 0xff}`);
 }
 expectPad('standard pad, drifting stick', 'Std', 'standard', 0, [0.1, 0, 0, 0], 0x4000, 0x80);
 expectPad('worn stick', 'Std', 'standard', -1, [0.9, 0, 0, 0], 0, 255);
-const POWERA = 'PowerA (Vendor: 20d6 Product: a713)'; // web/pad-profiles.js: d-pad as a hat on axis 9
+const POWERA = 'PowerA (Vendor: 20d6 Product: a713)'; // pad-profiles.ts: d-pad as a hat on axis 9
 const hat = (v) => [0, 0, 0, 0, 0, 0, 0, 0, 0, v];
 expectPad('profile button', POWERA, '', 1, hat(1.28), 0x4000, 0x80);
 expectPad('hat up', POWERA, '', -1, hat(-1), 0x10, 0x80);
@@ -210,9 +191,9 @@ pad.vibrationActuator = {
   playEffect: (_, e) => effect([e.weakMagnitude, e.strongMagnitude]),
   reset: () => effect('reset'),
 };
-pageCtx.pads.rumble(255, 255);
+pads.rumble(255, 255);
 if (effects.length) fail('rumble while the option is off (default)');
-pageCtx.pads.rumbleLevel = 0.5;
+pads.rumbleLevel = 0.5;
 for (const motors of [
   [0, 0],
   [255, 0],
@@ -220,10 +201,10 @@ for (const motors of [
   [0, 0],
   [0, 0],
 ])
-  pageCtx.pads.rumble(...motors);
+  pads.rumble(...motors);
 if (JSON.stringify(effects) !== '[[0.5,0],[0,0.5],"reset"]') fail(`rumble: ${JSON.stringify(effects)}`);
-pageCtx.document.hasFocus = () => false;
-pageCtx.pads.rumble(255, 255);
+page.document.hasFocus = () => false;
+pads.rumble(255, 255);
 if (effects.length !== 3) fail('rumble in a page without focus');
 ok('rumble: off by default, strength, small and big motors, stop, focus');
 console.log('all net.js checks passed');

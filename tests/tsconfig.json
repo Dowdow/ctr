@@ -1,12 +1,9 @@
 {
-  // Type check of the tests: scripts/typecheck.sh. Their page.evaluate callbacks run in the page: its globals (net,
-  // pads, Module) come from web/. Looser than the page's (../tsconfig.json): no annotation on every small callback,
-  // and an element missing from the page fails the test by itself.
+  // Looser than the page's: a missing element fails the test by itself.
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "noImplicitAny": false, "strictNullChecks": false,
-    "moduleDetection": "legacy", // web/*.js share their globals (no import / export)
+    "allowJs": true, "checkJs": true, "strict": false, "noImplicitAny": false, "strictNullChecks": false,
     "types": ["node"]
   },
-  "include": ["*.mjs", "globals.d.ts", "../web/*.js", "../web/types.d.ts"]
+  "include": ["*.mjs", "globals.d.ts", "../web/src/engine.d.ts"]
 }

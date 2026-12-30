@@ -1,7 +1,5 @@
-// Solo browser test (headless Chromium): disc picked and remembered (OPFS), boot, lobby and room (accessibility, icons,
-// stats, carousel, narrow and fullscreen layouts), then a solo race: render scale, disc read in chunks, responsive canvas,
-// frame rate, keyboard, hidden tab sound, idle cursor, touch controls. Every check logs a "[test] ... OK" line to
-// <out>/web.log (with the page console) and goes on; screenshots web-*.png.
+// Solo browser test: disc, boot, lobby, layouts, then a race. Logs one "[test] ... OK" line per check to <out>/web.log
+// and goes on; screenshots web-*.png.
 // Usage: [CHARACTER=n] [TRACK=n] [CUP=n] [SCALE=n] [CHROME_GL=gl] scripts/smoke-web.sh [seconds of racing, 15]
 //   (runs: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
 // CUP=n plays solo arcade cup n with ?testfinish instead of the race checks (it needs no server test mode in solo).
@@ -9,6 +7,7 @@
 import fs from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
+import { pageGlobals } from './page-globals.mjs';
 
 // Waits (up to 5 s) until cond holds in the page; the check after it logs OK or FAILED either way.
 // Fixed waits are left only where a duration is the point: driving, frame rate windows, keys held across engine frames,
@@ -38,7 +37,7 @@ async function accessible(pg, what) {
 }
 
 const [baseUrl, bin, secs = '30', out = '/out'] = process.argv.slice(2);
-const url = baseUrl + (process.env.SCALE ? `?scale=${process.env.SCALE}` : ''); // SCALE: internal resolution limit
+const url = baseUrl + (process.env.SCALE ? `?scale=${process.env.SCALE}` : '');
 // CHROME_GL=gl -> ANGLE on OpenGL (Mesa llvmpipe), closer to a real GPU than SwiftShader (default)
 const gl =
   process.env.CHROME_GL === 'gl'
@@ -49,6 +48,7 @@ const browser = await chromium.launchPersistentContext('/tmp/profile', {
   viewport: { width: 1280, height: 960 },
   args: ['--use-gl=angle', ...gl, '--js-flags=--max-old-space-size=4096'],
 });
+await pageGlobals(browser);
 const page = await browser.newPage();
 const log = [];
 // a test that throws still leaves its log
@@ -58,8 +58,7 @@ page.on('pageerror', (e) => log.push(`[pageerror] ${e.message}\n${e.stack}`));
 await page.goto(url);
 await page.setInputFiles('#disc', bin);
 await page.waitForFunction(() => !$('start').disabled, null, { timeout: 60000 });
-// the disc is remembered in the browser (OPFS): a new tab can start without picking it again
-// wait until the stored copy is complete (Forget shows as soon as a disc is picked, before the copy is written)
+// wait until the stored copy is complete: Forget shows as soon as a disc is picked, before the copy is written
 const stored = async (pg) => {
   for (let i = 0; i < 240; i++) {
     // up to 2 min; page.evaluate awaits the promise (waitForFunction may not)
@@ -88,7 +87,7 @@ await tab.goto(url);
 const remembered = await tab
   .waitForFunction(() => !$('start').disabled && /Remembered/.test($('status').textContent), null, { timeout: 60000 })
   .then(
-    async () => (await tab.evaluate(() => disc.size)) === (await page.evaluate(() => disc.size)),
+    async () => (await tab.textContent('#status')).split('—')[1] === (await page.textContent('#status')).split('—')[1],
     () => false,
   ); // whole file
 log.push(`[test] disc remembered: ${remembered ? 'OK' : 'FAILED'}`);
@@ -114,6 +113,28 @@ const unreadable = await tab
   );
 log.push(`[test] forgotten disc at Start: ${unreadable && (await tab.isVisible('#setup')) ? 'OK' : 'FAILED'}`);
 await tab.close();
+// the pages around the game
+for (const [hash, title] of [
+  ['#/licenses', 'Licenses'],
+  ['#/pad-test', 'Gamepad test'],
+]) {
+  const around = await browser.newPage();
+  await around.goto(url + hash);
+  const seen = await around.textContent('h1', { timeout: 10000 }).catch(() => 'nothing');
+  log.push(`[test] page ${hash}: ${seen === title ? 'OK' : `FAILED (${seen})`}`);
+  await accessible(around, title);
+  await around.close();
+}
+// a server with a password (faked), none saved: asked for as soon as the page loads, without an error
+const asked = await browser.newPage();
+await asked.routeWebSocket(/\/ws\?/, (ws) =>
+  ws.onMessage(() => ws.send(JSON.stringify({ t: 'error', message: 'Wrong server password.', password: true }))),
+);
+await asked.goto(url);
+await settle(asked, () => !$('locked').hidden);
+const askedFor = await asked.evaluate(() => !$('locked').hidden && $('home-note').textContent === '');
+log.push(`[test] server password asked at load: ${askedFor ? 'OK' : 'FAILED'}`);
+await asked.close();
 await page.setInputFiles('#disc', bin); // remembered again
 await stored(page);
 // start from the remembered copy, like a returning player: the engine reads it from the browser's storage all along
@@ -163,10 +184,15 @@ log.push(
 );
 // lobby icons decoded from the main menu level's VRAM at boot (src/web_icons.c): every character portrait and arcade
 // track thumbnail
-const lobbyIcons = await page.evaluate(() => [
-  icons.character.filter(Boolean).length,
-  icons.track.filter(Boolean).length,
-]);
+const lobbyIcons = await page.evaluate(async () => {
+  const tracks = new Set(); // one shown at a time: a full turn of the carousel, back to the first
+  for (let i = 0; i < 18; i++) {
+    $('track-next').click();
+    await rendered();
+    if ($('track-img')) tracks.add($('track-img').src);
+  }
+  return [document.querySelectorAll('#characters img').length, tracks.size];
+});
 log.push(
   `[test] lobby icons: ${lobbyIcons[0]} characters, ${lobbyIcons[1]} tracks${lobbyIcons[0] === 16 && lobbyIcons[1] === 18 ? ' OK' : ' WRONG'}`,
 );
@@ -192,7 +218,7 @@ log.push(
 );
 await accessible(page, 'lobby');
 await page.screenshot({ path: `${out}/web-lobby.png` });
-// home, one step at a time (web/lobby.js), as on a server with a password (the server's answer is faked here,
+// home, one step at a time (web/src/stores/lobby.ts), as on a server with a password (the server's answer is faked here,
 // tests/server-web.mjs checks the real one)
 const shown = async () => {
   const ids = ['locked', 'online', 'choice', 'join-step'];
@@ -203,7 +229,7 @@ const steps = [await shown()];
 await page.evaluate(() => {
   net.check = async (given) =>
     given === 's3cret' ? { t: 'unlocked' } : { t: 'error', message: 'Wrong server password.', password: true };
-  return unlock('');
+  net.onError('', true); // refused for the password: the home asks for it
 });
 steps.push(await shown());
 await accessible(page, 'server password');
@@ -300,7 +326,7 @@ log.push(
 );
 await page.setViewportSize({ width: 1280, height: 960 });
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
-// the track select is hidden behind the carousel (web/lobby.js): set it as the carousel does
+// the track select is hidden behind the carousel (web/src/stores/lobby.ts): set it as the carousel does
 const pickTrack = (pg, t) =>
   pg.evaluate((t) => {
     const s = $('track');
@@ -319,7 +345,17 @@ log.push(
 // character stats (src/web_icons.c, from the engine's own table): the picked character's, another's on hover,
 // back to the picked one when the mouse leaves the grid; the "Rendering" label clear of its select
 const statBars = () => page.evaluate(() => ['speed', 'accel', 'turn'].map((k) => $(`stat-${k}`).value).join(','));
-const statsSeen = { count: await page.evaluate(() => charStats.filter(Boolean).length), picked: await statBars() };
+const statsSeen = { picked: await statBars(), count: 0 };
+statsSeen.count = await page.evaluate(async () => {
+  let count = 0;
+  for (const b of document.querySelectorAll('#characters button')) {
+    b.dispatchEvent(new MouseEvent('mouseenter'));
+    await rendered();
+    if ($('stat-speed').value) count++;
+  }
+  $('characters').dispatchEvent(new MouseEvent('mouseleave'));
+  return count;
+});
 await page.hover('#characters button:nth-child(3)');
 statsSeen.hovered = await statBars();
 await page.mouse.move(0, 0);
@@ -340,7 +376,7 @@ if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Numb
 await accessible(page, 'room');
 await page.screenshot({ path: `${out}/web-solo-room.png` });
 log.push(
-  `[info] solo race, character ${await page.evaluate(() => soloCharacter)}, track ${await page.inputValue('#track')}`,
+  `[info] solo race, character ${await page.textContent('#characters .mine')}, track ${await page.inputValue('#track')}`,
 );
 if (process.env.CUP) {
   // CUP=n (1-4): solo arcade cup, the engine's own. ?testfinish ends each race at the first line crossing; ↑ (✕) drives
@@ -385,7 +421,7 @@ if (process.env.CUP) {
   process.exit(0);
 }
 await page.click('#go');
-// the race is loaded (the page's loading screen goes away, web/race.js), then <seconds> of racing (flyover included)
+// the race is loaded (the page's loading screen goes away, web/src/components/race), then <seconds> of racing (flyover included)
 await page.waitForSelector('#loading', { state: 'hidden', timeout: 90000 });
 log.push('[test] race loaded: OK');
 // internal resolution: 3 times the PSX one for the ~570 px high picture of this window (src/web_platform.c)
@@ -420,10 +456,8 @@ log.push(
   `[test] rendering setting: scale ${original[0]}, remembered ${original[1]}${original[0] === 1 && original[1] === '1' ? ' OK' : ' WRONG'}`,
 );
 await page.screenshot({ path: `${out}/web-original.png` });
-// the disc is read by chunks from its File (src/web_disc.c), not held in the page's memory (the whole ~600 MB before)
-// measured through CDP, exact: ArrayBuffer bytes (V8's backingStorageSize: disc chunks, file reads, MEMFS files; not
-// the wasm memory) must stay far below one disc. performance.memory, used before, is rounded to ~6% steps, cached, and
-// counted the 128 MB wasm memory or not depending on the browser and Emscripten versions (159 → 30 MB with Emscripten 7).
+// the disc is read by chunks (src/web_disc.c). Measured through CDP: ArrayBuffer bytes must stay far below one disc;
+// performance.memory is rounded, cached, and may count the wasm memory.
 const memCdp = await page.context().newCDPSession(page);
 const heapUsage = await memCdp.send('Runtime.getHeapUsage');
 await memCdp.detach();
@@ -469,7 +503,7 @@ for (let t = 5; t <= Number(secs); t += 5) {
 }
 await page.screenshot({ path: `${out}/web.png` });
 // responsive page: at each window size the canvas pixels match its CSS size and the engine draws into that size
-// (SDL resize events sent by web/lobby.js); narrow windows put the panel below the 4:3 game screen
+// (SDL resize events sent by web/src/stores/lobby.ts); narrow windows put the panel below the 4:3 game screen
 const sizes = [];
 // first at the size the page loaded with: SDL ignores a resize to the size it already has (src/web_platform.c)
 for (const size of [null, [1600, 900], [900, 1200], [500, 900], [1280, 960]]) {
@@ -498,14 +532,14 @@ log.push(
   `[test] responsive: ${sized ? 'OK' : 'FAILED'} (${sizes.map((s) => `css ${s.css} canvas ${s.pixels} engine ${s.engine}${s.below ? ' panel below' : ''}`).join('; ')})`,
 );
 await page.screenshot({ path: `${out}/web-responsive.png` });
-// frame rate counter over the game (web/race.js): the engine at full speed runs 30 frames/s
+// frame rate counter over the game (web/src/components/race): the engine at full speed runs 30 frames/s
 // (its best second within 10: the first ones follow five resizes and a screenshot)
 await settle(page, () => Number($('stats').textContent.match(/^(\d+) fps$/)?.[1]) >= 20, 10000);
 const stats = await page.textContent('#stats');
 log.push(
   `[test] stats "${stats}": ${(await page.isVisible('#stats')) && Number(stats.match(/^(\d+) fps$/)?.[1]) >= 20 ? 'OK' : 'FAILED'}`,
 );
-// keyboard (web/pads.js): Esc pauses (driving keys), then Enter confirms "Resume" (menu keys). The Esc that opened the
+// keyboard (web/src/engine/pads.ts): Esc pauses (driving keys), then Enter confirms "Resume" (menu keys). The Esc that opened the
 // menu is still held when the keys switch to the menu layout: it must not act there.
 const hold = async (key) => {
   await page.keyboard.down(key);
@@ -534,8 +568,8 @@ log.push(`[test] driving keys: ${(held & 0x4c00) === 0x4c00 ? 'OK' : `FAILED (bu
 const before = log.length;
 for (const key of ['F1', 'F8']) await page.keyboard.press(key);
 await page.waitForTimeout(1000);
-// hidden tab in solo: sound muted (the music would hang on held notes at ~1 frame/s), back when shown again.
-// Also checks that SDL's audio context is still where web/race.js looks for it (Module.SDL3.audioContext).
+// hidden tab in solo: sound muted, back when shown again. Also checks that SDL's audio context is still where
+// web/src/engine/audio.ts looks for it.
 const audioState = () => page.evaluate(() => Module.SDL3?.audioContext?.state ?? 'no context');
 const setHidden = (h) =>
   page.evaluate((h) => {
@@ -551,7 +585,7 @@ const shownSound = await audioState();
 log.push(
   `[test] hidden tab sound: ${hiddenSound === 'suspended' && shownSound === 'running' ? 'muted, then back OK' : `FAILED (hidden ${hiddenSound}, shown ${shownSound})`}`,
 );
-// a still mouse over the game hides its cursor during a race (web/controls.js), back at the next move
+// a still mouse over the game hides its cursor during a race (web/src/components/race), back at the next move
 const cursor = () => page.evaluate(() => getComputedStyle($('canvas')).cursor);
 const box = await page.locator('#canvas').boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -564,7 +598,7 @@ log.push(
   `[test] idle cursor: ${cursorMoving} → ${cursorStill} → ${cursorBack}${cursorMoving !== 'none' && cursorStill === 'none' && cursorBack !== 'none' ? ' OK' : ' WRONG'}`,
 );
 // touch controls: hidden without a touch screen, shown after a touch, buttons and steering reach the first pad
-const touch = await page.evaluate(() => {
+const touch = await page.evaluate(async () => {
   const shown = () => getComputedStyle($('touch')).display !== 'none';
   const before = shown();
   /** @param {Element} el @param {string} type @param {number} x @param {number} y */
@@ -581,6 +615,7 @@ const touch = await page.evaluate(() => {
     );
   ev(document.body, 'pointerdown', 0, 0, 1);
   ev(document.body, 'pointerup', 0, 0, 1);
+  await rendered();
   const after = shown();
   const column = document.querySelector('#controls th.col:last-child')?.textContent;
   const btn = (a) => document.querySelector(`#touch [data-action="${a}"]`);
@@ -736,7 +771,7 @@ await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 log.push(
   `[test] touch stick no scroll: ${stickScroll === 0 && controlScroll > 0 ? 'OK' : `FAILED (stick ${stickScroll} px, control ${controlScroll} px)`}`,
 );
-// emulation off made this a mouse screen again (live, web/controls.js): a touch makes it a touch screen
+// emulation off made this a mouse screen again (live, web/src/components/race): a touch makes it a touch screen
 await settle(page, () => !document.body.classList.contains('touch')); // the media query change comes asynchronously
 await page.evaluate(() => {
   for (const type of ['pointerdown', 'pointerup'])
@@ -745,18 +780,19 @@ await page.evaluate(() => {
 await page.setViewportSize({ width: 900, height: 700 }); // a landscape tablet
 await settle(page, resized);
 await page.screenshot({ path: `${out}/web-touch.png` });
-await settle(page, () => $('touch').classList.contains('faded'), 8000); // then they fade out
-const faded = await page.evaluate(() => $('touch').classList.contains('faded'));
+await settle(page, () => $('touch').dataset.faded === 'true', 8000); // then they fade out
+const faded = await page.evaluate(() => $('touch').dataset.faded === 'true');
 await page.screenshot({ path: `${out}/web-touch-faded.png` });
 // a gamepad used on a touch screen (a phone with a Bluetooth pad): the on-screen controls hide (body.pad-active), the
 // panel keeps its Touch column, the controls are back at the next touch
-const padOnTouch = await page.evaluate(() => {
+const padOnTouch = await page.evaluate(async () => {
   const shown = () => getComputedStyle($('touch')).display !== 'none';
   const column = () => document.querySelector('#controls th.col:last-child')?.textContent;
   const ev = (type) =>
     document.body.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', bubbles: true }));
   ev('pointerdown'); // touch emulation is off by now: a touch makes this a touch screen again
   ev('pointerup');
+  await rendered();
   const before = shown() && column() === 'Touch';
   const fake = {
     id: 'Fake pad (Vendor: 045e Product: 028e)',
@@ -773,9 +809,11 @@ const padOnTouch = await page.evaluate(() => {
   navigator.getGamepads = getGamepads;
   document.hasFocus = hasFocus;
   pads.read(1);
+  await rendered();
   const padMode = !shown() && column() === 'Touch'; // the controls hide, the panel stays the touch screen's
   ev('pointerdown');
   ev('pointerup');
+  await rendered();
   // no fullscreen (iPhone Safari): the mute button takes the fullscreen button's place
   const full = $('fullscreen');
   const place = full.getBoundingClientRect().left;

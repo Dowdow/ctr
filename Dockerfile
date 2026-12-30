@@ -1,8 +1,6 @@
 # syntax=docker/dockerfile:1
-# Base images pinned by digest (tag kept for reading); .github/dependabot.yml proposes the updates.
-# Upstream (submodule) is never modified: copy it, apply patches/, then build.
 
-# --- Sources: upstream + our patches ---------------------------------------------
+# --- Upstream + our patches ---
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS sources
 RUN apt-get update && apt-get install -y --no-install-recommends patch && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
@@ -54,21 +52,30 @@ WORKDIR /server
 COPY server/ ./
 RUN cargo build --release --locked && cargo about generate --locked about.hbs -o rust-crates.txt
 
-# --- Final image (dev and prod): server + page + wasm, no game data --------------
+# --- Page (Vue, TypeScript, Tailwind -> static files) ------------------------------
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS page-build
+WORKDIR /page
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund --silent
+COPY vite.config.ts tsconfig.json ./
+COPY web/ ./web/
+RUN npm run build
+
+# --- Final image: server + page + wasm, no game data ---
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS prod
 WORKDIR /app
 COPY --from=server-build /server/target/release/ctr-server /usr/local/bin/
-COPY web/ ./public/
+COPY --from=page-build /page/dist/ ./public/
 COPY --from=web-build /work/build/ctr_web.js /work/build/ctr_web.wasm ./public/
-# license notices served at /licenses/ (web/licenses/index.html lists them)
 COPY LICENSE ./public/licenses/LICENSE-GPL-3.0.txt
 COPY --from=sources /src/THIRD_PARTY_NOTICES.md ./public/licenses/ctr-native-THIRD_PARTY_NOTICES.md
 COPY --from=server-build /server/rust-crates.txt ./public/licenses/
-# build id = hash of what the browser loads (page + engine): clients from another build are refused by the server
-# (net.js sends it as `v`, the server reads ./version). wasm and js pre-gzipped, served as is by the server.
-RUN v=$(cat public/*.js public/*.html public/*.css public/ctr_web.wasm | sha256sum | cut -c1-12) \
- && sed -i "s/__BUILD__/$v/" public/net.js && echo "$v" > version \
- && gzip -k -9 public/ctr_web.wasm public/ctr_web.js
+COPY --from=page-build /page/node_modules/vue/LICENSE ./public/licenses/LICENSE-vue.txt
+COPY --from=page-build /page/node_modules/tailwindcss/LICENSE ./public/licenses/LICENSE-tailwindcss.txt
+# build id = hash of what the browser loads: the server refuses pages from another build (web/src/engine/net.ts)
+RUN v=$(cat public/index.html public/assets/* public/ctr_web.js public/ctr_web.wasm | sha256sum | cut -c1-12) \
+ && sed -i "s/__BUILD__/$v/" public/index.html && echo "$v" > version \
+ && gzip -k -9 public/ctr_web.wasm public/ctr_web.js public/assets/*
 EXPOSE 8080
 # writes nothing at run time: also runs with read_only, cap_drop: ALL, no-new-privileges (README compose)
 USER nobody

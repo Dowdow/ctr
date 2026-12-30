@@ -1,8 +1,6 @@
 // Humans vs views (src/web_humans.h, patch 011): rules count every human, sounds and HUD the local one.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
 
-// --- Humans vs views (src/web_humans.h, patch 011) ---------------------------------------------
-// Offline every function returns the original expression; online (more than one human):
+// Offline every function returns the original expression.
 global_variable struct RngDeadCoedState g_menuRng; // menus are per client: they must not advance advRng
 
 static int WebHumans_Count(struct GameTracker *gt)

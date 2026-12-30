@@ -79,7 +79,7 @@ git -C upstream diff <old> <new> -- game                                # skim t
 Look for: window, cursor, keyboard and pad handling (the page does that here), new developer keys, and every upstream
 **bug fix**, asking what the bug did online. `ca5d8570c` applied without a hunk to redo, and its diff showed two things
 no patch or test reported:
-- `Platform_UpdateCursorVisibility` now always hides the cursor: the page has to override it (`web/style.css`);
+- `Platform_UpdateCursorVisibility` now always hides the cursor: the page has to override it (`web/src/style.css`);
 - a snowball fix revealed that pool items keep the bytes of earlier races, which differ per client: a desync risk that
   was there from the start (`WebNet_ClearFreeItems`, `src/web_online.c`).
 

@@ -1,11 +1,9 @@
 // Each frame (patch 008): the lockstep pads installed for every human, the online menu, end of race, test switches.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
 
-global_variable u32 g_webFrames; // game frames since start, solo too: the page's frame rate counter (WebRace_Frames)
-global_variable int g_netResultSent; // finish order of this race given to the page (WebNet_JsResult)
-global_variable int g_soloTestFinishDone; // ?testfinish applied to this solo race
-global_variable int g_webWasLoading;      // a level was loading last frame
-// A level finished loading: the page removes its loading screen (web/race.js), no polling.
+global_variable u32 g_webFrames; // game frames since start, solo too
+global_variable int g_netResultSent; // finish order already given to the page
+global_variable int g_soloTestFinishDone;
+global_variable int g_webWasLoading;
 EM_JS(void, WebRace_JsLoaded, (void), { Module.ctrLoaded?.(); });
 // Pad 0's motors this frame, as a DualShock gets them: small (0 = off), big (0-255). Read here and not from PadSetAct,
 // which the engine calls once, when a pad connects (the PSX library then keeps reading its buffer).
@@ -76,9 +74,8 @@ internal void WebNet_StartLockstep(struct GameTracker *gt)
 	gt->elapsedEventTime = 0;
 }
 
-// Sends our pad for frame + delay (web/net.js; the delay comes from the server, env INPUT_DELAY, 3 frames by
-// default; neutral while the page's online menu is open) and gets every human's pad for this frame into g_netPads,
-// waiting for it (asyncify) if needed.
+// Sends our pad for frame + delay (neutral while the online menu is open), then waits for every human's pad for this
+// frame (asyncify).
 internal void WebNet_ExchangePads(struct GamepadSystem *gs)
 {
 	struct GamepadBuffer *local = &gs->gamepad[0];
@@ -87,7 +84,7 @@ internal void WebNet_ExchangePads(struct GamepadSystem *gs)
 	g_netLocalPrev = localHeld;
 	if (menu != WEBNET_MENU_CLOSED)
 		localHeld = 0, sticks = 0x8080;
-	if (menu == WEBNET_MENU_QUIT) // the others see us gone (web/net.js); this frame still runs, with neutral inputs
+	if (menu == WEBNET_MENU_QUIT) // the others see us gone (web/src/engine/net.ts); this frame still runs, with neutral inputs
 	{
 		mainMenuState = MAIN_MENU_TITLE;
 		MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
@@ -166,7 +163,7 @@ internal void WebNet_EndOfRace(struct GameTracker *gt)
 	}
 }
 
-// Tests only (server with CTR_TEST_MODE=1, web/net.js): ?testfinish, ?testitems.
+// Tests only (server with CTR_TEST_MODE=1, web/src/engine/net.ts): ?testfinish, ?testitems.
 internal void WebNet_TestSwitches(struct GameTracker *gt)
 {
 	if (WebNet_JsTestFinish() && g_netFrame == 0)
@@ -189,9 +186,7 @@ internal void WebNet_TestSwitches(struct GameTracker *gt)
 	}
 }
 
-// Once per game frame, right after the engine decoded the local pads (patch 008, MainMain.c): page bookkeeping
-// (frame counter, loading screen, volume, main menu behind the lobby), then during an online race every human's
-// pad replaced with the lockstep inputs for this frame.
+// Once per game frame, right after the engine decoded the local pads (patch 008, MainMain.c).
 internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;

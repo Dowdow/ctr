@@ -15,7 +15,7 @@ pub const MAX_PLAYERS: u8 = 8;
 pub const INPUT_LEN: usize = 12;
 /// Characters 0..15, any of them online (the web engine loads each human's model).
 pub const CHARACTERS: u8 = 16;
-/// Arcade cups (engine table `ArcadeCups`, upstream game/LOAD/LOAD_Level.c), same list in web/lobby.js: Wumpa, Crystal,
+/// Arcade cups (engine table `ArcadeCups`, upstream game/LOAD/LOAD_Level.c), same list in web/src/stores/lobby.ts: Wumpa, Crystal,
 /// Nitro, Crash. Room setting `cup` = 1..4 (0 = single race).
 pub const CUPS: [[u8; 4]; 4] = [[3, 4, 2, 14], [6, 0, 1, 8], [9, 5, 10, 15], [12, 11, 7, 16]];
 /// Cheats the host may pick (engine `gameMode2` bits, include/namespace_Main.h): Max Wumpa, infinite masks /
@@ -258,7 +258,7 @@ impl Room {
 
     /// A race input from `slot`, relayed to the others with the sender's slot in front. Only from players in the
     /// race: someone who joined since (maybe in a slot freed during it) has no kart there. Frames come one by one
-    /// (web/net.js, `frame`): any other number is ignored, or a racer could claim a frame far ahead, stop, and have
+    /// (web/src/engine/net.ts, `frame`): any other number is ignored, or a racer could claim a frame far ahead, stop, and have
     /// the ones waiting for it dropped in its place (`stalled`).
     pub fn relay_input(&mut self, slot: u8, data: &[u8]) {
         if data.len() != INPUT_LEN {

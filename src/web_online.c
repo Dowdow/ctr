@@ -1,6 +1,4 @@
-// Online race setup and fixes: character models, driver birth resets, fixed frame time, HUD simulation for the
-// other humans, a departed human handed to the AI, the HUD thread.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
+// Online race setup: character models, birth resets, fixed frame time, HUD, a departed human handed to the AI.
 
 // 1P arcade model load (patch 013): the pack of driver 0's character holds it plus 7 others (LOAD_Robots1P). Online,
 // queue the model of each human's character the pack lacks into the extra model slots (found by name at birth,

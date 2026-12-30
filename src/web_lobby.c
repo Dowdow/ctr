@@ -1,5 +1,4 @@
 // The main menu behind the HTML lobby: level loads redirected, race start from the page, volume, exports to the page.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
 
 internal s16 WebRace_OnLevelLoad(s16 levelID)
 {
@@ -16,8 +15,7 @@ internal s16 WebRace_OnLevelLoad(s16 levelID)
 	return MAIN_MENU_LEVEL;
 }
 
-// Volume from the page (lobby slider and mute button, web/race.js): percent of the engine's default volumes (the
-// original options menu's sliders, HOWL_Load.c), applied at the next frame.
+// Volume from the page: percent of the engine's defaults (HOWL_Load.c), applied at the next frame.
 static int g_webVolume = 100, g_webVolumeApplied = -1;
 EMSCRIPTEN_KEEPALIVE void WebRace_SetVolume(int percent)
 {
@@ -39,8 +37,8 @@ internal void WebRace_ApplyVolume(void)
 	SpuSetCommonCDVolume(xa, xa);
 }
 
-// Set by the page's "Start race" (web/lobby.js), read by WebRace_MenuFrame: track | character << 8 | laps << 16 |
-// cup << 24 (cup: 0 = single race, 1..4 = arcade cup, solo only: online cups are run by the room); -1 = none.
+// Race picked in the page, read by WebRace_MenuFrame: track | character << 8 | laps << 16 | cup << 24 (0 = single race,
+// 1..4 = arcade cup, solo only); -1 = none.
 static int g_webStartConfig = -1;
 static int g_webLobbyShown;
 EMSCRIPTEN_KEEPALIVE void WebRace_Start(int config)
@@ -94,9 +92,8 @@ internal void WebRace_StartRace(int cfg)
 	MainRaceTrack_RequestLoad((s16)track);
 }
 
-// Every frame (WebNet_InstallRemotePads, after the pads are read): while the main menu level runs behind the lobby,
-// no input reaches it (the page's keyboard and gamepads must not drive the hidden original menus), no demo race
-// starts, no menu box shows (the title animation still plays); the lobby opens once it is loaded.
+// Every frame while the main menu level runs behind the lobby: no input reaches it, no demo race, no menu box. The lobby
+// opens once it is loaded.
 internal void WebRace_MenuFrame(struct GamepadSystem *gs)
 {
 	struct GameTracker *gt = GAME_TRACKER;
@@ -117,7 +114,7 @@ internal void WebRace_MenuFrame(struct GamepadSystem *gs)
 	if (!g_webLobbyShown)
 	{
 		g_webLobbyShown = 1;
-		WebIcons_SendAll(); // first time only
+		WebIcons_SendAll();
 		WebRace_JsShowLobby();
 	}
 	if (g_webStartConfig >= 0)
@@ -128,33 +125,30 @@ internal void WebRace_MenuFrame(struct GamepadSystem *gs)
 	}
 }
 
-// Read by the page's keyboard (web/pads.js) every vblank: an engine menu is open (pause, end of race), menu keys apply.
+// The page's keyboard switches to the menu keys (web/src/engine/pads.ts).
 EMSCRIPTEN_KEEPALIVE int WebRace_MenuOpen(void)
 {
 	return ptrActiveMenu != NULL;
 }
 
-// Polled by the page (web/race.js) once a second for its frame rate counter.
 EMSCRIPTEN_KEEPALIVE u32 WebRace_Frames(void)
 {
 	return g_webFrames;
 }
 
-// Read by the tests (tests/smoke-web.mjs). The page no longer polls it: WebRace_JsLoaded tells it a load ended.
+// for tests/smoke-web.mjs
 EMSCRIPTEN_KEEPALIVE int WebRace_IsLoading(void)
 {
 	return (GAME_TRACKER->gameMode1 & LOADING) != 0;
 }
 
-// Read by the tests (tests/smoke-web.mjs, boot silent): the level load stage, 0-9 in LOAD_TenStages, negative
-// outside them. Stage 8 starts the main menu level's music, a few frames before the LOADING flag clears.
+// for tests/smoke-web.mjs: load stage, 0-9 in LOAD_TenStages, negative outside. Stage 8 starts the menu music.
 EMSCRIPTEN_KEEPALIVE int WebRace_LoadStage(void)
 {
 	return g_loadingStage;
 }
 
-// Read by the tests (tests/smoke-web.mjs): the window size the engine draws into, width << 16 | height. It follows
-// the canvas CSS size through SDL's resize events (web/lobby.js).
+// for tests/smoke-web.mjs: engine window size, width << 16 | height
 extern int g_windowWidth, g_windowHeight; // platform/native_renderer.c, included after this file
 EMSCRIPTEN_KEEPALIVE u32 WebRace_WindowSize(void)
 {

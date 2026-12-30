@@ -32,7 +32,7 @@ docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/
 docker run -d --name ctr-web-pw --network ctrnet -e SERVER_PASSWORD=s3cret ctr:web >/dev/null
 {
   check typecheck scripts/typecheck.sh
-  check net-unit docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:26-alpine node /t/net-unit.mjs /w/net.js
+  check net-unit docker run --rm -v "$PWD/tests:/t:ro" -v "$PWD/web:/w:ro" node:26-alpine node /t/net-unit.mjs /w/src/engine
   check server docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:26-alpine node /t/server-web.mjs ws://ctr-web-srv:8080 ws://ctr-web-pw:8080
   docker rm -f ctr-web-srv ctr-web-pw >/dev/null 2>&1
 } &

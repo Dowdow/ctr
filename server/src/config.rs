@@ -4,8 +4,7 @@ use crate::address::Cidr;
 pub struct Config {
     /// rooms open at the same time (env MAX_ROOMS)
     pub max_rooms: usize,
-    /// rooms open at the same time created from one address (env MAX_ROOMS_PER_ADDRESS): one client can't fill the
-    /// server
+    /// same, created from one address (env MAX_ROOMS_PER_ADDRESS)
     pub rooms_per_address: usize,
     /// lockstep input delay in frames (env INPUT_DELAY): more hides more latency but steering feels later
     /// (1 frame ≈ 33 ms)

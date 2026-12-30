@@ -4,14 +4,15 @@ Layer (composition, not a fork) on top of https://github.com/CTR-tools/ctr-nativ
 
 - Talk to the user in **French**. Everything in the repo is **English**: code, comments, docs, commit messages, web page.
 - The user knows little C: explain choices simply and recommend one option.
-- **Code over doc** (user's choice): how something works is explained in a comment next to the code, at the top of
-  the file or on the function. This file keeps rules, decisions and their reasons, commands, pitfalls, and points to
+- **Code over doc** (user's choice): what is specific to this project is explained in a comment next to the code. This file keeps rules, decisions and their reasons, commands, pitfalls, and points to
   the files. When code changes, update its comments; don't restate them here.
+- **Comments are short and only for what is specific to this project** (user's rule): nothing a web developer already
+  knows, nothing that repeats the code. Keep the critical ones (lockstep, disc locks, SDL and Safari workarounds).
 - **Two kinds of docs** (user's rule):
   - For humans (`README.md`, new `CHANGELOG.md` entries, page text): "show, don't tell". Short, commented examples,
     tables and lists before prose, rare details in `<details>`.
-  - For Claude (`CLAUDE.md`, `docs/`, code comments): complete and consistent first. Never drop a detail to make them
-    shorter; a detail cut from the README must still exist here or next to the code.
+  - For Claude (`CLAUDE.md`, `docs/`): complete and consistent first. Never drop a detail to make them shorter; a detail
+    cut from the README must still exist here or next to the code.
 
 ## Goal
 
@@ -25,14 +26,15 @@ Layer (composition, not a fork) on top of https://github.com/CTR-tools/ctr-nativ
 upstream/   ctr-native submodule, pinned to a commit. NEVER EDIT.
 patches/    changes to upstream as .patch files (hooks), applied in alphabetical order at build time
 src/        our C code + web CMakeLists. web_race.c (#included into the unity TU by patches 005, 006, 008, 013) only
-            #includes its parts, in order: web_icons.c, web_net.c (race state, bridge to web/net.js), web_view.c,
+            #includes its parts, in order: web_icons.c, web_net.c (race state, bridge to engine/net.ts), web_view.c,
             web_humans.c, web_online.c (models, birth resets, HUD for others, hand to bot), web_trace.c, web_lockstep.c
             (each frame), web_lobby.c (menu behind the lobby, race start). Also web_platform.c, web_disc.c, web_input.c,
             web_render.h
-web/        the page: plain JavaScript with JSDoc types, classic scripts sharing globals, in index.html's order:
-            net.js, pad-profiles.js, pads.js, boot.js ($, Module), disc.js, lobby.js, race.js, controls.js.
-            types.d.ts: Module + wasm exports. style.css (no inline style: the CSP has no 'unsafe-inline').
-            pad-test.html: raw pad viewer
+web/        the page: Vue 3, TypeScript, Tailwind 4, built by Vite (vite.config.ts) in the Docker build. In web/src/:
+            engine/ (no Vue: module.ts = window.Module, net.ts = lockstep, pads.ts, pad-profiles.ts, audio.ts), stores/
+            (shared state, plain reactive modules), components/ (ui/ = reusable, lobby/, race/, controls/), pages/ (by URL
+            hash: game, #/licenses, #/pad-test), engine.d.ts (Module + wasm exports), style.css (theme, shared utilities).
+            No inline style or script in the markup (CSP). web/public/: served as is
 CHANGELOG.md  releases
 docs/       online-audit.md: engine sites assuming "1 player = humans" / "driver 0 = me", with status
             upstream-update.md: how to update upstream (steps, fixing patches, audit, tests)
@@ -43,8 +45,8 @@ scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.s
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node); headers say what and how.
             tsconfig.json, globals.d.ts: their type check
 .github/    workflows/image.yml (CI, image push), dependabot.yml
-Dockerfile  stages: sources, native, native-run, web-build, rust-tools, server-build, prod, server-test, browser-test
-package.json  check and test tools only (tsc, Biome, Playwright, axe), versions pinned; nothing served
+Dockerfile  stages: sources, native, native-run, web-build, rust-tools, server-build, page-build, prod, server-test, browser-test
+package.json  the page's dependencies and the check and test tools, versions pinned; npm run dev / build / check / format / test
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
 ```
@@ -78,7 +80,8 @@ resolution (`src/web_render.h`) · 016 garage stat table readable for the lobby 
 ```sh
 git submodule update --init                       # after a clone
 git config core.hooksPath scripts/hooks           # after a clone: type check before each commit
-scripts/typecheck.sh [--write]                    # tsc + biome in Docker, ~3 s; --write fixes the format
+npm ci && npm run dev                             # page on :5173 with live reload, engine and rooms from the server on :8080
+scripts/typecheck.sh [--write]                    # npm run check + npm test in Docker, ~15 s; --write fixes the format
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
 scripts/test-all.sh                               # every test, pass/fail summary (~15 min, logs in out/all/): before a release
 scripts/smoke-web.sh                              # solo browser test → out/web-NN.png + out/web.log (env vars: script header)
@@ -126,11 +129,15 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
 - Adventure mode: dropped for good (user's decision, 2026-12-19), anyone who wants it can build it in their own fork.
   Its code is not deleted, only bypassed. Original menus run hidden behind the lobby; don't polish them.
 - Commits: only at working milestones, not for spikes or WIP (user's request).
-- Page language: plain JavaScript with JSDoc types, checked by `tsc`. No TypeScript sources (user's choice, considered
-  and dropped), no bundler or build step (JS ≈ 28 KB gzipped vs 760 KB of wasm).
-- Page style: late-90s console menus in softened colours (`web/style.css`): the user found a flat style "too modern",
+- Page: Vue 3 + TypeScript + Tailwind 4 (user's choice, 2026-12-30, replaces plain JavaScript). No Pinia, no vue-router:
+  module-level stores and three hash pages don't need them. Measured against the old page: same frame rate and CPU in a
+  race, first paint +0.1 s on a CPU slowed 4×, JS 49 KB gzipped (was 28).
+- The canvas stays mounted for the page's whole life, so other pages open in a new tab. `engine/pads.ts` sets classes on
+  the touch controls itself (latency). Tailwind 4 needs Safari 16.4+.
+- Text fields read each `input` event, not `v-model` on a native input (it waits for the end of a word on Android).
+- Page style: late-90s console menus in softened colours (`web/src/style.css`): the user found a flat style "too modern",
   saturated colours tiring, a faded palette too dull.
-- Disc: stays a `File` read in chunks (`web/disc.js`, patch 014), never whole in memory. A copy is kept in OPFS (secure
+- Disc: stays a `File` read in chunks (`web/src/stores/disc.ts`, patch 014), never whole in memory. A copy is kept in OPFS (secure
   origins only).
 - Lockstep rule: nothing that differs per client may change the simulation, and every client renders once per simulation
   frame online (part of the simulation runs in the render path): `src/web_net.c` header. Every engine site that broke
@@ -144,7 +151,7 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   patches); solo cups use the engine's own.
 - Not offered on purpose: permanent invisibility cheat (user's choice: not fun in multiplayer, don't add it back),
   unlock codes, adventure difficulty, Spyro 2 demo.
-- Touch controls are the user's design (`web/pads.js`): the stick accelerates and never brakes, Drift is a stick
+- Touch controls are the user's design (`web/src/engine/pads.ts`): the stick accelerates and never brakes, Drift is a stick
   (boost by leaving its circle), Item next to it. A gamepad on a touch screen hides only the on-screen controls.
 - Narrow screens: the original menu stays visible in a band above the lobby, Start race sticks to the bottom (user's
   request).
@@ -154,25 +161,28 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   as the first WebSocket message, never in the URL (proxies log it); the page keeps it in `localStorage` and checks it at
   load (`/ws?check=1`).
 - Host: whoever took over keeps the room, a newcomer in a lower slot doesn't (user's choice, 2026-12-30).
-- Home in steps (user's request): server password if any, name, host or join, code (`refreshHome`, `web/lobby.js`).
+- Home in steps (user's request): server password if any, name, host or join, code (`web/src/stores/lobby.ts`).
 - Rumble: a box and its strength in the room, off by default (user's choice), and the only one: patch 017 takes the
   engine's own out of the solo pause menu's options. None for the touch controls.
 
 ## Type check, lint and format
 
-- `scripts/typecheck.sh` (header): tsc (page and tests) and Biome (JavaScript and CSS, lint and format), any warning fails.
+- `scripts/typecheck.sh` (header): vue-tsc (page and tests) and Biome (Vue, TypeScript, JavaScript and CSS, lint and
+  format), any warning fails. TypeScript stays at 6: vue-tsc can't load 7 (`.github/dependabot.yml` ignores it).
   Required in CI and by the pre-commit hook.
+- Page unit tests: `web/src/**/*.test.ts` (Vitest + jsdom, helpers in `web/src/testing.ts`), for what a browser test can't
+  easily provoke (host change during a countdown, server that never answers, disc failures). Check a new test by putting
+  the bug back.
+- Dependencies: standard, well-maintained tools only (user's rule): jsdom rather than happy-dom (one maintainer).
+- Vue only logs the exceptions of its handlers and watchers: `FAIL_MARKERS` (`scripts/smoke-web.sh`) catches them.
 - Playwright: its version in `package.json` and the tag of the `browser-test` image (`Dockerfile`) must move together
   (dependabot proposes them separately).
 - Accessibility: axe checks the disc page, home steps and room (`tests/smoke-web.mjs`); it can't judge contrast over gradients.
-- `node_modules/` on the host is only for the user's editor (Zed: `$schema`, node types), command in README, rerun it when
-  `package-lock.json` changes; the scripts use a Docker volume.
-- tsc options: `tsconfig.json`, looser for the tests in `tests/tsconfig.json`. Shared types: `web/net.js` (messages, pads),
-  `web/pads.js` (layouts), `web/types.d.ts` (add every new `EMSCRIPTEN_KEEPALIVE` export there). `$(id)` is typed
+- `node_modules/` on the host (`npm ci`) serves the editor and `npm run`; the scripts use a Docker volume.
+- tsc options: `tsconfig.json`, looser for the tests in `tests/tsconfig.json`. Shared types: `web/src/engine/net.ts`
+  (messages, pads), `pads.ts` (layouts), `web/src/engine.d.ts` (add every new `EMSCRIPTEN_KEEPALIVE` export there). `$(id)` is typed
   `HTMLInputElement`, a `<select>` needs a cast; use it in the tests' `page.evaluate` too.
-- Biome (`biome.json`): `noUnusedVariables` / `useConst` are off in `web/` because scripts share their top-level names
-  and Biome sees one file at a time. Any other exception: `biome-ignore` on the line, with its reason (user's
-  choice), never an override.
+- Biome (`biome.json`): any exception is a `biome-ignore` on the line, with its reason (user's choice), never an override.
 - C: no formatter (clang-format rewrote the JavaScript inside `EM_JS`); follow upstream's style by hand (tabs, Allman).
   Rust: rustfmt (120) and clippy `-D warnings`.
 
@@ -181,10 +191,10 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
 - wasm: every indirect call must match the exact signature ("function signature mismatch"). `--profiling-funcs` puts
   function names in `out/web.log` stacks.
 - SDL hides the canvas cursor inline (CSS needs `!important`), only hears the window's resize event, drops a resize to
-  its current size, and only maps "standard" gamepads: the page works around each (comments in `web/style.css`,
-  `web/lobby.js`, `src/web_platform.c`, `web/pads.js`).
+  its current size, and only maps "standard" gamepads: the page works around each (comments in `web/src/style.css`,
+  `GameScreen.vue`, `src/web_platform.c`, `web/src/engine/pads.ts`).
 - Chromium's `(pointer: coarse)` change event comes asynchronously; its device mode emulates one finger only.
-- iPhone Safari (no fullscreen, no orientation lock, silent switch: `web/race.js`) is untestable here, checked by the
+- iPhone Safari (no fullscreen, no orientation lock, silent switch: `GameScreen.vue`, `web/src/engine/audio.ts`) is untestable here, checked by the
   user.
 - Test switches (`?testitems`, `?testfinish`) change the simulation: online they only work with the server's
   `CTR_TEST_MODE` (solo, `?testfinish` always works). They stay in the prod binary on purpose.

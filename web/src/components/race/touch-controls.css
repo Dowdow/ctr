@@ -1,0 +1,237 @@
+/* plain CSS, not Tailwind: sizes computed from each other, and states set by engine/pads.ts */
+#touch {
+  -webkit-touch-callout: none;
+}
+
+#touch [data-action],
+#touch-steer .base {
+  transition: opacity 0.6s;
+}
+
+#touch [data-action] {
+  --size: clamp(40px, 10.5vmin, 70px);
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: rgba(33, 48, 116, 0.45);
+  border: 2px solid rgba(0, 0, 0, 0.7);
+  border-radius: 50%;
+  box-shadow: inset 2px 2px 0 rgba(107, 130, 216, 0.6);
+}
+
+#touch [data-action] img {
+  width: 58%;
+  height: 58%;
+  pointer-events: none;
+}
+
+#touch [data-action] span {
+  position: absolute;
+  bottom: -1.15em;
+  font:
+    italic 900 0.62rem "Arial Black",
+    sans-serif;
+  text-transform: uppercase;
+  color: var(--color-yellow);
+  -webkit-text-stroke: 0.5px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 1px 1px 0 var(--color-ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#touch [data-action].down {
+  background: rgba(242, 201, 74, 0.7);
+  transform: scale(0.92);
+  border-color: var(--color-ink);
+  box-shadow:
+    0 0 0 3px var(--color-yellow),
+    0 0 22px 6px rgba(242, 201, 74, 0.55);
+}
+
+#touch [data-action][data-action="triangle"] {
+  visibility: hidden;
+}
+
+#touch[data-menu="true"] [data-action][data-action="triangle"] {
+  visibility: visible;
+}
+
+#touch-steer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 45%;
+  height: 70%;
+}
+
+#touch-steer .base {
+  position: absolute;
+  left: 22%;
+  top: 62%;
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.25);
+  opacity: 0.55;
+  display: grid;
+  place-items: center;
+}
+
+#touch-steer.active .base {
+  opacity: 1;
+  border-color: var(--color-yellow);
+}
+
+#touch-steer .knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(var(--color-yellow), var(--color-orange));
+  border: 2px solid var(--color-ink);
+}
+
+#touch-steer.active .base::after {
+  content: "Gas";
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  font:
+    italic 900 0.7rem "Arial Black",
+    sans-serif;
+  text-transform: uppercase;
+  color: var(--color-yellow);
+  -webkit-text-stroke: 0.5px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 1px 1px 0 var(--color-ink);
+}
+
+#touch[data-menu="true"] #touch-steer .base::after {
+  content: none;
+}
+
+/* right thumb: Drift big, Item big in the bottom right corner next to it; Gas, Brake and Back (menus) small above,
+   dimmed and off while drifting. Drift is a stick (engine/pads.ts): held = hop / powerslide (R1), the thumb leaving its
+   circle in any direction = boost (L1), the thumb on Item fires it too */
+#touch-buttons {
+  --big: clamp(60px, 17vmin, 108px);
+  --drift: calc(var(--big) * 1.15);
+  --small: clamp(36px, 8.5vmin, 52px);
+  position: absolute;
+  right: 3%;
+  bottom: 5%;
+  width: calc(var(--big) + var(--drift) + 0.9rem);
+  height: calc(var(--drift) + var(--big) * 0.1 + var(--small) + 2.2rem);
+  pointer-events: none;
+}
+
+#touch-buttons [data-action] {
+  --size: var(--small);
+  position: absolute;
+  pointer-events: auto;
+}
+
+#touch-buttons .big {
+  --size: var(--big);
+}
+
+#touch-buttons .big img,
+#touch-buttons #touch-drift img {
+  width: 46%;
+  height: 46%;
+  margin-bottom: 16%;
+}
+
+#touch-buttons .big span,
+#touch-buttons #touch-drift span {
+  bottom: 10%;
+  font-size: 0.68rem;
+}
+
+#touch-buttons [data-action="circle"] {
+  right: 0;
+  bottom: 0;
+}
+
+#touch-buttons #touch-drift {
+  --size: var(--drift);
+  right: calc(var(--big) + 0.9rem);
+  bottom: calc(var(--big) * 0.1);
+}
+
+#touch-buttons .small {
+  bottom: calc(var(--drift) + var(--big) * 0.1 + 1.2rem);
+}
+
+#touch-buttons [data-action="triangle"] {
+  right: calc((var(--big) - var(--small)) / 2);
+}
+
+#touch-buttons [data-action="down"] {
+  right: calc(var(--big) + 0.9rem + var(--drift) / 2 - var(--small) * 1.1);
+}
+
+#touch-buttons [data-action="cross"] {
+  right: calc(var(--big) + 0.9rem + var(--drift) / 2 + var(--small) * 0.1);
+}
+
+#touch.drifting .small {
+  opacity: 0.25;
+  filter: grayscale(1);
+}
+
+/* the drift knob follows the thumb inside the circle; out of it the circle turns orange: boost */
+#touch-drift .knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  height: 34%;
+  margin: -17% 0 0 -17%;
+  border-radius: 50%;
+  opacity: 0;
+  background: linear-gradient(var(--color-yellow), var(--color-orange));
+  border: 2px solid var(--color-ink);
+  pointer-events: none;
+}
+
+#touch-drift.down .knob {
+  opacity: 0.9;
+}
+
+#touch-buttons #touch-drift.down img {
+  opacity: 0.35;
+}
+
+#touch-drift.boost {
+  background: rgba(236, 130, 38, 0.8);
+  box-shadow:
+    0 0 0 4px var(--color-orange),
+    0 0 28px 10px rgba(236, 130, 38, 0.75);
+}
+
+#touch-drift.boost span::after {
+  content: " · Boost!";
+}
+
+#touch-top {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 1rem;
+}
+
+#touch-top [data-action] {
+  --size: clamp(32px, 7.5vmin, 46px);
+}
+
+/* faded 4 s after they appear, except under a finger */
+#touch[data-faded="true"] [data-action]:not(.down),
+#touch[data-faded="true"] #touch-steer:not(.active) .base {
+  opacity: 0.45;
+}

@@ -55,9 +55,9 @@ Keys go by position: WASD is ZQSD on an AZERTY keyboard. Online, pausing only op
 <details>
 <summary>Support a new gamepad model for everyone</summary>
 
-1. Remap it in the side panel (`/pad-test.html` shows its raw buttons).
+1. Remap it in the side panel (`/#/pad-test` shows its raw buttons).
 2. Click "Copy as profile".
-3. Paste the result into `web/pad-profiles.js`.
+3. Paste the result into `web/src/engine/pad-profiles.ts`.
 
 </details>
 
@@ -185,16 +185,23 @@ server {
 
 ## Develop
 
-Everything runs in Docker, nothing to install.
+The page, with Node 24 or later:
 
 ```sh
-git config core.hooksPath scripts/hooks   # once per clone: type check before each commit
+docker compose up -d --build              # the game engine and the rooms
+npm ci
+npm run dev                               # http://localhost:5173, reloads as you edit web/
+npm run check                             # types, lint, format (npm run format fixes the format)
+npm test                                  # unit tests of the page (web/src/**/*.test.ts)
+```
 
-# optional, for your editor (types, Biome): the scripts don't need it
-docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v "$PWD:/p" -w /p node:26-slim npm ci --ignore-scripts
+Everything else runs in Docker, nothing to install:
+
+```sh
+git config core.hooksPath scripts/hooks   # once per clone: checks before each commit
 
 # no disc needed
-scripts/typecheck.sh                      # types, lint and format of the page and tests (--write fixes the format)
+scripts/typecheck.sh                      # npm run check and npm test, without Node
 docker build --target server-test .       # server: lint, unit tests, known vulnerabilities
 
 # in a headless browser, with your disc in assets/ (ignored by git and Docker)
@@ -217,7 +224,7 @@ More options (tracks, characters, 8 players...) are at the top of `scripts/smoke
 upstream/   ctr-native (submodule, never edited)
 patches/    our changes to it
 src/        our C code and the web build
-web/        the page: plain JavaScript, no build step
+web/        the page: Vue, TypeScript, Tailwind
 server/     Rust server: page and online rooms
 scripts/    tests, type check, patch and upstream tools
 tests/      browser tests, server and lockstep tests
@@ -240,7 +247,7 @@ git tag X.Y.Z && git push origin X.Y.Z   # no "v"; CI tests, then publishes :X.Y
 
 ## License
 
-GPL-3.0, like ctr-native. The page lists every component and its license at `/licenses/`.
+GPL-3.0, like ctr-native. The page lists every component and its license at `/#/licenses`.
 
 Unofficial fan project, not affiliated with or endorsed by the owners of Crash Team Racing, which is a trademark of
 its respective owners. No game data is included or distributed: each player uses their own copy of the game.

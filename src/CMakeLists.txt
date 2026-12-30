@@ -9,10 +9,8 @@ if(NOT EXISTS "${CTR_UPSTREAM}/main.c")
 endif()
 
 # --- SDL3, vendored by upstream: Emscripten backend, WebGL (GLES) ---
-# static library only
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
-# nothing to install or test
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
@@ -56,7 +54,6 @@ target_link_options(ctr_web PRIVATE
     # the game loop blocks: asyncify lets it yield to the browser
     -sASYNCIFY
     -sASYNCIFY_STACK_SIZE=65536
-    # memory
     -sALLOW_MEMORY_GROWTH
     -sINITIAL_MEMORY=128MB
     # WebGL2 only, functions looked up by name (glad)

@@ -1,8 +1,5 @@
-// Driver -> view mapping (src/web_view.h, patch 010): online this client has one view, for its own driver.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
-
-// --- Driver -> view mapping (src/web_view.h, patch 010) ---------------------------------------
-// Online (more than one human) this client has one view, 0, for its own driver; the others get a scratch view.
+// Driver -> view mapping (src/web_view.h, patch 010): online this client has one view, 0, for its own driver; the others
+// get a scratch view.
 global_variable struct PushBuffer g_viewScratch[8];
 global_variable struct CameraDC g_cameraScratch[8];
 global_variable u32 g_viewScratchOT[1024]; // drawing aimed at a scratch view lands here and is never rendered

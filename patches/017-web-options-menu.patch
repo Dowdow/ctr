@@ -8,7 +8,7 @@ index e5a9f10..e6caba6 100644
  char Options_VolumeSlider_Colors[0x14] = {0, 0, 0x20, 0, 0x80, 0x80, 0xFF, 0, 0x80, 0x80, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0};
 +// controllers listed in the options menu (vibration, wheel setup)
 +#ifdef CTR_WEB
-+#define CTR_OPTIONS_PADS 0 // the page has the rumble option (web/lobby.js) and reports no wheel
++#define CTR_OPTIONS_PADS 0 // the page has the rumble option (web/src/stores/prefs.ts) and reports no wheel
 +#else
 +#define CTR_OPTIONS_PADS (GAME_TRACKER->numPlyrCurrGame)
 +#endif

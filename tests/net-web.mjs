@@ -4,7 +4,7 @@
 //   scripts/smoke-web.sh [seconds]   (runs: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
 // The server must run with CTR_TEST_MODE=1 (smoke-web.sh does): the page switches below change the simulation, so
 // the server only lets pages use them in test mode (sent in "start").
-//   ?trace         per-frame snapshot of the simulation (net.traces, TRACE_FIELDS in web/net.js), compared at the end
+//   ?trace         per-frame snapshot of the simulation (net.traces, TRACE_FIELDS in web/src/engine/net.ts), compared at the end
 //   ?testitems     every human gets an item every 150 game frames (~5 s), the same on every page
 //   ?testfinish=N  the last N humans (in driver order) start on their last lap past the start line; end timeout 10 s
 //   ?scale=1       original resolution: this test measures the lockstep, not the software renderer (SwiftShader)
@@ -17,6 +17,7 @@
 
 import fs from 'node:fs';
 import { chromium } from 'playwright';
+import { pageGlobals } from './page-globals.mjs';
 
 const [url, bin, secs = '40', out = '/out'] = process.argv.slice(2);
 const gl =
@@ -37,7 +38,9 @@ const log = [];
 // keep the console of a page that crashes (end of race bug): the log is written even when the test throws
 process.on('exit', () => fs.writeFileSync(`${out}/net.log`, log.join('\n')));
 async function player(name, code, played = false) {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 960 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 960 } });
+  await pageGlobals(context);
+  const page = await context.newPage();
   page.on('console', (m) => log.push(`[${name}] [${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => log.push(`[${name}] [pageerror] ${e.message}\n${e.stack}`));
   page.on('crash', () => log.push(`[${name}] [crash] page crashed`));
@@ -140,7 +143,7 @@ const a = await player('Ann');
 await pick(a, chars[0]);
 const code = await a.textContent('#room-code');
 log.push(`[info] room ${code}, typed name: ${await a.inputValue('#name')}`);
-const ghostBuild = await a.evaluate(() => BUILD);
+const ghostBuild = await a.getAttribute('meta[name=build]', 'content');
 const ghosts = [];
 for (let i = 1; i < B; i++) ghosts.push(await ghost(code, i));
 const b = await player('Bob', code, plain);
@@ -237,7 +240,7 @@ if (finish === 'gone') {
     .then(() =>
       a.evaluate(() => {
         const f = net.lastSent;
-        // as if its engine crashed on a wasm trap (web/boot.js): the page must leave the room by itself
+        // as if its engine crashed on a wasm trap (web/src/engine/module.ts): the page must leave the room by itself
         dispatchEvent(new ErrorEvent('error', { error: new WebAssembly.RuntimeError('test') }));
         return f;
       }),

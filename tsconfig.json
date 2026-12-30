@@ -1,12 +1,11 @@
 {
-  // Type check of the page's plain JavaScript (JSDoc types), nothing is compiled: scripts/typecheck.sh. The tests have
-  // their own: tests/tsconfig.json
   "compilerOptions": {
-    "allowJs": true, "checkJs": true, "noEmit": true,
-    "strict": false, "noImplicitAny": true, "strictNullChecks": true, // not the rest of strict
-    "noUnusedLocals": true, // across the page scripts (biome sees one file at a time)
-    "target": "es2022", "lib": ["es2022", "dom", "dom.iterable"],
-    "types": []
+    "noEmit": true, "strict": true, "noUnusedLocals": true,
+    "erasableSyntaxOnly": true, "allowImportingTsExtensions": true, // Node runs web/src/engine/*.ts as is (net-unit)
+    "verbatimModuleSyntax": true, "isolatedModules": true,
+    "target": "es2023", "module": "esnext", "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["vite/client"]
   },
-  "include": ["web/*.js", "web/types.d.ts"]
+  "include": ["web/src", "vite.config.ts"]
 }

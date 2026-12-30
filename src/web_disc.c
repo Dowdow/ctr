@@ -1,9 +1,6 @@
 #pragma once // included by platform/native_disc_image.c (patch 014)
-// The disc image stays a File in the page (picked, dropped, or remembered in the browser's private storage) instead
-// of ~600 MB in memory: every raw sector the engine reads comes here. The page keeps the last chunks it read
-// (web/disc.js, Module.ctrDisc); a miss reads the chunk from the File and waits for it (asyncify). Disc reads only
-// happen on the engine's main loop: level loads, and music / video streams are read into memory there before they
-// play, never in the audio callback.
+// Every raw sector the engine reads comes from the page's File (web/src/stores/disc.ts, Module.ctrDisc), read in chunks;
+// a miss waits for it (asyncify). Only on the main loop (level loads, music and video streams), never in the audio callback.
 #include <emscripten.h>
 
 EM_JS(int, WebDisc_JsCached, (double offset, unsigned char *dst, int size), {

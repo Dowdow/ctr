@@ -1,19 +1,17 @@
 #pragma once // included by src/web_race.c
-// Icons for the page's lobby (character portraits, track thumbnails), copied out of the player's own disc data
-// in the emulated VRAM. The thumbnails only exist with the main menu level, which runs behind the lobby
-// (src/web_lobby.c): the first time it is loaded, WebIcons_SendAll hands every icon to the page. Nothing is stored
-// or sent anywhere: the page keeps them in memory for this visit.
+// Lobby icons (portraits, track thumbnails) and stats, read from the player's disc data in the emulated VRAM. The
+// thumbnails only exist with the main menu level: sent once, the first time it is loaded. Kept in the page's memory only.
 
-static int g_webIconsDone; // 0 until the main menu level has been read once
+static int g_webIconsDone;
 
 void NativeRenderer_ReadVRAM(u16 *dst, int x, int y, int dstW, int dstH);
 
-// web/lobby.js: kind 0 = character (index 0-15), 1 = track (level ID); w x h RGBA pixels at rgba
+// web/src/stores/lobby.ts: kind 0 = character (index 0-15), 1 = track (level ID); w x h RGBA pixels at rgba
 EM_JS(void, WebIcons_JsIcon, (int kind, int index, int w, int h, const u8 *rgba), {
 	Module.ctrIcon?.(kind, index, w, h, HEAPU8.slice(rgba, rgba + w * h * 4));
 });
 
-// web/lobby.js: a character's stat bars (speed, accel, turn) as the garage draws them, out of 0x50
+// web/src/stores/lobby.ts: a character's stat bars (speed, accel, turn) as the garage draws them, out of 0x50
 EM_JS(void, WebIcons_JsStats, (int character, int speed, int accel, int turn), {
 	Module.ctrStats?.(character, speed, accel, turn);
 });
@@ -59,7 +57,6 @@ internal int WebIcons_Send(int kind, int index, int id)
 	return 1;
 }
 
-// Once, the first time the main menu level runs (WebRace_MenuFrame): every lobby icon to the page.
 internal void WebIcons_SendAll(void)
 {
 	if (g_webIconsDone)

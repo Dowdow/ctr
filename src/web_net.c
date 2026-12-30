@@ -1,13 +1,10 @@
-// Online race state and its bridge to the page (web/net.js): who races, the lockstep pads, the EM_JS calls.
-// Part of src/web_race.c (included in this order into the game's unity TU): not a standalone file.
+// Online race state and its bridge to the page (web/src/engine/net.ts): who races, the lockstep pads, the EM_JS calls.
 
-// --- Online race (lockstep) ----------------------------------------------------------
-// Every client simulates the same race: humans are drivers 0..humans-1 everywhere, bots fill the rest.
-// Each frame, each client sends its pad for frame + delay and waits for everyone's pad for this frame
-// (web/net.js), so all simulations get identical inputs. Only the camera and HUD follow the local driver.
+// Every client simulates the same race: humans are drivers 0..humans-1 everywhere, bots fill the rest. Each frame waits
+// for everyone's pad (web/src/engine/net.ts), so all simulations get identical inputs.
 // Rule: nothing that differs per client (g_netMe, view 0, camera, HUD, menus, local pad hardware) may change the
-// simulation; every engine site that broke it is listed in docs/online-audit.md. Part of the simulation runs in the
-// render path (WebNet_HudSimulationForOthers), so every client renders once per simulation frame online.
+// simulation; every engine site that broke it: docs/online-audit.md. Part of the simulation runs in the render path
+// (WebNet_HudSimulationForOthers), so every client renders once per simulation frame online.
 global_variable int g_netHumans = 1; // humans in this race (1 = solo)
 global_variable int g_netMe;         // local player's driver index
 global_variable s16 g_netChars[8];   // character of each human driver
@@ -18,7 +15,7 @@ global_variable int g_netGone[8];     // human left the race (from the frame aft
 global_variable int g_netFinishFrames; // lockstep frames since the first human finished, -1 = none yet
 global_variable int g_netEndFrames;   // lockstep frames since the race ended (END_OF_RACE)
 global_variable int g_netLocalPrev;   // buttons the local pad held last frame (taps for the page's menu)
-#define WEBNET_GONE 0x80000000u       // set by web/net.js on the buttons of a human who left
+#define WEBNET_GONE 0x80000000u       // set by web/src/engine/net.ts on the buttons of a human who left
 #define WEBNET_FINISH_TIMEOUT (60 * 30) // the others get this long once a human has finished
 #define WEBNET_END_FRAMES (8 * 30)    // results shown this long, then everyone goes back to the room together
 // rand() also drives the HUD item roulette, which shows a different kart on each client: the HUD gets its own seed,
@@ -28,7 +25,7 @@ global_variable u32 g_netHudSeed = 1, g_netSimSeed;
 global_variable int g_netHudSeedActive;
 
 EM_JS(int, WebNet_JsHumans, (void), { return Module.ctrNet.race.humans; });
-// race options picked in the lobby (web/lobby.js), solo and online: engine cheat bits, bot difficulty 0-3
+// picked in the lobby, solo too: engine cheat bits, bot difficulty 0-3
 EM_JS(u32, WebRace_JsCheats, (void), { return Module.ctrNet.race.cheats >>> 0; });
 EM_JS(int, WebRace_JsDifficulty, (void), { return Module.ctrNet.race.difficulty; });
 EM_JS(int, WebNet_JsMe, (void), { return Module.ctrNet.race.me; });
@@ -43,8 +40,8 @@ EM_JS(int, WebNet_JsFrame, (int frame, u32 buttons, u32 sticks, u32 *out), {
 EM_ASYNC_JS(void, WebNet_JsWaitFrame, (int frame, u32 *out), {
 	HEAPU32.set(await Module.ctrNet.waitFrame(frame), out >> 2);
 });
-// Online pause menu of the page (web/race.js): gets the buttons tapped on the local pad, returns WEBNET_MENU_*.
-// The original pause would freeze every client and read driver 0's pad, so START never reaches the engine online.
+// The page's online menu: gets the buttons tapped on the local pad, returns WEBNET_MENU_*. The original pause would
+// freeze every client and read driver 0's pad, so START never reaches the engine online.
 EM_JS(int, WebNet_JsMenu, (u32 tapped), { return Module.ctrPauseMenu(tapped >>> 0); });
 #define WEBNET_MENU_CLOSED 0
 #define WEBNET_MENU_OPEN 1 // the race goes on, our kart gets neutral inputs

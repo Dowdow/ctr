@@ -28,8 +28,8 @@ use std::{
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
-/// The page loads only its own files and talks only to this server; wasm needs 'wasm-unsafe-eval'. No inline script
-/// (hence web/pad-test.js beside pad-test.html) and no inline style (setting element.style from a script is allowed).
+/// Only its own files and this server; wasm needs 'wasm-unsafe-eval'. No inline script or style in the markup
+/// (setting element.style from a script is allowed).
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; \
                    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 /// Browser features the page never uses, denied (fullscreen, gamepads and screen orientation stay allowed). Not
@@ -69,9 +69,9 @@ async fn main() {
             config: Arc::new(config),
             build,
         })
-        // ctr_web.wasm / .js have a .gz next to them, made by the Docker build (2.4 MB -> 0.8 MB)
+        // the wasm, js and css have a .gz next to them, made by the Docker build
         .fallback_service(ServeDir::new(&root).precompressed_gzip())
-        // browsers revalidate on every load: never a stale wasm after a rebuild
+        // never a stale wasm after a rebuild
         .layer(header(header::CACHE_CONTROL, "no-cache"))
         .layer(header(header::CONTENT_SECURITY_POLICY, CSP))
         .layer(header(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
@@ -124,7 +124,7 @@ async fn main() {
 /// A connection must send a whole request's headers within this time (also the first one, so an idle socket is closed).
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// docker stop sends SIGTERM (ignored by default as PID 1), Ctrl+C sends SIGINT. Open connections are cut on exit.
+/// SIGTERM is ignored by default as PID 1 (docker stop).
 async fn shutdown() {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
     tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }

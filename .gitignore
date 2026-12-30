@@ -13,6 +13,7 @@
 # Type check and lint
 node_modules/
 
-# Dropped by hand: icon packs (web/icons keeps only the files used), Windows download marks
+# Dropped by hand: icon packs (web/public/icons keeps only the files used), Windows download marks
 /*.zip
 *:Zone.Identifier
+/dist/

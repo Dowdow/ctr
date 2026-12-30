@@ -14,11 +14,10 @@
 # Rust build
 /server/target/
 
-# Type check and lint only, not served
+# Made by the build, or for the checks only
 node_modules/
+/dist/
 /tests/
-/tsconfig.json
-/web/types.d.ts
 
 # Dropped by hand: icon packs, Windows download marks
 /*.zip
