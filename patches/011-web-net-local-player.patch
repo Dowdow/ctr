@@ -162,6 +162,55 @@ index 3c1c943..18dd132 100644
  				{
  					cDC->flags |= CAMERA_FLAG_RESET_RAIN_POS | CAMERA_FLAG_DIRECTION_CHANGED;
  					flyInDone = 1;
+diff --git a/game/GAMEPAD.c b/game/GAMEPAD.c
+index 82447af..6feef02 100644
+--- a/game/GAMEPAD.c
++++ b/game/GAMEPAD.c
+@@ -1214,12 +1214,12 @@ void GAMEPAD_ShockFreq(struct Driver *d, s32 frame, s32 val)
+ 
+ 	// 0 for enabled,
+ 	// 1 for disabled
+-	if ((GAME_TRACKER->gameMode1 & (P1_VIBRATE << d->driverID)) != 0)
++	if ((GAME_TRACKER->gameMode1 & (P1_VIBRATE << CTR_RUMBLE_PAD(d->driverID))) != 0)
+ 	{
+ 		return;
+ 	}
+ 
+-	gb = &g_gamepadsPtr->gamepad[d->driverID];
++	gb = &g_gamepadsPtr->gamepad[CTR_RUMBLE_PAD(d->driverID)];
+ 
+ 	if (gb->framesSinceLastInput >= 0x385)
+ 	{
+@@ -1245,12 +1245,12 @@ void GAMEPAD_ShockForce1(struct Driver *d, s32 frame, s32 val)
+ 
+ 	// 0 for enabled,
+ 	// 1 for disabled
+-	if ((GAME_TRACKER->gameMode1 & (P1_VIBRATE << d->driverID)) != 0)
++	if ((GAME_TRACKER->gameMode1 & (P1_VIBRATE << CTR_RUMBLE_PAD(d->driverID))) != 0)
+ 	{
+ 		return;
+ 	}
+ 
+-	gb = &g_gamepadsPtr->gamepad[d->driverID];
++	gb = &g_gamepadsPtr->gamepad[CTR_RUMBLE_PAD(d->driverID)];
+ 
+ 	if (gb->framesSinceLastInput >= 0x385)
+ 	{
+@@ -1276,12 +1276,12 @@ void GAMEPAD_ShockForce2(struct Driver *d, s32 frame, s32 val)
+ 
+ 	// 0 for enabled,
+ 	// 1 for disabled
+-	if ((GAME_TRACKER->gameMode1 & (P1_VIBRATE << d->driverID)) != 0)
++	if ((GAME_TRACKER->gameMode1 & (P1_VIBRATE << CTR_RUMBLE_PAD(d->driverID))) != 0)
+ 	{
+ 		return;
+ 	}
+ 
+-	gb = &g_gamepadsPtr->gamepad[d->driverID];
++	gb = &g_gamepadsPtr->gamepad[CTR_RUMBLE_PAD(d->driverID)];
+ 
+ 	if (gb->framesSinceLastInput >= 0x385)
+ 	{
 diff --git a/game/HOWL/HOWL_AudioState.c b/game/HOWL/HOWL_AudioState.c
 index 22980a6..db6bf26 100644
 --- a/game/HOWL/HOWL_AudioState.c
@@ -634,10 +683,10 @@ index f957605..ca981dc 100644
  			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
  			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
 diff --git a/include/common.h b/include/common.h
-index 6928309..f726bc7 100644
+index 6928309..21b6463 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -605,4 +605,27 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+@@ -605,4 +605,28 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
  #define CTR_DRIVER_BLUR(gt, driver, pb, strength) DISPLAY_Blur_Main((pb), (strength))
  #endif
  
@@ -660,6 +709,7 @@ index 6928309..f726bc7 100644
 +#define CTR_VIEWED_HUMAN_NEXT(gt, thread) ((thread)->siblingThread)
 +#define CTR_ENGINE_SOUND_SLOT(gt, driverID) (driverID)
 +#define CTR_NUM_OTHER_KARTS(gt) ((gt)->numBotsNextGame)
++#define CTR_RUMBLE_PAD(driverID) (driverID)
 +// player karts born for `views` local views (online: every human, patch 008)
 +#define CTR_NUM_PLAYER_KARTS(gt, views) (views)
 +#endif

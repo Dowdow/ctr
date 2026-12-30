@@ -1,0 +1,54 @@
+diff --git a/game/MAIN/MainFreeze.c b/game/MAIN/MainFreeze.c
+index e5a9f10..e6caba6 100644
+--- a/game/MAIN/MainFreeze.c
++++ b/game/MAIN/MainFreeze.c
+@@ -59,6 +59,13 @@ s16 namcoGamepadMenuLayout[0x30 / 2] = {
+ int gGT_gameMode1_VibPerPlayer[4] = {P1_VIBRATE, P2_VIBRATE, P3_VIBRATE, P4_VIBRATE};
+ s16 Options_StringIDs_Gamepads[6] = {0x151, 0x152, 0x153, 0x154, 0x155, 0x156};
+ char Options_VolumeSlider_Colors[0x14] = {0, 0, 0x20, 0, 0x80, 0x80, 0xFF, 0, 0x80, 0x80, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0};
++// controllers listed in the options menu (vibration, wheel setup)
++#ifdef CTR_WEB
++#define CTR_OPTIONS_PADS 0 // the page has the rumble option (web/lobby.js) and reports no wheel
++#else
++#define CTR_OPTIONS_PADS (GAME_TRACKER->numPlyrCurrGame)
++#endif
++
+ struct OptionsHighlightBar Options_HighlightBar[9] = {
+     {0x001c, 0x000b}, // FX
+     {0x0026, 0x000b}, // Music
+@@ -1019,7 +1026,7 @@ void MainFreeze_MenuPtrOptions(struct RectMenu *inputMenu)
+ 	}
+ 
+ 	// Unplugged controllers remain visible; JogCon and NegCon get a separate section.
+-	for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
++	for (i = 0; i < CTR_OPTIONS_PADS; i++)
+ 	{
+ 		packet = g_gamepadsPtr->gamepad[i].ptrControllerPacket;
+ 		if (packet != 0 && packet->plugged == PLUGGED &&
+@@ -1040,7 +1047,7 @@ void MainFreeze_MenuPtrOptions(struct RectMenu *inputMenu)
+ 	if (numGamepads != 0)
+ 		bothLabels = numAnalogs != 0;
+ 	rowPadding = 4 - bothLabels;
+-	rowPadding = (rowPadding - GAME_TRACKER->numPlyrCurrGame) * 10;
++	rowPadding = (rowPadding - CTR_OPTIONS_PADS) * 10;
+ 	if (numGamepads != 0)
+ 		analogRowOffset = (numGamepads + 1) * 10;
+ 	else
+@@ -1079,7 +1086,7 @@ void MainFreeze_MenuPtrOptions(struct RectMenu *inputMenu)
+ 		if (row < 0)
+ 			menu->rowSelected = 8;
+ 		else if (row == 7)
+-			menu->rowSelected = GAME_TRACKER->numPlyrCurrGame + 3;
++			menu->rowSelected = CTR_OPTIONS_PADS + 3;
+ 	}
+ 	else if (AnyPlayerTap & BTN_DOWN)
+ 	{
+@@ -1089,7 +1096,7 @@ void MainFreeze_MenuPtrOptions(struct RectMenu *inputMenu)
+ 		menu->rowSelected = row;
+ 		if (row >= 9)
+ 			menu->rowSelected = 0;
+-		else if (row >= GAME_TRACKER->numPlyrCurrGame + 4)
++		else if (row >= CTR_OPTIONS_PADS + 4)
+ 			menu->rowSelected = 8;
+ 	}
+ 	else

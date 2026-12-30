@@ -115,3 +115,10 @@ static int WebHumans_OtherKarts(struct GameTracker *gt)
 {
 	return gt->numBotsNextGame + (g_netHumans > 1 ? g_netHumans - 1 : 0);
 }
+
+// Online the local human plays on pad 0, whatever its driver ID. The others' rumble goes to slot 7: at most 4 pads can
+// connect, so GAMEPAD_ProcessMotors never plays it.
+static int WebHumans_RumblePad(int driverID)
+{
+	return g_netHumans <= 1 ? driverID : driverID == g_netMe ? 0 : 7;
+}

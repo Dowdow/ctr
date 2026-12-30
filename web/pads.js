@@ -345,6 +345,33 @@ const pads = (() => {
   let remapping = false; // while remapping, the game gets no gamepad input
   let lastIds = '';
 
+  let padInUse = false; // the first pad was used after the keyboard and the touch controls: it gets the rumble
+  let rumbling = false;
+  // One effect on the first pad's motors: small (0 = off), big (0-255). Each effect replaces the one before.
+  // No vibrationActuator (Firefox, iPhone): no rumble.
+  /** @param {number} small @param {number} big */
+  function buzz(small, big) {
+    const level = api.rumbleLevel;
+    connected()[0]
+      ?.vibrationActuator?.playEffect?.('dual-rumble', {
+        duration: 200, // a few frames more than needed, so a stopped engine can't leave the pad rumbling
+        weakMagnitude: small ? level : 0,
+        strongMagnitude: (big / 255) * level,
+      })
+      .catch(() => {}); // a pad without motors
+  }
+  // Called by the engine every game frame (src/web_lockstep.c) with the first pad's motors
+  /** @param {number} small @param {number} big */
+  function rumble(small, big) {
+    const on = (small > 0 || big > 0) && api.rumbleLevel > 0 && padInUse && document.hasFocus();
+    if (on) buzz(small, big);
+    else if (rumbling)
+      connected()[0]
+        ?.vibrationActuator?.reset?.()
+        .catch(() => {});
+    rumbling = on;
+  }
+
   // Called by the engine every vblank (src/web_input.c): [held | CONNECTED, sticks] for each slot.
   /** @param {number} count @returns {number[]} */
   function read(count) {
@@ -358,7 +385,9 @@ const pads = (() => {
     if (remapping) return out;
     const [touchBits, touchSticks] = touchPad();
     // the keyboard and the touch controls are the first pad (merged with a gamepad there)
-    out[0] = CONNECTED | keyboardBits() | touchBits;
+    const bits = keyboardBits() | touchBits;
+    if (bits) padInUse = false;
+    out[0] = CONNECTED | bits;
     out[1] = touchSticks;
     // Chromium gives gamepads to every visible window, not just the focused one: only the focused page drives
     // (the others see the pad connected but at rest, so the engine does not take it as unplugged)
@@ -376,7 +405,10 @@ const pads = (() => {
       const [lx, ly, rx, ry] = (map.sticks || [0, 1, 2, 3]).map((i) => stickByte(pad.axes[i]));
       out[slot * 2] |= held;
       // a stick counts past half way only: a resting pad whose stick drifts must not hide the touch controls
-      if (held !== CONNECTED || Math.abs(lx - 0x80) > 0x40 || Math.abs(ly - 0x80) > 0x40) api.onPadUsed?.();
+      if (held !== CONNECTED || Math.abs(lx - 0x80) > 0x40 || Math.abs(ly - 0x80) > 0x40) {
+        if (slot === 0) padInUse = true;
+        api.onPadUsed?.();
+      }
       if (slot > 0 || !touchStick) out[slot * 2 + 1] = lx | (ly << 8) | (rx << 16) | (ry << 24);
     });
     return out;
@@ -460,6 +492,9 @@ const pads = (() => {
   // inMenu: set by web/controls.js (an engine or page menu is open: menu keys)
   const api = {
     read,
+    rumble,
+    buzz,
+    rumbleLevel: 0, // 0 = off, to 1: the room's "Rumble" settings (web/lobby.js)
     connected,
     family,
     source,

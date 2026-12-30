@@ -198,4 +198,32 @@ expectPad('profile button', POWERA, '', 1, hat(1.28), 0x4000, 0x80);
 expectPad('hat up', POWERA, '', -1, hat(-1), 0x10, 0x80);
 expectPad('hat right', POWERA, '', -1, hat(-3 / 7), 0x20, 0x80);
 ok('gamepads: standard, profile, hat, dead zone, worn stick');
+
+// rumble: only to a pad in use (used last, then at rest), stopped once
+const effects = [];
+const effect = async (e) => {
+  effects.push(e);
+};
+expectPad('pad used', 'Std', 'standard', 0, [0, 0, 0, 0], 0x4000, 0x80);
+expectPad('pad at rest', 'Std', 'standard', -1, [0, 0, 0, 0], 0, 0x80);
+pad.vibrationActuator = {
+  playEffect: (_, e) => effect([e.weakMagnitude, e.strongMagnitude]),
+  reset: () => effect('reset'),
+};
+pageCtx.pads.rumble(255, 255);
+if (effects.length) fail('rumble while the option is off (default)');
+pageCtx.pads.rumbleLevel = 0.5;
+for (const motors of [
+  [0, 0],
+  [255, 0],
+  [0, 255],
+  [0, 0],
+  [0, 0],
+])
+  pageCtx.pads.rumble(...motors);
+if (JSON.stringify(effects) !== '[[0.5,0],[0,0.5],"reset"]') fail(`rumble: ${JSON.stringify(effects)}`);
+pageCtx.document.hasFocus = () => false;
+pageCtx.pads.rumble(255, 255);
+if (effects.length !== 3) fail('rumble in a page without focus');
+ok('rumble: off by default, strength, small and big motors, stop, focus');
 console.log('all net.js checks passed');

@@ -24,11 +24,12 @@ static int WebHumans_FlyInSkip(int tapped);
 static struct RngDeadCoedState *WebHumans_MenuRng(struct RngDeadCoedState *rng);
 static int WebHumans_EngineSlot(int driverID);
 static int WebHumans_OtherKarts(struct GameTracker *gt);
+static int WebHumans_RumblePad(int driverID);
 static int WebNet_NumHumans(int localViews);
 
 // number of human drivers (rules: item odds, bot targets, starting grid, results icons)
 #define CTR_NUM_HUMANS(gt) WebHumans_Count(gt)
-// a human thread whose sounds and rumble are this client's own (its kart has a view here)
+// a human thread whose sounds are this client's own (its kart has a view here)
 #define CTR_IS_LOCAL_HUMAN(thread) WebHumans_IsLocal(thread)
 // the driver holds the look-back button (simulation: must not depend on a camera that only ticks on its own client)
 #define CTR_DRIVER_LOOKS_BACK(gt, driverID) WebHumans_LooksBack((gt), (driverID))
@@ -52,5 +53,7 @@ static int WebNet_NumHumans(int localViews);
 #define CTR_ENGINE_SOUND_SLOT(gt, driverID) WebHumans_EngineSlot(driverID)
 // karts not driven by this client's humans: bots, plus the other humans online (AI engine channels, bot items)
 #define CTR_NUM_OTHER_KARTS(gt) WebHumans_OtherKarts(gt)
+// gamepad slot (and vibration option bit) of a human's rumble
+#define CTR_RUMBLE_PAD(driverID) WebHumans_RumblePad(driverID)
 // player karts born at race start (patch 008, MainInit_Drivers.c): online every human, not only the local views
 #define CTR_NUM_PLAYER_KARTS(gt, views) WebNet_NumHumans(views)

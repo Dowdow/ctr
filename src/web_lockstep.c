@@ -7,6 +7,9 @@ global_variable int g_soloTestFinishDone; // ?testfinish applied to this solo ra
 global_variable int g_webWasLoading;      // a level was loading last frame
 // A level finished loading: the page removes its loading screen (web/race.js), no polling.
 EM_JS(void, WebRace_JsLoaded, (void), { Module.ctrLoaded?.(); });
+// Pad 0's motors this frame, as a DualShock gets them: small (0 = off), big (0-255). Read here and not from PadSetAct,
+// which the engine calls once, when a pad connects (the PSX library then keeps reading its buffer).
+EM_JS(void, WebRace_JsRumble, (int small, int big), { Module.ctrPads.rumble(small, big); });
 
 // Finish order for the room's cup standings, also on the solo path (an online room with only the host in it;
 // offline the page sends nothing); read only, the same frame on every client.
@@ -197,6 +200,7 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 	if (g_webWasLoading && !loading)
 		WebRace_JsLoaded();
 	g_webWasLoading = loading;
+	WebRace_JsRumble(gs->gamepad[0].motorDesired[0], gs->gamepad[0].motorDesired[1]);
 	WebRace_ApplyVolume();
 	WebRace_MenuFrame(gs);
 	WebNet_SendResult(gt);
