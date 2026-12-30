@@ -27,9 +27,13 @@ Open <http://localhost:8080> and pick your `ctr-u.bin`.
 - **Solo**: one race or an arcade cup (4 races) against 7 bots.
 - **Online**: host a room, then share its 4-letter code or the `?room=CODE` link. Bots fill the empty karts.
 - **The host picks** the track or cup, laps, bot difficulty and cheats.
-- **Each player picks** a character nobody else has, their sound volume and their rendering (Sharp or Original PSX).
+- **Each player picks** a character nobody else has, their sound volume, rendering (Sharp or Original PSX) and rumble.
 
-Joining during a race puts you in the next one. A bot takes over the kart of a player who leaves.
+Joining during a race puts you in the next one. A bot takes over the kart of a player who leaves; if it was the host,
+another player becomes host for good.
+
+Gamepads rumble as on the original if you tick "Rumble" in the room, with the strength you set there (not in Firefox or
+on an iPhone, whose browsers can't).
 
 ### Controls
 
@@ -84,6 +88,7 @@ services:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `TRUSTED_PROXIES` | unset | addresses or ranges of your reverse proxies, comma separated |
+| `SERVER_PASSWORD` | unset | asked once, before anything online; solo races stay open to anyone |
 | `INPUT_DELAY` | `3` | online input delay, 1–15 frames of 33 ms: raise it if races stutter |
 | `MAX_ROOMS` | `64` | rooms open at the same time |
 | `MAX_ROOMS_PER_ADDRESS` | `4` | same, created from one address |
@@ -161,7 +166,7 @@ server {
 | "Too many" errors for everyone | `TRUSTED_PROXIES` is missing or wrong; `docker logs` says so once |
 | The container stops at startup | invalid value in `TRUSTED_PROXIES` |
 | A player is disconnected | no input for 30 s while others wait (frozen page), or a flood of messages |
-| A player can't join any room | 10 wrong codes in a minute: wait for the minute to end |
+| A player can't join any room | 10 wrong codes or passwords in a minute: wait for the minute to end |
 
 `docker logs` has one line per player joining, leaving or refused, **with their IP address**.
 

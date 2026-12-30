@@ -69,7 +69,8 @@ indexing in shaders · 005/006 race-only hook (level loads, boot level) · 007 s
 008 online humans (birth, pads, fixed frame time, HUD) · 009 pads read by the page · 010 driver → view mapping
 (`src/web_view.h`) · 011 humans vs views (`src/web_humans.h`) · 012 hidden tab and window size sync at every vblank
 wait · 013 characters online (8 model slots, MEMPACK +2 MiB) · 014 disc sectors from the page · 015 internal
-resolution (`src/web_render.h`) · 016 garage stat table readable for the lobby. Offline defaults of the hook macros:
+resolution (`src/web_render.h`) · 016 garage stat table readable for the lobby ·
+017 no controllers in the options menu (the page has the rumble option). Offline defaults of the hook macros:
 `include/common.h` (added by 010 and 011).
 
 ## Commands
@@ -149,8 +150,13 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   request).
 - Perspective-correct textures (a simple PGXP) tried and dropped: no visible gain, ~10% missing lookups would make
   textures flicker; a real PGXP would track every vertex through the renderer.
-- Postponed until after 0.16 (user's choice, 2026-12-28): gamepad rumble on the web (`docs/online-audit.md`, UI-LOCAL
-  12) and an optional general server password.
+- Server password (`SERVER_PASSWORD`, optional): guards the rooms, not the page (no game data, solo plays offline). Sent
+  as the first WebSocket message, never in the URL (proxies log it); the page keeps it in `localStorage` and checks it at
+  load (`/ws?check=1`).
+- Host: whoever took over keeps the room, a newcomer in a lower slot doesn't (user's choice, 2026-12-30).
+- Home in steps (user's request): server password if any, name, host or join, code (`refreshHome`, `web/lobby.js`).
+- Rumble: a box and its strength in the room, off by default (user's choice), and the only one: patch 017 takes the
+  engine's own out of the solo pause menu's options. None for the touch controls.
 
 ## Type check, lint and format
 
@@ -158,7 +164,7 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   Required in CI and by the pre-commit hook.
 - Playwright: its version in `package.json` and the tag of the `browser-test` image (`Dockerfile`) must move together
   (dependabot proposes them separately).
-- Accessibility: axe checks the disc page, lobby and room (`tests/smoke-web.mjs`); it can't judge contrast over gradients.
+- Accessibility: axe checks the disc page, home steps and room (`tests/smoke-web.mjs`); it can't judge contrast over gradients.
 - `node_modules/` on the host is only for the user's editor (Zed: `$schema`, node types), command in README, rerun it when
   `package-lock.json` changes; the scripts use a Docker volume.
 - tsc options: `tsconfig.json`, looser for the tests in `tests/tsconfig.json`. Shared types: `web/net.js` (messages, pads),
@@ -208,8 +214,6 @@ Closed for the beta (2026-12-19), each with its reason: don't reopen without a n
   clients at every frame).
 - `getComputedStyle` 5×/s in the touch loop: negligible, kept.
 - Kept: Rust/axum, ASYNCIFY, lockstep, WebSocket relay.
-- Host succession, to decide with the user: when the host leaves, the next player to join takes the free slot 0 and
-  becomes host over the one who had taken over.
 
 ## Roadmap and releases
 

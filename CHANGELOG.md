@@ -3,6 +3,23 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
+## 0.17.0 (2026-12-30)
+
+- Gamepad rumble, solo and online: tick "Rumble" in the room and set its strength, felt as you move the slider (Chrome,
+  Edge, Safari on a Mac; Firefox and iPhones have no rumble for web pages). Only the pad you drive with, not one lying next to the keyboard.
+- Home screen in steps: your name, then host or join, then the code (at once with an invite link).
+- Optional server password, asked before anything else online:
+
+  ```yaml
+  environment:
+    SERVER_PASSWORD: choose-one
+  ```
+- When the host leaves, the player who takes over stays host: the next one to join no longer takes the room.
+- Fixed: the next cup race did not start by itself when the host left during the countdown.
+- The original vibration option is gone from the solo pause menu: it was lost on reload, and turning it off showed "Out
+  of sync" in the next online race.
+- Tests: server password (rules, running server, page), home steps, rumble reaching an online guest's pad.
+
 ## 0.16.0 (2026-12-28)
 
 - Upstream updated `abdb2a06b` → `ca5d8570c` (16 commits: bounds and NULL checks in the track renderer, HUD and
