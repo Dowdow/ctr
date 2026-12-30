@@ -6,8 +6,8 @@ use crate::{
     rooms::Rooms,
 };
 use axum::extract::ws::{Message, WebSocket};
-use futures_util::{SinkExt, StreamExt};
-use serde_json::json;
+use futures_util::{SinkExt, Stream, StreamExt};
+use serde_json::{json, Value};
 use std::{
     net::IpAddr,
     sync::{Arc, Mutex},
@@ -36,14 +36,39 @@ const NO_INPUT: Duration = Duration::from_secs(30);
 const RATE_WINDOW: Duration = Duration::from_secs(5);
 const MAX_MESSAGES_PER_WINDOW: u32 = 600;
 
+/// With a server password: time to send it (the page does as soon as the socket opens).
+const PASSWORD_WAIT: Duration = Duration::from_secs(10);
+
 pub struct Request {
     /// address limit key (address::limit_key), also shown in the logs
     pub key: IpAddr,
     pub room: String,
     pub name: String,
     pub create: bool,
+    /// the page only asks whether its password is right (before showing its online part): answered `unlocked`, no room
+    pub check: bool,
     /// the page comes from another build: refused ("reload the page")
     pub outdated: bool,
+}
+
+/// The first message, `{"t":"password","password":"..."}` ("" for anything else, or nothing in time). Not in the URL:
+/// reverse proxies log it.
+async fn read_password(stream: &mut (impl Stream<Item = Result<Message, axum::Error>> + Unpin)) -> String {
+    let first_text = async {
+        while let Some(Ok(m)) = stream.next().await {
+            if let Message::Text(t) = m {
+                return serde_json::from_str::<Value>(&t).ok()?["password"]
+                    .as_str()
+                    .map(String::from);
+            }
+        }
+        None
+    };
+    timeout(PASSWORD_WAIT, first_text)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config>, req: Request) {
@@ -52,6 +77,7 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
         room: code,
         name,
         create,
+        check,
         outdated,
     } = req;
     let (mut sink, mut stream) = socket.split();
@@ -71,8 +97,21 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
         }
     });
 
+    let password = if config.password.is_some() && !outdated {
+        read_password(&mut stream).await
+    } else {
+        String::new()
+    };
+    let allowed = rooms.lock().unwrap().check_password(&config, key, &password);
+    if check && !outdated && allowed.is_ok() {
+        let _ = tx.try_send(text(json!({"t": "unlocked"})));
+        let _ = tx.try_send(Message::Close(None));
+        return;
+    }
     let joined = if outdated {
         Err("A new version of the game is available: reload the page.")
+    } else if let Err(message) = allowed {
+        Err(message)
     } else {
         let mut rooms = rooms.lock().unwrap();
         rooms
@@ -88,8 +127,13 @@ pub async fn run(socket: WebSocket, rooms: Arc<Mutex<Rooms>>, config: Arc<Config
     let slot = match joined {
         Ok(slot) => slot,
         Err(message) => {
-            println!("room {code}: refused {key} ({message})");
-            let _ = tx.try_send(text(json!({"t": "error", "message": message})));
+            // not a page that only asks if a password is needed (every visit)
+            if !(check && password.is_empty()) {
+                println!("room {code}: refused {key} ({message})");
+            }
+            let _ = tx.try_send(text(
+                json!({"t": "error", "message": message, "password": !outdated && allowed.is_err()}),
+            ));
             let _ = tx.try_send(Message::Close(None));
             return;
         }

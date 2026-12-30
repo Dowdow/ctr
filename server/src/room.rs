@@ -124,6 +124,8 @@ impl Player {
 
 pub struct Room {
     pub players: BTreeMap<u8, Player>,
+    /// who created the room, then whoever took over (remove): kept, a newcomer in a lower slot does not become host
+    pub host: u8,
     /// limit key of the address that created it (rooms per address, Config::rooms_per_address)
     pub creator: std::net::IpAddr,
     pub track: u8,
@@ -156,6 +158,7 @@ impl Room {
         // Crash Cove, 3 laps, medium bots
         Room {
             players: BTreeMap::new(),
+            host: 0,
             creator,
             track: 3,
             laps: 3,
@@ -166,11 +169,6 @@ impl Room {
             points: [0; CHARACTERS as usize],
             awaiting_result: false,
         }
-    }
-
-    /// Host = lowest slot.
-    pub fn host(&self) -> Option<u8> {
-        self.players.keys().next().copied()
     }
 
     /// Adds a player in the first free slot with the first free character.
@@ -189,10 +187,14 @@ impl Room {
         Ok(slot)
     }
 
-    /// Removes a player: the others use neutral inputs for its slot after the last frame it sent.
+    /// Removes a player: the others use neutral inputs for its slot after the last frame it sent. If it was the host, the
+    /// lowest slot takes over.
     pub fn remove(&mut self, slot: u8) {
         if let Some(p) = self.players.remove(&slot) {
             self.send_all(text(json!({"t": "left", "slot": slot, "after": p.last_frame})), None);
+            if slot == self.host {
+                self.host = self.players.keys().next().copied().unwrap_or(0);
+            }
             // the others may have been waiting for it (stalled): their own silence counts from now
             if !p.in_lobby {
                 for q in self.players.values_mut() {
@@ -245,7 +247,7 @@ impl Room {
             .map(|(slot, p)| json!({"slot": slot, "name": p.name, "character": p.character, "inLobby": p.in_lobby}))
             .collect();
         let msg = text(
-            json!({"t": "room", "host": self.host(), "track": self.track, "laps": self.laps,
+            json!({"t": "room", "host": self.host, "track": self.track, "laps": self.laps,
             "cheats": self.cheats, "difficulty": self.difficulty, "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players}),
         );
         match to {
@@ -296,15 +298,15 @@ impl Room {
             })
     }
 
-    /// The racer whose cup result counts: the lowest slot still racing. The host, unless it left during the race (a
-    /// newcomer in its slot is the host but has no race).
+    /// The racer whose cup result counts: the lowest slot still racing. Not the host: one who took over may have joined
+    /// during the race and have none.
     fn reporter(&self) -> Option<u8> {
         self.players.iter().find(|(_, p)| !p.in_lobby).map(|(slot, _)| *slot)
     }
 
     /// A page's request. One that is refused or changes nothing is answered to its sender only (send_state).
     pub fn handle(&mut self, slot: u8, msg: ClientMsg, config: &Config) {
-        let host = self.host() == Some(slot);
+        let host = self.host == slot;
         match msg {
             ClientMsg::Pick(c) => {
                 let in_lobby = self.players.get(&slot).is_some_and(|p| p.in_lobby);
@@ -378,7 +380,7 @@ impl Room {
 
     /// Host asked to start: everyone must be in the lobby with a distinct character.
     fn try_start(&mut self, from: u8, config: &Config) -> Result<(), &'static str> {
-        if self.host() != Some(from) {
+        if self.host != from {
             return Err("Only the host can start the race.");
         }
         if self.players.values().any(|p| !p.in_lobby) {

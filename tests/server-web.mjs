@@ -2,7 +2,8 @@
 // limits (oversized messages, floods, silent clients, racers sending no input, unknown room codes, rooms per address,
 // cross-origin sockets, slow headers), security headers. ~1 min (the silent client takes 40 s).
 // The rules alone are unit tested in server/tests/ (no network); this one checks the running server from outside.
-// Usage: node server-web.mjs ws://host:port   (Node >= 22, global WebSocket). From the repo:
+// Usage: node server-web.mjs ws://host:port [ws://host:port]   (the second one: a server with SERVER_PASSWORD=s3cret,
+//   checked first; Node >= 22, global WebSocket). From the repo:
 //   docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:web
 //   docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
 // The server must run as in production, plus TRUSTED_PROXIES covering this container's address (the test plays the
@@ -59,6 +60,28 @@ function rawJoin(path, headers = '') {
     );
     setTimeout(() => s.destroy(), 2000);
   });
+}
+
+// server password: rooms only after the right one, as the first message
+if (process.argv[3]) {
+  for (let i = 0; i < 50 && !(await fetch(process.argv[3].replace(/^ws/, 'http')).catch(() => null)); i++)
+    await new Promise((r) => setTimeout(r, 200));
+  const enter = async (first, query = `room=${code()}&name=Host&create=1`) => {
+    const ws = new WebSocket(`${process.argv[3]}/ws?${query}&v=${build}`);
+    ws.onopen = () => ws.send(JSON.stringify(first));
+    const { data } = await new Promise((r) => (ws.onmessage = r));
+    ws.close(); // open, it would keep node running
+    return JSON.parse(data);
+  };
+  for (const first of [{ t: 'password', password: '' }, { t: 'password', password: 'wrong' }, { t: 'start' }]) {
+    const m = await enter(first);
+    const c = await enter(first, 'check=1');
+    if ([m, c].some((x) => x.t !== 'error' || x.password !== true))
+      fail(`server password: ${JSON.stringify([first, m, c])}`);
+  }
+  if ((await enter({ t: 'password', password: 's3cret' })).t !== 'welcome') fail('right server password refused');
+  if ((await enter({ t: 'password', password: 's3cret' }, 'check=1')).t !== 'unlocked') fail('password check refused');
+  ok('server password: asked for, wrong one refused, right one accepted');
 }
 
 const wasm = await fetch(`${http}/ctr_web.wasm`, { headers: { 'accept-encoding': 'gzip' } });

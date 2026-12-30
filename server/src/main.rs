@@ -51,11 +51,12 @@ async fn main() {
     let config = Config::from_env();
     let build = std::fs::read_to_string("version").ok().map(|v| Arc::from(v.trim()));
     println!(
-        "CTR Web: http://localhost:{port} (root {root}, build {}, max rooms {} ({} per address), input delay {} frames, trusted proxies {})",
+        "CTR Web: http://localhost:{port} (root {root}, build {}, max rooms {} ({} per address), input delay {} frames, password {}, trusted proxies {})",
         build.as_deref().unwrap_or("unchecked"),
         config.max_rooms,
         config.rooms_per_address,
         config.input_delay,
+        if config.password.is_some() { "required" } else { "none" },
         if config.trusted_proxies.is_empty() { "none".to_string() } else { config.trusted_proxies.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ") },
     );
     let header = |name: header::HeaderName, value: &'static str| {
@@ -134,7 +135,7 @@ async fn shutdown() {
 static UNTRUSTED_PROXY_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// A WebSocket for the rooms: refused (403) from another site's page, then the player's address (limit key) and the
-/// query (`room`, `name`, `create`, build id `v`) are handed to client::run.
+/// query (`room`, `name`, `create`, `check`, build id `v`) are handed to client::run.
 async fn ws_handler(
     ws: WebSocketUpgrade,
     Query(q): Query<HashMap<String, String>>,
@@ -164,6 +165,7 @@ async fn ws_handler(
         room: q.get("room").map(|r| room_code(r)).unwrap_or_default(),
         name: q.get("name").map(|n| player_name(n)).unwrap_or_default(),
         create: q.contains_key("create"),
+        check: q.contains_key("check"),
         outdated: app
             .build
             .as_deref()

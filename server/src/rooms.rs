@@ -8,15 +8,16 @@ use tokio::{
     time::Instant,
 };
 
-/// Joins with an unknown room code allowed per address and minute, then every join from it is refused until the
-/// window ends: room codes are short, this keeps anyone from trying them all (the page draws 4 of 24 letters:
+/// Joins with an unknown room code, and wrong server passwords, allowed per address and minute, then every join from it
+/// is refused until the window ends: room codes are short, this keeps anyone from trying them all (the page draws 4 of 24 letters:
 /// ~330,000 codes, ~23 days at this rate).
 pub const MAX_FAILED_JOINS: u32 = 10;
+const TOO_MANY: &str = "Too many wrong codes or passwords: wait a minute and try again.";
 const FAILED_JOINS_WINDOW: Duration = Duration::from_secs(60);
 
 pub struct Rooms {
     pub rooms: HashMap<String, Room>,
-    /// joins with an unknown room code per address (limit key) since the window started
+    /// joins with an unknown room code or a wrong password per address (limit key) since the window started
     failed_joins: (Instant, HashMap<IpAddr, u32>),
 }
 
@@ -57,6 +58,33 @@ pub fn player_name(raw: &str) -> String {
 }
 
 impl Rooms {
+    /// The address used up its tries (MAX_FAILED_JOINS) for this window.
+    fn blocked(&mut self, key: IpAddr) -> bool {
+        if self.failed_joins.0.elapsed() >= FAILED_JOINS_WINDOW {
+            self.failed_joins = (Instant::now(), HashMap::new());
+        }
+        self.failed_joins.1.get(&key).is_some_and(|n| *n >= MAX_FAILED_JOINS)
+    }
+
+    /// The server password (Config::password), before `join`. An empty one is a page that did not know it is needed:
+    /// not counted as a try.
+    pub fn check_password(&mut self, config: &Config, key: IpAddr, given: &str) -> Result<(), &'static str> {
+        let Some(password) = &config.password else {
+            return Ok(());
+        };
+        if self.blocked(key) {
+            return Err(TOO_MANY);
+        }
+        if given == password {
+            return Ok(());
+        }
+        if given.is_empty() {
+            return Err("This server needs a password.");
+        }
+        *self.failed_joins.1.entry(key).or_default() += 1;
+        Err("Wrong server password.")
+    }
+
     /// The host creates the room (`create`), the others join an existing one. `key` is the address limit key
     /// (address::limit_key). Returns the player's slot, or the reason shown to the player.
     #[allow(clippy::too_many_arguments)]
@@ -77,11 +105,8 @@ impl Rooms {
         if !(2..=16).contains(&name.chars().count()) {
             return Err("Your name needs 2 to 16 characters.");
         }
-        if self.failed_joins.0.elapsed() >= FAILED_JOINS_WINDOW {
-            self.failed_joins = (Instant::now(), HashMap::new());
-        }
-        if !create && self.failed_joins.1.get(&key).is_some_and(|n| *n >= MAX_FAILED_JOINS) {
-            return Err("Too many unknown room codes: wait a minute and try again.");
+        if !create && self.blocked(key) {
+            return Err(TOO_MANY);
         }
         if create == self.rooms.contains_key(code) {
             if create {

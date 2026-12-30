@@ -171,6 +171,41 @@ fn unknown_codes_limited_per_address() {
 }
 
 #[test]
+fn server_password() {
+    let config = Config {
+        password: Some("s3cret".into()),
+        ..Config::default()
+    };
+    let mut rooms = Rooms::default();
+    let (friend, guesser) = (ip("1.1.1.1"), ip("6.6.6.6"));
+    assert!(rooms.check_password(&Config::default(), friend, "").is_ok(), "none set");
+    for _ in 0..MAX_FAILED_JOINS + 1 {
+        assert_eq!(
+            rooms.check_password(&config, friend, ""),
+            Err("This server needs a password.")
+        );
+    }
+    assert!(rooms.check_password(&config, friend, "s3cret").is_ok());
+    for _ in 0..MAX_FAILED_JOINS {
+        assert_eq!(
+            rooms.check_password(&config, guesser, "S3cret"),
+            Err("Wrong server password.")
+        );
+    }
+    assert!(
+        rooms
+            .check_password(&config, guesser, "s3cret")
+            .unwrap_err()
+            .starts_with("Too many"),
+        "even the right one"
+    );
+    assert!(
+        rooms.check_password(&config, friend, "s3cret").is_ok(),
+        "another address"
+    );
+}
+
+#[test]
 fn rooms_per_address_and_server_full() {
     let config = Config {
         max_rooms: 6,
@@ -461,9 +496,10 @@ fn cup_result_counted_when_the_host_left() {
     send(&mut rooms, &config, "CUPH", &host, settings);
     send(&mut rooms, &config, "CUPH", &host, r#"{"t":"start"}"#);
     rooms.leave("CUPH", host.slot);
-    // takes the free slot 0: the host now, but not in this race
+    // takes the free slot 0, lower than the guest's, but is neither the host nor in this race
     let late = join(&mut rooms, &config, "3.3.3.3", "CUPH", "Late", false).unwrap();
     assert_eq!(late.slot, 0);
+    assert_eq!(rooms.rooms["CUPH"].host, guest.slot, "the one who took over stays host");
     let result = r#"{"t":"result","order":[1,0]}"#;
     send(&mut rooms, &config, "CUPH", &late, result);
     assert_eq!(rooms.rooms["CUPH"].cup_race, 0, "not from someone outside the race");
