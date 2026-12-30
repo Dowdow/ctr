@@ -326,6 +326,17 @@ fn settings_and_cheats() {
     assert_eq!(room["cheats"].as_u64(), Some(0x200 | 0x80000));
     assert_eq!(CHEATS & 0x8000, 0, "permanent invisibility never allowed");
     assert_eq!((room["laps"].as_u64(), room["difficulty"].as_u64()), (Some(1), Some(3)));
+    assert!(room["bots"].is_null());
+    // bots: known characters only, once each, 7 at most, in order
+    send(
+        &mut rooms,
+        &config,
+        "OPTS",
+        &host,
+        r#"{"t":"settings","bots":[9,16,9,"x",0,1,2,3,4,5,6]}"#,
+    );
+    let room = last_of(&guest.json(), "room").unwrap();
+    assert_eq!(room["bots"], serde_json::json!([9, 0, 1, 2, 3, 4, 5]));
     // two starting items: none kept
     send(
         &mut rooms,

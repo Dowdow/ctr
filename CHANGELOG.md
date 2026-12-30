@@ -3,6 +3,16 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality.
 
+## Unreleased
+
+- Bots, solo and online, chosen by the host:
+
+  | Bots | Karts |
+  |------|-------|
+  | Original | the game picks them, 8 karts |
+  | None | players only |
+  | Custom | up to 7 characters, in order: players take the place of the last ones |
+
 ## 0.18.1 (2026-12-30)
 
 - Online, steering answers sooner: 67 ms instead of 100 (`INPUT_DELAY` is now 2 by default; 1 if every ping stays under

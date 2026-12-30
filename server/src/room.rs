@@ -26,6 +26,11 @@ const CHEAT_ITEMS: u32 = 0x400 | 0x800 | 0x400000;
 /// Cup points of the first four places, as in the original (`cupPointsPerPosition`, game/UI/UI_CupStandings.c).
 pub const CUP_POINTS: [u16; 4] = [9, 6, 3, 1];
 
+/// Characters of the bots, first choice first: the pages drop those taken by players, then the last ones for lack of karts
+/// (`botsFor`, web/src/engine/net.ts). None: the original's bots; empty: no bots.
+pub type Bots = Option<Vec<u8>>;
+const MAX_BOTS: usize = 7;
+
 /// A message from a page, checked: anything else (unknown type, wrong field types) is dropped.
 #[derive(Debug, PartialEq)]
 pub enum ClientMsg {
@@ -36,6 +41,7 @@ pub enum ClientMsg {
         cheats: u32,
         difficulty: u8,
         cup: u8,
+        bots: Bots,
     },
     Lobby,
     Start,
@@ -72,6 +78,15 @@ impl ClientMsg {
                     },
                     difficulty: u("difficulty").unwrap_or(1).min(3) as u8,
                     cup: u("cup").unwrap_or(0).min(CUPS.len() as u64) as u8,
+                    bots: v["bots"].as_array().map(|list| {
+                        let mut bots = vec![];
+                        for c in list.iter().filter_map(Value::as_u64).filter(|c| *c < CHARACTERS as u64) {
+                            if bots.len() < MAX_BOTS && !bots.contains(&(c as u8)) {
+                                bots.push(c as u8);
+                            }
+                        }
+                        bots
+                    }),
                 }
             }
             "lobby" => ClientMsg::Lobby,
@@ -137,6 +152,7 @@ pub struct Room {
     pub cheats: u32,
     /// bots: 0 easy, 1 medium, 2 hard, 3 extreme (the engine's "super hard" cheat)
     pub difficulty: u8,
+    pub bots: Bots,
     /// 0 = single race, 1..4 = arcade cup (CUPS)
     pub cup: u8,
     /// cup races counted so far (4 = cup over, the next start begins a new one)
@@ -167,6 +183,7 @@ impl Room {
             laps: 3,
             cheats: 0,
             difficulty: 1,
+            bots: None,
             cup: 0,
             cup_race: 0,
             points: [0; CHARACTERS as usize],
@@ -251,7 +268,7 @@ impl Room {
             .collect();
         let msg = text(
             json!({"t": "room", "host": self.host, "track": self.track, "laps": self.laps,
-            "cheats": self.cheats, "difficulty": self.difficulty, "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players}),
+            "cheats": self.cheats, "difficulty": self.difficulty, "bots": self.bots, "cup": self.cup, "cupRace": self.cup_race, "points": self.points, "players": players}),
         );
         match to {
             Some(slot) => self.reply(slot, msg),
@@ -332,14 +349,17 @@ impl Room {
                 cheats,
                 difficulty,
                 cup,
+                bots,
             } if host => {
                 let before = (self.track, self.laps, self.cheats, self.difficulty, self.cup);
+                let bots_changed = self.bots != bots;
+                self.bots = bots;
                 (self.track, self.laps, self.cheats, self.difficulty) = (track, laps, cheats, difficulty);
                 if cup != self.cup {
                     self.cup = cup;
                     self.reset_cup();
                 }
-                let changed = before != (self.track, self.laps, self.cheats, self.difficulty, self.cup);
+                let changed = bots_changed || before != (self.track, self.laps, self.cheats, self.difficulty, self.cup);
                 self.send_state(if changed { None } else { Some(slot) });
             }
             ClientMsg::Lobby => {
@@ -424,7 +444,7 @@ impl Room {
             p.last_input = Instant::now();
         }
         self.send_all(text(json!({"t": "start", "track": track, "laps": self.laps, "cheats": self.cheats, "difficulty": self.difficulty,
-            "cup": self.cup, "cupRace": self.cup_race, "delay": config.input_delay, "testMode": config.test_mode, "roster": roster})), None);
+            "bots": self.bots, "cup": self.cup, "cupRace": self.cup_race, "delay": config.input_delay, "testMode": config.test_mode, "roster": roster})), None);
         Ok(())
     }
 }

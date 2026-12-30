@@ -54,6 +54,7 @@ export const MODES: Option[] = [
   ...CUPS.map((cup, i) => ({ value: i + 1, label: cup.name })),
 ];
 export const LAPS: Option[] = [1, 3, 5, 7].map((n) => ({ value: n, label: String(n) }));
+export const BOT_MODES: Option[] = ['Original', 'None', 'Custom'].map((label, value) => ({ value, label }));
 export const DIFFICULTIES: Option[] = ['Easy', 'Medium', 'Hard', 'Extreme'].map((label, value) => ({ value, label }));
 export const RENDERINGS: Option[] = [
   { value: 8, label: 'Sharp' },

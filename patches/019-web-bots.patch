@@ -1,0 +1,45 @@
+diff --git a/game/MAIN/MainInit_Drivers.c b/game/MAIN/MainInit_Drivers.c
+index c86ea30..ff80fe2 100644
+--- a/game/MAIN/MainInit_Drivers.c
++++ b/game/MAIN/MainInit_Drivers.c
+@@ -82,6 +82,9 @@ void MainInit_Drivers(struct GameTracker *gGT)
+ 					break;
+ 				}
+ 				}
++#ifdef CTR_WEB
++				count = WebRace_KartCount(count); // web: bots chosen in the lobby (patch 019)
++#endif
+ 				for (i = CTR_NUM_PLAYER_KARTS(gGT, playerCount); i < count; i++)
+ 				{
+ 					BOTS_Driver_Init(i);
+diff --git a/game/UI/UI_Rank.c b/game/UI/UI_Rank.c
+index c44efdb..389156e 100644
+--- a/game/UI/UI_Rank.c
++++ b/game/UI/UI_Rank.c
+@@ -148,6 +148,11 @@ void UI_DrawRankedDrivers(void)
+ 			// Show 2 racers
+ 			visibleRankCount = UI_RANK_VISIBLE_BOSS_COUNT;
+ 		}
++#ifdef CTR_WEB
++		// web: races with fewer karts (patch 019)
++		if (visibleRankCount > CTR_NUM_HUMANS(GAME_TRACKER) + GAME_TRACKER->numBotsNextGame)
++			visibleRankCount = CTR_NUM_HUMANS(GAME_TRACKER) + GAME_TRACKER->numBotsNextGame;
++#endif
+ 
+ 		driverIndex = 0;
+ 		if (visibleRankCount > 0)
+diff --git a/game/Vehicle/VehPhysGeneral.c b/game/Vehicle/VehPhysGeneral.c
+index 049a00d..06bef61 100644
+--- a/game/Vehicle/VehPhysGeneral.c
++++ b/game/Vehicle/VehPhysGeneral.c
+@@ -1689,6 +1689,10 @@ void VehPhysGeneral_SetHeldItem(struct Driver *driver)
+ 
+ 	// NOTE(aalhendi): Retail classifies the field before choosing the mode-specific item set.
+ 	mode = CTR_NUM_HUMANS(GAME_TRACKER) + GAME_TRACKER->numBotsNextGame;
++#ifdef CTR_WEB
++	if (mode == 1 || mode == 7) // web: no retail race has 1 or 7 karts, and no table (patch 019)
++		mode = 8;
++#endif
+ 
+ 	if ((GAME_TRACKER->gameMode1 & BATTLE_MODE) != 0)
+ 	{

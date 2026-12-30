@@ -24,9 +24,10 @@ Open <http://localhost:8080> and pick your `ctr-u.bin`.
 
 ## Play
 
-- **Solo**: one race or an arcade cup (4 races) against 7 bots.
-- **Online**: host a room, then share its 4-letter code or the `?room=CODE` link. Bots fill the empty karts.
-- **The host picks** the track or cup, laps, bot difficulty and cheats.
+- **Solo**: one race or an arcade cup (4 races) against up to 7 bots.
+- **Online**: host a room, then share its 4-letter code or the `?room=CODE` link. Bots fill the empty karts, if you want them.
+- **The host picks** the track or cup, laps, cheats and bots: the original's, none, or up to 7 of your choice in order
+  (players take the place of the last ones).
 - **Each player picks** a character nobody else has, their sound volume, rendering (Sharp or Original PSX) and rumble.
 
 Joining during a race puts you in the next one. A bot takes over the kart of a player who leaves; if it was the host,

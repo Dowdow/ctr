@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every test, with a pass/fail summary (~17 min): the image is built once, the tests without a browser (type check,
+# Every test, with a pass/fail summary (~21 min): the image is built once, the tests without a browser (type check,
 # lockstep buffers, running server) run in the background while the browser tests run one after the other (two
 # Chromium pages running the engine at once would not fit in WSL's RAM, and would skew the frame rate checks).
 # A run fails if a test exits with an error or logs a failure (FAIL_MARKERS, scripts/smoke-web.sh).
@@ -46,10 +46,14 @@ browser() {
 browser solo 15
 browser solo-cup 0 CUP=1
 browser oxide-polar 30 CHARACTER=15 TRACK=12  # largest character and track
+browser solo-no-bots 15 BOTS=none
+browser cup-3-karts 0 CUP=1 BOTS=9,15
 browser net 40 TEST=net-web
 browser net-cheats 40 TEST=net-web CHEATS=1
 browser net-8-humans 40 TEST=net-web HUMANS=8 TRACK=12  # Polar Pass: least memory left
 browser net-latency-50 40 TEST=net-web LATENCY=50
+browser net-bots 40 TEST=net-web TRACK=12 BOTS=15,14,13,11,10,9,8  # Polar Pass, bots outside the pack, the 7th gives way to the guest
+browser finish-no-bots 40 TEST=net-web FINISH=1 BOTS=none
 browser finish-cup 40 TEST=net-web FINISH=1
 browser finish-gone 40 TEST=net-web FINISH=gone
 browser finish-timeout 40 TEST=net-web FINISH=timeout

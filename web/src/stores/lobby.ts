@@ -1,13 +1,14 @@
-import { computed, reactive, shallowReactive, watch } from 'vue';
+import { computed, reactive, ref, shallowReactive, watch } from 'vue';
 import { CHARACTERS, CHEATS, CUPS, ITEMS, TRACK_ORDER } from '../data.ts';
 import { Module } from '../engine/module.ts';
-import { net, type RoomMessage } from '../engine/net.ts';
+import { botsFor, net, type RoomMessage } from '../engine/net.ts';
 import { focusLater } from '../utils.ts';
 import { focusCanvas, game, resizeGame, toast } from './game.ts';
 import { outOfSync, raceAlive, raceEvent, raceStarted } from './report.ts';
 
 const CUP_COUNTDOWN = 10; // seconds in the room between two cup races
 const NAME_MIN = 2;
+const MAX_BOTS = 7;
 const invite = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 
 export const lobby = reactive({
@@ -18,7 +19,15 @@ export const lobby = reactive({
   roomNote: { text: '', error: false },
 });
 /** the race settings shown: ours in solo or as the host, else the host's */
-export const settings = reactive({ track: 3, laps: 3, cup: 0, difficulty: 1, item: 0, cheats: [] as number[] });
+export const settings = reactive({
+  track: 3,
+  laps: 3,
+  cup: 0,
+  difficulty: 1,
+  item: 0,
+  cheats: [] as number[],
+  bots: null as number[] | null,
+});
 
 /** stats: [speed, accel, turn], out of 0x50 */
 export const icons = reactive({ character: [] as string[], track: [] as string[], stats: [] as number[][] });
@@ -137,6 +146,7 @@ export function openSolo() {
     if (o.laps) settings.laps = Number(o.laps);
     if (o.difficulty != null) settings.difficulty = Number(o.difficulty);
     showCheats(Number(o.cheats) || 0);
+    settings.bots = Array.isArray(o.bots) ? o.bots.filter((c: number) => CHARACTERS[c]).slice(0, MAX_BOTS) : null;
   } catch {
     /* nothing remembered */
   }
@@ -209,18 +219,68 @@ export const standings = computed(() => {
     }));
 });
 
+/** Custom stays shown while its list is emptied, to choose another order */
+const choosing = ref(false);
+/** BOT_MODES (data.ts): 0 original, 1 none, 2 custom */
+export const botMode = computed({
+  get: () => (!settings.bots ? 0 : settings.bots.length || (choosing.value && isHost.value) ? 2 : 1),
+  set(mode) {
+    choosing.value = mode === 2;
+    // custom starts from the original's list: the first characters but ours
+    const mine = characters.value.find((c) => c.mine)?.id;
+    settings.bots =
+      mode === 2
+        ? CHARACTERS.map((_, id) => id)
+            .filter((id) => id !== mine)
+            .slice(0, MAX_BOTS)
+        : mode
+          ? []
+          : null;
+    settingsChanged();
+  },
+});
+const taken = computed(
+  () => (lobby.online ? room.value?.players.map((p) => p.character) : null) ?? [lobby.soloCharacter],
+);
+const racing = computed(() => botsFor(settings.bots, taken.value));
+export const bots = computed(() =>
+  CHARACTERS.map((name, id) => {
+    const order = (settings.bots?.indexOf(id) ?? -1) + 1;
+    const races = !!racing.value?.includes(id);
+    return {
+      id,
+      name,
+      icon: icons.character[id],
+      order,
+      races,
+      full: !order && settings.bots?.length === MAX_BOTS,
+      label: `${name}${order ? `, bot ${order}${races ? '' : ' (replaced by a player)'}` : ''}`,
+    };
+  }),
+);
+export function toggleBot(id: number) {
+  const list = settings.bots ?? [];
+  settings.bots = list.includes(id) ? list.filter((c) => c !== id) : [...list, id];
+  settingsChanged();
+}
+
 export function pickCharacter(character: number) {
   if (lobby.online) net.send({ t: 'pick', character });
   else lobby.soloCharacter = character;
 }
 export function settingsChanged() {
   if (lobby.online) {
-    const { track, laps, cup, difficulty } = settings;
-    net.send({ t: 'settings', track, laps, cup, cheats: cheatBits(), difficulty });
+    const { track, laps, cup, difficulty, bots } = settings;
+    net.send({ t: 'settings', track, laps, cup, cheats: cheatBits(), difficulty, bots });
   } else
     localStorage.setItem(
       SOLO_OPTIONS,
-      JSON.stringify({ laps: settings.laps, difficulty: settings.difficulty, cheats: cheatBits() }),
+      JSON.stringify({
+        laps: settings.laps,
+        difficulty: settings.difficulty,
+        cheats: cheatBits(),
+        bots: settings.bots,
+      }),
     );
 }
 export function modeChanged() {
@@ -234,7 +294,7 @@ export function stepTrack(step: number) {
 }
 export function go() {
   if (lobby.online) return net.send({ t: 'start' });
-  net.solo(lobby.soloCharacter, cheatBits(), settings.difficulty);
+  net.solo(lobby.soloCharacter, cheatBits(), settings.difficulty, settings.bots);
   startRace(settings.track, lobby.soloCharacter, settings.laps, settings.cup);
 }
 export function leaveRoom() {
@@ -282,15 +342,13 @@ net.onRoom = (r) => {
   online.room = r;
   const next = CUPS[r.cup - 1];
   const track = next ? next.tracks[r.cupRace >= 4 ? 0 : r.cupRace] : r.track;
-  Object.assign(settings, { track, laps: r.laps, cup: r.cup, difficulty: r.difficulty });
+  Object.assign(settings, { track, laps: r.laps, cup: r.cup, difficulty: r.difficulty, bots: r.bots });
   showCheats(r.cheats);
   if (cupRunning.value && !racers.value.length) return startCountdown();
   stopCountdown();
-  const n = r.players.length;
   if (next && cupOver.value)
     note('roomNote', `${next.name} over: ${driverName(r, r.points.indexOf(Math.max(...r.points)))} wins!`);
-  else if (isHost.value) note('roomNote', `${n} player${n > 1 ? 's' : ''}, ${8 - n} bots. Share the code, then start.`);
-  else note('roomNote', `Waiting for the host to start the ${next ? 'cup' : 'race'}.`);
+  else note('roomNote', isHost.value ? '' : `Waiting for the host to start the ${next ? 'cup' : 'race'}.`);
 };
 net.onError = (message, needPassword) => {
   note(lobby.online ? 'roomNote' : 'homeNote', message, true);

@@ -34,7 +34,7 @@ test('the host changes the race, for everyone', async () => {
   await openRoom(0, room([0, 5]));
   await select('laps', 7);
   expect(FakeSocket.last.sentOf('settings')).toEqual([
-    { t: 'settings', track: 3, laps: 7, cup: 0, cheats: 0, difficulty: 1 },
+    { t: 'settings', track: 3, laps: 7, cup: 0, cheats: 0, difficulty: 1, bots: null },
   ]);
   await click('go');
   expect(FakeSocket.last.sentOf('start')).toHaveLength(1);
@@ -138,6 +138,39 @@ test('solo options are remembered, Easy bots (0) included', async () => {
   const saved = localStorage.getItem('ctr-solo-options') ?? '';
   await openSolo({ 'ctr-solo-options': saved });
   expect(['difficulty', 'laps', 'item'].map((id) => byId(id).value)).toEqual(['0', '5', '1024']);
+});
+
+test('custom bots: ordered, the last ones leave their kart to the players, a taken character is skipped', async () => {
+  const { bots } = await openRoom(0, room([0, 5], { bots: [1, 5, 2, 3, 4, 6, 7] }));
+  const { net } = await import('../engine/net.ts');
+  const racing = () => bots.value.filter((b) => b.races).map((b) => b.id);
+  expect(racing()).toEqual([1, 2, 3, 4, 6, 7]); // 5 is Bob's
+  await FakeSocket.last.receive(room([0, 5, 8], { bots: [1, 2, 3, 4, 6, 7, 9] }));
+  expect(racing()).toEqual([1, 2, 3, 4, 6]);
+  expect(byId('bots').querySelectorAll('button')[10].disabled).toBe(true); // 7 already
+  byId('bots').querySelectorAll('button')[1].click();
+  expect(FakeSocket.last.sentOf('settings').at(-1)).toMatchObject({ bots: [2, 3, 4, 6, 7, 9] });
+  await FakeSocket.last.receive({
+    ...room([0, 5, 8], { bots: [2, 3] }),
+    t: 'start',
+    delay: 3,
+    testMode: false,
+    roster: [0, 5, 8].map((character, slot) => ({ slot, name: '', character })),
+  });
+  expect(net.race.bots).toEqual([2, 3]);
+});
+
+test('no bots, then custom: remembered in solo, unknown characters dropped', async () => {
+  const { go } = await openSolo({ 'ctr-solo-options': '{"bots":[3,99,null,0]}' });
+  const { net } = await import('../engine/net.ts');
+  expect(byId('bot-mode').value).toBe('2');
+  go();
+  expect(net.race.bots).toEqual([3]); // 0 is ours
+  await select('bot-mode', 1);
+  expect(document.getElementById('difficulty')).toBeNull();
+  expect(JSON.parse(localStorage.getItem('ctr-solo-options') ?? '').bots).toEqual([]);
+  await select('bot-mode', 2);
+  expect(JSON.parse(localStorage.getItem('ctr-solo-options') ?? '').bots).toEqual([1, 2, 3, 4, 5, 6, 7]);
 });
 
 test('unreadable solo options: the defaults', async () => {

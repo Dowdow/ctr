@@ -66,10 +66,22 @@ const TRACE_FIELDS = [
 type Pad = [number, number];
 type RosterEntry = { slot: number; character: number };
 type RoomPlayer = { slot: number; name: string; character: number; inLobby: boolean };
-type RaceSettings = { track: number; laps: number; cheats: number; difficulty: number; cup: number; cupRace: number };
+type RaceSettings = {
+  track: number;
+  laps: number;
+  cheats: number;
+  difficulty: number;
+  cup: number;
+  cupRace: number;
+  /** characters in order of choice, null = the original's (LOAD_Robots1P) */
+  bots: number[] | null;
+};
 /** cup: 0 = single race, 1..4 = arcade cup; cupRace: cup races counted so far (4 = over); points: per character */
 export type RoomMessage = { t: 'room'; host: number; points: number[]; players: RoomPlayer[] } & RaceSettings;
 type StartMessage = { t: 'start'; delay: number; testMode: boolean; roster: RosterEntry[] } & RaceSettings;
+/** the bots that race: not the players' characters, then as many as there are karts left (the last chosen go first) */
+export const botsFor = (bots: number[] | null, players: number[]) =>
+  bots?.filter((c) => !players.includes(c)).slice(0, MAX_HUMANS - players.length) ?? null;
 type Hash = { slot: number; frame: number; hash: number };
 /** Server → page JSON messages (server/src/room.rs) */
 type ServerMessage =
@@ -114,7 +126,7 @@ export const net = {
   },
   // read by the engine (src/web_net.c): humans are drivers 0..humans-1 in slot order, me is ours;
   // cheats: engine gameMode2 bits, difficulty: bots 0-3 (applied by WebRace_StartRace, src/web_lobby.c)
-  race: { humans: 1, me: 0, characters: [0], cheats: 0, difficulty: 1 },
+  race: { humans: 1, me: 0, characters: [0], cheats: 0, difficulty: 1, bots: null as number[] | null },
   slot: -1, // our slot in the room, -1 = offline
   ws: null as WebSocket | null,
   /** last round trip to the server in ms, null = offline or not measured yet */
@@ -228,7 +240,7 @@ export const net = {
     else if (m.t === 'start' && !m.roster.some((p) => p.slot === this.slot))
       console.error('[net] start without us ignored');
     else if (m.t === 'start') {
-      this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty);
+      this.begin(m.roster, m.delay, m.testMode, m.cheats, m.difficulty, m.bots);
       this.onStart?.(m);
     } else if (m.t === 'left') {
       const d = this.driverOf?.get(m.slot);
@@ -242,7 +254,7 @@ export const net = {
   },
 
   // --- lockstep ---
-  begin(roster: RosterEntry[], delay = 2, testMode = false, cheats = 0, difficulty = 1) {
+  begin(roster: RosterEntry[], delay = 2, testMode = false, cheats = 0, difficulty = 1, bots: number[] | null = null) {
     roster = roster.slice(0, MAX_HUMANS);
     this.delay = delay;
     this.testItems = testMode && URL_PARAMS.has('testitems');
@@ -255,6 +267,10 @@ export const net = {
       characters: roster.map((p) => p.character),
       cheats,
       difficulty,
+      bots: botsFor(
+        bots,
+        roster.map((p) => p.character),
+      ),
     };
     this.driverOf = new Map(roster.map((p, i) => [p.slot, i]));
     this.inputs = new Map();
@@ -285,8 +301,8 @@ export const net = {
     this.waiter?.();
   },
   // ?testfinish works in solo without the server's test mode: nobody else's race to desync
-  solo(character: number, cheats: number = 0, difficulty: number = 1) {
-    this.race = { humans: 1, me: 0, characters: [character], cheats, difficulty };
+  solo(character: number, cheats: number = 0, difficulty: number = 1, bots: number[] | null = null) {
+    this.race = { humans: 1, me: 0, characters: [character], cheats, difficulty, bots: botsFor(bots, [character]) };
     this.testFinish = Number(URL_PARAMS.get('testfinish')) || 0;
   },
 

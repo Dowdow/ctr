@@ -114,7 +114,7 @@ test("an online start: our kart, everyone's character, the loading screen until 
     cupRace: 0,
   });
   expect(start.mock.calls).toEqual([[12 | (11 << 8) | (5 << 16)]]);
-  expect(net.race).toEqual({ humans: 2, me: 1, characters: [7, 11], cheats: 512, difficulty: 3 });
+  expect(net.race).toEqual({ humans: 2, me: 1, characters: [7, 11], cheats: 512, difficulty: 3, bots: null });
   expect([game.lobbyOpen, game.loading]).toEqual([false, true]);
   Module.ctrLoaded?.();
   expect(game.loading).toBe(false);

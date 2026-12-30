@@ -18,7 +18,7 @@ Layer (composition, not a fork) on top of https://github.com/CTR-tools/ctr-nativ
 
 - Play in the browser (Emscripten → wasm32 + WebGL2), self-hosted on the user's home server via Docker.
 - Races only: no adventure, no original menus → our own lobby launches a race directly.
-- Online multiplayer up to 8 humans, existing AI bots fill the remaining slots.
+- Online multiplayer up to 8 humans, AI bots fill the remaining slots (host's choice).
 
 ## Layout
 
@@ -73,7 +73,8 @@ indexing in shaders · 005/006 race-only hook (level loads, boot level) · 007 s
 wait · 013 characters online (8 model slots, MEMPACK +2 MiB) · 014 disc sectors from the page · 015 internal
 resolution (`src/web_render.h`) · 016 garage stat table readable for the lobby ·
 017 no controllers in the options menu (the page has the rumble option) ·
-018 one kart's sounds only for this client's human. Offline defaults of the hook macros:
+018 one kart's sounds only for this client's human ·
+019 fewer than 8 karts (count, item odds, ranks shown). Offline defaults of the hook macros:
 `include/common.h` (added by 010, 011 and 018).
 
 ## Commands
@@ -84,11 +85,11 @@ git config core.hooksPath scripts/hooks           # after a clone: type check be
 npm ci && npm run dev                             # page on :5173 with live reload, engine and rooms from the server on :8080
 scripts/typecheck.sh [--write]                    # npm run check + npm test in Docker, ~15 s; --write fixes the format
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
-scripts/test-all.sh                               # every test, pass/fail summary (~17 min, logs in out/all/): before a release
+scripts/test-all.sh                               # every test, pass/fail summary (~21 min, logs in out/all/): before a release
 scripts/smoke-web.sh                              # solo browser test → out/web-NN.png + out/web.log (env vars: script header)
 CHROME_GL=gl scripts/smoke-web.sh                 # same through Mesa instead of SwiftShader (not in test-all)
 TEST=net-web FINISH=full LAPS=1 scripts/smoke-web.sh 180   # a whole online race, self-driven: after any lockstep change
-TEST=net-web scripts/smoke-web.sh 40              # online test (HUMANS, CHARS, CHEATS, FINISH, LATENCY: tests/net-web.mjs)
+TEST=net-web scripts/smoke-web.sh 40              # online test (HUMANS, CHARS, BOTS, CHEATS, FINISH, LATENCY: tests/net-web.mjs)
 docker build --target server-test .               # server fmt, clippy, unit tests, cargo deny
 docker build --target native -t ctr:native .      # native 32-bit Linux build + upstream ctest (not in test-all)
 docker build --target native-run -t ctr:native-run .
@@ -155,6 +156,10 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   (`reporter`), not always the host.
 - Online cups are run by the room (server), not the engine's cup mode (its screens and 8-human points would need many
   patches); solo cups use the engine's own.
+- Bots (user's design): original / none / custom, an ordered list of up to 7 (`bots`: null / empty / list, same meaning in
+  page, server and solo options). A bot whose character a player has is skipped, then the last ones give way so that there
+  are 8 karts at most (`botsFor`, `web/src/engine/net.ts`): 3 bots chosen and 2 players = 5 karts. Models:
+  `WebNet_LoadCharacterModels`. The original has item tables for 2 to 6 and 8 karts; 1 and 7 use the 8 one (patch 019).
 - Not offered on purpose: permanent invisibility cheat (user's choice: not fun in multiplayer, don't add it back),
   unlock codes, adventure difficulty, Spyro 2 demo.
 - Touch controls are the user's design (`web/src/engine/pads.ts`): the stick accelerates and never brakes, Drift is a stick

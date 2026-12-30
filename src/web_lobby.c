@@ -62,7 +62,7 @@ internal void WebRace_StartRace(int cfg)
 	gt->gameMode1 |= ARCADE_MODE;
 	gt->gameMode2 &= ~CUP_ANY_KIND;
 	gt->boolDemoMode = 0;
-	gt->numPlyrNextGame = 1; // 1 human: the loader fills the other 7 slots with bots (LOAD_Robots1P)
+	gt->numPlyrNextGame = 1; // 1 human: the loader fills the other slots with bots (LOAD_Robots1P, patch 019)
 	gt->numLaps = (u8)laps;
 	// cheats for everyone (same bits on every client: they are read by the simulation), the main menu's ones are
 	// unreachable. Permanent invisibility is left out on purpose (docs/online-audit.md).
@@ -85,7 +85,10 @@ internal void WebRace_StartRace(int cfg)
 		gt->cup.cupID = cup - 1;
 		gt->cup.trackIndex = 0;
 		for (int i = 0; i < 8; i++)
+		{
 			gt->cup.points[i] = 0;
+			cupPositionPerPlayer[i] = i; // with fewer karts, the last cup's ranks would stay in the unused places
+		}
 		track = ArcadeCups[cup - 1].CupTrack[0].trackID;
 	}
 	gt->currLEV = track;

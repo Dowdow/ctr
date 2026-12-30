@@ -1,10 +1,11 @@
 #!/bin/sh
 # Rebuild the web image and the browser-test image, restart the server (ctr-web, after `docker compose down` to free
 # port 8080, with CTR_TEST_MODE=1) and run the browser test (headless Chromium).
-# Usage: [CHROME_GL=gl] [TEST=net-web] [HUMANS=n] [CHARS=a,b,...] [CHARACTER=n] [TRACK=n] [CUP=n] [SCALE=n] scripts/smoke-web.sh [seconds]  ->  screenshots and log in out/
+# Usage: [CHROME_GL=gl] [TEST=net-web] [HUMANS=n] [CHARS=a,b,...] [CHARACTER=n] [BOTS=...] [TRACK=n] [CUP=n] [SCALE=n] scripts/smoke-web.sh [seconds]  ->  screenshots and log in out/
 # SKIP_BUILD=1: use the images already built
 # TEST=net-web: two players in one room (tests/net-web.mjs) instead of the solo test (tests/smoke-web.mjs)
 # CHARACTER=n, TRACK=n: solo test with this character (engine ID 0-15) / track (0-17)
+# BOTS=a,b,... or none: the bots chosen in the room, in order
 # CHEATS=1 (with TEST=net-web): every cheat on and extreme bots, the race must stay in sync
 # HUMANS=n (with TEST=net-web, up to 8): n-2 extra players without a page (WebSocket only, neutral inputs)
 # CHARS=a,b,... (with TEST=net-web): each human's character, in driver order
@@ -39,7 +40,7 @@ if [ -n "${LATENCY:-}" ]; then
   echo "latency: $delay each way"
 fi
 # the browser shares the server container's network: http://localhost is a secure origin (OPFS, remembered disc)
-docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e SCALE="${SCALE:-}" -e CHEATS="${CHEATS:-}" -e FINISH="${FINISH:-}" -e LAPS="${LAPS:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -e LATENCY="${LATENCY:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
+docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e SCALE="${SCALE:-}" -e CHEATS="${CHEATS:-}" -e BOTS="${BOTS:-}" -e FINISH="${FINISH:-}" -e LAPS="${LAPS:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -e LATENCY="${LATENCY:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
   ctr:browser-test sh -c "cp /t/*.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
 [ -s "$LOG" ] || { echo "FAILED: no $LOG (the test died before writing it)"; exit 1; }
 grep -q '^\[test\]' "$LOG" || { echo "FAILED: no check in $LOG"; exit 1; }

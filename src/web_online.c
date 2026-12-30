@@ -1,39 +1,44 @@
 // Online race setup: character models, birth resets, fixed frame time, HUD, a departed human handed to the AI.
 
-// 1P arcade model load (patch 013): the pack of driver 0's character holds it plus 7 others (LOAD_Robots1P). Online,
-// queue the model of each human's character the pack lacks into the extra model slots (found by name at birth,
-// VehBirth_GetModelByName), before the pack whose callback ends the stage; then humans get their characters and
-// the bots the pack's characters nobody took (8 in the pack, at most one per human taken: enough for every bot).
+// 1P arcade model load (patch 013): the pack of driver 0's character holds it plus 7 others (LOAD_Robots1P). With other
+// humans or bots chosen in the lobby, queue the model of each character the pack lacks into the extra model slots
+// (found by name at birth, VehBirth_GetModelByName), before the pack whose callback ends the stage. The characters are
+// the humans', then the bots chosen, then the pack's ones nobody took (8 in the pack: enough for every kart).
 internal void WebNet_LoadCharacterModels(struct BigHeader *bigfile)
 {
-	if (g_netHumans <= 1 || GAME_TRACKER->levelID > TURBO_TRACK)
+	if ((g_netHumans <= 1 && g_webBotCount < 0) || GAME_TRACKER->levelID > TURBO_TRACK)
 		return;
-	s16 pack[8];
+	s16 pack[8], chars[8];
 	memcpy(pack, g_characterIDs, sizeof(pack));
-	int extra = 0;
+	int n = 0, extra = 0;
+	chars[n++] = g_characterIDs[0];
 	for (int i = 1; i < g_netHumans; i++)
+		chars[n++] = g_netChars[i];
+	for (int i = 0; i < g_webBotCount && n < 8; i++)
+		chars[n++] = g_webBots[i];
+	for (int i = 1; i < n; i++)
 	{
 		int inPack = 0;
 		for (int j = 0; j < 8; j++)
-			inPack |= pack[j] == g_netChars[i];
+			inPack |= pack[j] == chars[i];
 		if (inPack)
 			continue;
 		if (extra >= LOAD_DRIVER_MODEL_EXTRA_COUNT || g_loadQueueLength + 1 >= LOAD_QUEUE_SLOT_COUNT) // keep a slot for the pack
 		{
-			printf("[net] no room to load character %d\n", g_netChars[i]);
+			printf("[net] no room to load character %d\n", chars[i]);
 			break;
 		}
-		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_RACERMODELHI + g_netChars[i], &driverModelExtras[extra++].fileBase,
+		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_RACERMODELHI + chars[i], &driverModelExtras[extra++].fileBase,
 		                 LOAD_QUEUE_CALLBACK_SET_POINTER);
 	}
 	int d = 0;
-	for (; d < g_netHumans; d++)
-		g_characterIDs[d] = g_netChars[d];
+	for (; d < n; d++)
+		g_characterIDs[d] = chars[d];
 	for (int j = 0; j < 8 && d < 8; j++)
 	{
 		int taken = 0;
-		for (int i = 0; i < g_netHumans; i++)
-			taken |= pack[j] == g_netChars[i];
+		for (int i = 0; i < n; i++)
+			taken |= pack[j] == chars[i];
 		if (!taken)
 			g_characterIDs[d++] = pack[j];
 	}

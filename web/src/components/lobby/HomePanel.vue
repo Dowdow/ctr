@@ -58,6 +58,6 @@ unlockSaved();
     <NoteText id="home-note" role="status" class="text-center" :error="lobby.homeNote.error">{{ lobby.homeNote.text }}</NoteText>
     <hr class="my-[0.2rem] border-t-2 border-b border-t-lo border-b-hi">
     <h2 class="title text-center text-heading">Race offline</h2>
-    <BaseButton id="solo" @click="openSolo">Solo race against 7 bots</BaseButton>
+    <BaseButton id="solo" @click="openSolo">Solo race</BaseButton>
   </section>
 </template>

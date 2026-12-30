@@ -1,6 +1,6 @@
 // Online test: two browser pages (host A "Ann", guest B "Bob") in one room race in lockstep. Writes <out>/net.log
 // (every page's console + "[test] ..." lines) and screenshots net-{a,b}-NN.png.
-// Usage: TEST=net-web [HUMANS=n] [CHARS=...] [TRACK=n] [CHEATS=1] [FINISH=1|full|gone|timeout] [LAPS=n] [LATENCY=ms[,jitter]]
+// Usage: TEST=net-web [HUMANS=n] [CHARS=...] [TRACK=n] [CHEATS=1] [BOTS=...] [FINISH=1|full|gone|timeout] [LAPS=n] [LATENCY=ms[,jitter]]
 //   scripts/smoke-web.sh [seconds]   (runs: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
 // The server must run with CTR_TEST_MODE=1 (smoke-web.sh does): the page switches below change the simulation, so
 // the server only lets pages use them in test mode (sent in "start").
@@ -14,6 +14,7 @@
 // the online menu, B's tab is hidden then shown, B drops its connection (its kart becomes a bot on A), A quits.
 // HUMANS=n (2-8): n-2 ghost players (WebSocket only, neutral inputs) join between the two pages, so the guest page
 // is driver n-1 (driver IDs 4..7 hit the engine's 4-player tables). CHARS: each human's character in driver order.
+// BOTS=a,b,...: these characters as bots, in order (BOTS=none: no bots).
 // CHEATS=1: every cheat on and extreme bots. FINISH: end of race runs, see `finish` below.
 // Lockstep is checked by the 30-frame hash (console "[net] in sync" / "[net] DESYNC") and by the trace comparison.
 
@@ -185,6 +186,16 @@ if (process.env.CHEATS) {
   );
   log.push('[test] guest sees the host cheats: OK');
 }
+if (process.env.BOTS) {
+  const wanted = process.env.BOTS === 'none' ? [] : process.env.BOTS.split(',').map(Number);
+  await a.selectOption('#bot-mode', wanted.length ? '2' : '1');
+  if (wanted.length) {
+    for (const box of await a.$$('#bots [aria-pressed=true]')) await box.click();
+    for (const c of wanted) await a.click(`#bots button:nth-child(${c + 1})`);
+  }
+  await b.waitForFunction((n) => document.querySelectorAll('#bots [aria-pressed=true]').length === n, wanted.length);
+  log.push('[test] guest sees the bots: OK');
+}
 log.push(`[info] ${humans} players in the room, guest page is driver ${B}`);
 await a.screenshot({ path: `${out}/net-lobby.png` });
 await b.evaluate(() => {
@@ -195,6 +206,14 @@ await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden
 log.push('[test] race started on both pages: OK');
 const switches = await b.evaluate(() => [net.testItems, net.testFinish]);
 const wantFinish = process.env.FINISH && process.env.FINISH !== 'full' ? (process.env.FINISH === '1' ? 2 : 1) : 0;
+if (process.env.BOTS) {
+  await Promise.all([a, b].map((p) => p.waitForSelector('#loading', { state: 'hidden', timeout: 90000 })));
+  const karts = Math.min(8, humans + (process.env.BOTS === 'none' ? 0 : process.env.BOTS.split(',').length));
+  const seen = ['Ann', 'Bob'].filter((n) =>
+    log.some((l) => l.startsWith(`[${n}]`) && l.includes(`[net] ${karts} karts`)),
+  );
+  log.push(`[test] ${karts} karts on both pages: ${seen.length === 2 ? 'OK' : 'WRONG'}`);
+}
 log.push(
   `[test] test switches: items ${switches[0]}, finish ${switches[1]}${switches[0] && switches[1] === wantFinish ? ' OK' : ' WRONG'}`,
 );
@@ -398,9 +417,10 @@ if (finish) {
       ),
     );
     const next = await b.evaluate(() => $('track').value);
-    const total = standings[0].match(/\d+(?= \||$)/g).reduce((x, y) => x + Number(y), 0); // 9+6+3+1 per race
+    const total = standings[0].match(/\d+(?= \||$)/g).reduce((x, y) => x + Number(y), 0);
+    const points = process.env.BOTS === 'none' && humans === 2 ? 9 + 6 : 9 + 6 + 3 + 1; // one race, 2 karts or at least 4
     log.push(
-      `[test] cup standings ${standings[0] === standings[1] && total === 19 ? 'OK' : `WRONG (${total} points)`}: ${standings[0]}; next track ${next === '4' ? 'OK' : `WRONG (${next})`}`,
+      `[test] cup standings ${standings[0] === standings[1] && total === points ? 'OK' : `WRONG (${total} points)`}: ${standings[0]}; next track ${next === '4' ? 'OK' : `WRONG (${next})`}`,
     );
     await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 30000 })));
     log.push('[test] second race started on both pages (cup countdown): OK');

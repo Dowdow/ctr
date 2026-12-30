@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { CHEATS, DIFFICULTIES, ITEMS, LAPS, MODES } from '../../data.ts';
-import { isHost, modeChanged, settings, settingsChanged } from '../../stores/lobby.ts';
+import { BOT_MODES, CHEATS, DIFFICULTIES, ITEMS, LAPS, MODES } from '../../data.ts';
+import { botMode, isHost, modeChanged, settings, settingsChanged } from '../../stores/lobby.ts';
 import SelectField from '../ui/SelectField.vue';
+import BotPicker from './BotPicker.vue';
 import SectionTitle from './SectionTitle.vue';
 import TrackPicker from './TrackPicker.vue';
 </script>
@@ -18,10 +19,13 @@ import TrackPicker from './TrackPicker.vue';
     :disabled="!isHost"
     @change="settingsChanged"
   />
+  <SelectField id="bot-mode" v-model="botMode" label="Bots" :options="BOT_MODES" :disabled="!isHost" />
+  <BotPicker v-if="botMode === 2" />
   <SelectField
+    v-if="botMode !== 1"
     id="difficulty"
     v-model="settings.difficulty"
-    label="Bots"
+    label="Bot level"
     :options="DIFFICULTIES"
     :disabled="!isHost"
     @change="settingsChanged"

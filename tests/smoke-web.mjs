@@ -1,6 +1,6 @@
 // Solo browser test: disc, boot, lobby, layouts, then a race. Logs one "[test] ... OK" line per check to <out>/web.log
 // and goes on; screenshots web-*.png.
-// Usage: [CHARACTER=n] [TRACK=n] [CUP=n] [SCALE=n] [CHROME_GL=gl] scripts/smoke-web.sh [seconds of racing, 15]
+// Usage: [CHARACTER=n] [BOTS=...] [TRACK=n] [CUP=n] [SCALE=n] [CHROME_GL=gl] scripts/smoke-web.sh [seconds of racing, 15]
 //   (runs: node smoke-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
 // CUP=n plays solo arcade cup n with ?testfinish instead of the race checks (it needs no server test mode in solo).
 
@@ -325,6 +325,7 @@ log.push(
   `[test] fullscreen room: ${fullRoom.join(', ')}${fullRoom.join() === 'screen reachable,screen reachable' ? ' OK' : ' FAILED'}`,
 );
 await page.setViewportSize({ width: 1280, height: 960 });
+// BOTS=0,1,...: bots chosen in the room (none: no bots)
 // CHARACTER=n / TRACK=n: pick this character (engine ID, 0-15) / track (0-17) instead of the defaults
 // the track select is hidden behind the carousel (web/src/stores/lobby.ts): set it as the carousel does
 const pickTrack = (pg, t) =>
@@ -373,6 +374,14 @@ const labelGap = await page.evaluate(() => {
 log.push(`[test] rendering label gap: ${Math.round(labelGap)} px${labelGap >= 8 ? ' OK' : ' WRONG'}`);
 if (process.env.TRACK) await pickTrack(page, process.env.TRACK);
 if (process.env.CHARACTER) await page.click(`#characters button:nth-child(${Number(process.env.CHARACTER) + 1})`);
+if (process.env.BOTS) {
+  const wanted = process.env.BOTS === 'none' ? [] : process.env.BOTS.split(',');
+  await page.selectOption('#bot-mode', wanted.length ? '2' : '1');
+  if (wanted.length) {
+    for (const box of await page.$$('#bots [aria-pressed=true]')) await box.click();
+    for (const c of wanted) await page.click(`#bots button:nth-child(${Number(c) + 1})`);
+  }
+}
 await accessible(page, 'room');
 await page.screenshot({ path: `${out}/web-solo-room.png` });
 log.push(
@@ -424,6 +433,10 @@ await page.click('#go');
 // the race is loaded (the page's loading screen goes away, web/src/components/race), then <seconds> of racing (flyover included)
 await page.waitForSelector('#loading', { state: 'hidden', timeout: 90000 });
 log.push('[test] race loaded: OK');
+if (process.env.BOTS) {
+  const karts = 1 + (process.env.BOTS === 'none' ? 0 : process.env.BOTS.split(',').length);
+  log.push(`[test] ${karts} karts: ${log.some((l) => l.includes(`[net] ${karts} karts`)) ? 'OK' : 'WRONG'}`);
+}
 // internal resolution: 3 times the PSX one for the ~570 px high picture of this window (src/web_platform.c)
 // and the frames reach the window at that resolution (they used to go through the PSX-sized VRAM copy)
 const sharp0 = await page.evaluate(() => Module._WebRender_SharpFrames());

@@ -82,6 +82,7 @@ export const room = (characters: number[], changes: Partial<RoomMessage> = {}): 
   laps: 3,
   cheats: 0,
   difficulty: 1,
+  bots: null,
   cup: 0,
   cupRace: 0,
   points: Array(16).fill(0),

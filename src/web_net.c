@@ -8,6 +8,8 @@
 global_variable int g_netHumans = 1; // humans in this race (1 = solo)
 global_variable int g_netMe;         // local player's driver index
 global_variable s16 g_netChars[8];   // character of each human driver
+global_variable s16 g_webBots[8];       // characters of the bots chosen in the lobby, solo too
+global_variable int g_webBotCount = -1; // -1 = the original's: the pack's other characters fill the 8 karts
 global_variable int g_netFrame = -1; // lockstep frame since the race finished loading, -1 = not racing
 global_variable u32 g_netPads[16];   // buttons, sticks for each human driver
 global_variable int g_netPrevHeld[8]; // buttons each human held last lockstep frame
@@ -28,6 +30,8 @@ EM_JS(int, WebNet_JsHumans, (void), { return Module.ctrNet.race.humans; });
 // picked in the lobby, solo too: engine cheat bits, bot difficulty 0-3
 EM_JS(u32, WebRace_JsCheats, (void), { return Module.ctrNet.race.cheats >>> 0; });
 EM_JS(int, WebRace_JsDifficulty, (void), { return Module.ctrNet.race.difficulty; });
+// i-th bot (net.race.bots, already without the humans' characters), -1 = no more, -2 = the original's bots
+EM_JS(int, WebRace_JsBot, (int i), { const b = Module.ctrNet.race.bots; return b ? (b[i] ?? -1) : -2; });
 EM_JS(int, WebNet_JsMe, (void), { return Module.ctrNet.race.me; });
 EM_JS(int, WebNet_JsCharacter, (int i), { return Module.ctrNet.race.characters[i]; });
 // both write buttons, sticks of every human driver into out[] (2 u32 each)
@@ -76,6 +80,14 @@ internal void WebNet_ReadRace(void)
 		const int c = WebNet_JsCharacter(i);
 		g_netChars[i] = (s16)(c >= 0 && c < 16 ? c : 0);
 	}
+	g_webBotCount = WebRace_JsBot(0) == -2 ? -1 : 0;
+	for (int i = 0; g_webBotCount >= 0 && i < 8 - g_netHumans; i++)
+	{
+		const int c = WebRace_JsBot(i);
+		if (c < 0 || c >= 16)
+			break;
+		g_webBots[g_webBotCount++] = (s16)c;
+	}
 	if (g_netHumans > 1)
 		g_characterIDs[0] = g_netChars[0]; // driver 0's character picks the arcade model pack
 }
@@ -83,4 +95,12 @@ internal void WebNet_ReadRace(void)
 internal int WebNet_NumHumans(int localViews)
 {
 	return g_netHumans > localViews ? g_netHumans : localViews;
+}
+
+// Karts of an arcade race (patch 019, MainInit_Drivers.c)
+internal int WebRace_KartCount(int retail)
+{
+	const int karts = g_webBotCount < 0 ? retail : g_netHumans + g_webBotCount;
+	printf("[net] %d karts\n", karts); // read by the tests
+	return karts;
 }
