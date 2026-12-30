@@ -103,6 +103,8 @@ pub struct Player {
     pub in_lobby: bool,
     pub last_frame: u32,
     pub last_input: Instant,
+    /// in this race
+    pub sent_input: bool,
     pub tx: Sender<Message>,
     /// notified when the player's queue is full or closed: its socket loop drops it
     pub kick: Arc<Notify>,
@@ -116,6 +118,7 @@ impl Player {
             in_lobby: true,
             last_frame: 0,
             last_input: Instant::now(),
+            sent_input: false,
             tx,
             kick,
         }
@@ -272,6 +275,7 @@ impl Room {
             return;
         }
         p.last_frame = frame;
+        p.sent_input = true;
         p.last_input = Instant::now();
         let mut out = Vec::with_capacity(1 + INPUT_LEN);
         out.push(slot);
@@ -285,17 +289,19 @@ impl Room {
     }
 
     /// This racer sent no input for `limit` and the others wait for it. They stop sending too (lockstep), so only the
-    /// one furthest behind is to blame. Never a racer alone in its race: its page runs a solo race and sends none.
+    /// one furthest behind is to blame. Alone in its race, a page that never sent any runs a solo race; one that did still
+    /// has the others waiting for it in the room.
     pub fn stalled(&self, slot: u8, limit: Duration) -> bool {
-        self.racers() > 1
-            && self.players.get(&slot).is_some_and(|p| {
-                !p.in_lobby
-                    && p.last_input.elapsed() >= limit
-                    && self
-                        .players
-                        .values()
-                        .all(|q| q.in_lobby || q.last_frame >= p.last_frame)
-            })
+        let alone = self.racers() == 1;
+        self.players.get(&slot).is_some_and(|p| {
+            !p.in_lobby
+                && (!alone || p.sent_input)
+                && p.last_input.elapsed() >= limit
+                && self
+                    .players
+                    .values()
+                    .all(|q| q.in_lobby || q.last_frame >= p.last_frame)
+        })
     }
 
     /// The racer whose cup result counts: the lowest slot still racing. Not the host: one who took over may have joined
@@ -337,13 +343,17 @@ impl Room {
                 self.send_state(if changed { None } else { Some(slot) });
             }
             ClientMsg::Lobby => {
-                let back = self
-                    .players
-                    .get_mut(&slot)
-                    .filter(|p| !p.in_lobby)
-                    .map(|p| p.in_lobby = true)
-                    .is_some();
-                self.send_state(if back { None } else { Some(slot) });
+                let last = self.players.get_mut(&slot).filter(|p| !p.in_lobby).map(|p| {
+                    p.in_lobby = true;
+                    p.last_frame
+                });
+                // it sends no more inputs: a page still racing (out of sync) would wait for them forever. In sync, every
+                // page ends its race at the same frame, before `after`
+                if let Some(after) = last {
+                    let left = text(json!({"t": "left", "slot": slot, "after": after}));
+                    self.send_all(left, Some(slot));
+                }
+                self.send_state(if last.is_some() { None } else { Some(slot) });
             }
             ClientMsg::Start => match self.try_start(slot, config) {
                 Ok(()) => self.send_state(None),
@@ -409,6 +419,7 @@ impl Room {
             .collect();
         for p in self.players.values_mut() {
             p.in_lobby = false;
+            p.sent_input = false;
             p.last_frame = config.input_delay as u32 - 1; // the frames before are neutral, never sent
             p.last_input = Instant::now();
         }

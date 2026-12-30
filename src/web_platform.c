@@ -4,7 +4,7 @@
 // speed; SDL's own yield at each buffer swap is off meanwhile. The page sends neutral inputs (web/src/stores/pause.ts).
 #include <emscripten.h>
 
-// web/src/engine/net.ts: hidden, in a room, at least one other human still in the race (alone, nobody waits for us)
+// web/src/engine/net.ts: hidden, in a room, in a race started with other humans (back in the room, they wait for us)
 EM_JS(int, WebPlatform_JsHiddenRace, (void), { return Module.ctrNet.hiddenRace() ? 1 : 0; });
 EM_ASYNC_JS(void, WebPlatform_JsYield, (void), {
 	await new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = resolve; c.port2.postMessage(0); });

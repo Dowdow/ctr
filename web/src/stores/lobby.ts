@@ -4,6 +4,7 @@ import { Module } from '../engine/module.ts';
 import { net, type RoomMessage } from '../engine/net.ts';
 import { focusLater } from '../utils.ts';
 import { focusCanvas, game, resizeGame, toast } from './game.ts';
+import { outOfSync, raceAlive, raceEvent, raceStarted } from './report.ts';
 
 const CUP_COUNTDOWN = 10; // seconds in the room between two cup races
 const NAME_MIN = 2;
@@ -38,6 +39,7 @@ Module.ctrLobby = () => {
     resizeGame();
   }
   Object.assign(game, { loading: false, lobbyOpen: true, paused: false });
+  raceEvent('back in the room');
   net.end();
   lobby.view = lobby.online ? 'room' : 'home';
   if (lobby.online) net.send({ t: 'lobby' });
@@ -294,12 +296,30 @@ net.onError = (message, needPassword) => {
   note(lobby.online ? 'roomNote' : 'homeNote', message, true);
   if (needPassword) home.locked = true; // changed since the page was opened
 };
-net.onDesync = () => toast('Out of sync with another player: positions may differ between screens.');
+net.onDesync = (slot) => {
+  outOfSync(slot);
+  toast('Out of sync with another player: positions may differ between screens.');
+};
+const playerName = (slot: number) => room.value?.players.find((p) => p.slot === slot)?.name ?? 'A player';
+net.onLeft = (slot) => {
+  raceEvent(`slot ${slot} left`);
+  toast(`${playerName(slot)} left the race: a bot drives their kart.`);
+};
+// the engine, blocked, can't open the menu itself: its Quit button works meanwhile (clickPause, stores/pause.ts)
+net.onStuck = (stuck) => {
+  raceEvent(stuck ? 'waiting for another player' : 'the race goes on');
+  if (stuck) toast('Waiting for another player…');
+  // Quit left the room: the menu stays, for the engine to read the click at its next frame
+  if (stuck || lobby.online) game.paused = stuck;
+};
+net.onAlive = raceAlive;
+net.onCrash = (e) => raceEvent(`engine crash: ${e.stack ?? e}`);
 net.onClose = () => {
   stopCountdown();
   if (home.connecting && !lobby.homeNote.error) note('homeNote', 'Could not reach the server.', true);
   home.connecting = false;
   if (!lobby.online) return;
+  raceEvent('connection lost');
   if (!game.lobbyOpen) toast('Connection lost: the race goes on without the other players.');
   lobby.online = false;
   history.replaceState(null, '', location.pathname);
@@ -308,5 +328,6 @@ net.onClose = () => {
 };
 net.onStart = (m) => {
   stopCountdown();
+  raceStarted(m.track);
   startRace(m.track, net.race.characters[net.race.me], m.laps);
 };

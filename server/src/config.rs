@@ -9,7 +9,7 @@ pub struct Config {
     /// lockstep input delay in frames (env INPUT_DELAY): more hides more latency but steering feels later
     /// (1 frame ≈ 33 ms)
     pub input_delay: usize,
-    /// tests only (env CTR_TEST_MODE=1): lets pages use their simulation test switches (?testitems, ?testfinish).
+    /// tests only (env CTR_TEST_MODE=1): lets pages use their simulation test switches (?testitems, ?testfinish, ?testdrive).
     /// Off in production: a switch set on one page only would desync that player.
     pub test_mode: bool,
     /// asked before opening or joining a room (env SERVER_PASSWORD), None: anyone may. The page itself stays public: it

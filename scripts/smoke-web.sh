@@ -8,7 +8,7 @@
 # CHEATS=1 (with TEST=net-web): every cheat on and extreme bots, the race must stay in sync
 # HUMANS=n (with TEST=net-web, up to 8): n-2 extra players without a page (WebSocket only, neutral inputs)
 # CHARS=a,b,... (with TEST=net-web): each human's character, in driver order
-# FINISH=1|gone|timeout (with TEST=net-web): end of race tests (`finish` in tests/net-web.mjs)
+# FINISH=1|full|gone|timeout, LAPS=n (with TEST=net-web): end of race tests (`finish` in tests/net-web.mjs)
 # CUP=n: solo arcade cup n (1-4), checks the engine loads the second race by itself
 # SCALE=n: internal resolution limit (?scale=n, 1 = original PSX resolution)
 # CHROME_GL=gl: render through ANGLE/OpenGL (Mesa), closer to a real GPU than SwiftShader (default)
@@ -39,7 +39,7 @@ if [ -n "${LATENCY:-}" ]; then
   echo "latency: $delay each way"
 fi
 # the browser shares the server container's network: http://localhost is a secure origin (OPFS, remembered disc)
-docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e SCALE="${SCALE:-}" -e CHEATS="${CHEATS:-}" -e FINISH="${FINISH:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -e LATENCY="${LATENCY:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
+docker run --rm --network container:ctr-web --ipc=host -e CHROME_GL="${CHROME_GL:-}" -e CHARACTER="${CHARACTER:-}" -e TRACK="${TRACK:-}" -e CUP="${CUP:-}" -e SCALE="${SCALE:-}" -e CHEATS="${CHEATS:-}" -e FINISH="${FINISH:-}" -e LAPS="${LAPS:-}" -e HUMANS="${HUMANS:-}" -e CHARS="${CHARS:-}" -e LATENCY="${LATENCY:-}" -v "$PWD/tests:/t:ro" -v "$PWD/assets:/assets:ro" -v "$PWD/out:/out" -w /tmp \
   ctr:browser-test sh -c "cp /t/*.mjs . && node $TEST.mjs http://localhost:8080/ /assets/ctr-u.bin $SECS /out"
 [ -s "$LOG" ] || { echo "FAILED: no $LOG (the test died before writing it)"; exit 1; }
 grep -q '^\[test\]' "$LOG" || { echo "FAILED: no check in $LOG"; exit 1; }

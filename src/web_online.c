@@ -118,6 +118,20 @@ internal void WebNet_HudSimulationForOthers(void)
 	}
 }
 
+internal struct NavFrame *WebNet_NearestNav(struct Driver *d, int path)
+{
+	struct NavFrame *first = NavPath_ptrNavFrameArray[path], *last = NavPath_ptrHeader[path]->last, *nearest = first;
+	long long best = -1;
+	for (struct NavFrame *f = first; f < last; f++)
+	{
+		const long long dx = f->pos.x - (d->posCurr.x >> 8), dy = f->pos.y - (d->posCurr.y >> 8), dz = f->pos.z - (d->posCurr.z >> 8);
+		const long long dist = dx * dx + dy * dy + dz * dz; // 3D: tracks that cross over themselves differ in height
+		if (best < 0 || dist < best)
+			best = dist, nearest = f;
+	}
+	return nearest;
+}
+
 // A human who left mid-race is driven by the AI from where its kart is, at the same frame on every client.
 // BOTS_Driver_Convert aims the new bot at the first nav frame of its path (right for a human who just crossed the
 // finish line, where the game calls it); mid-race it would head back to the start line. Aim it at the nav frame
@@ -128,15 +142,7 @@ internal void WebNet_HandToBot(struct Driver *d)
 	if (!(d->actionsFlagSet & ACTION_BOT) || (d->actionsFlagSet & ACTION_RACE_FINISHED))
 		return;
 	const s16 path = d->botData.botPath;
-	struct NavFrame *first = NavPath_ptrNavFrameArray[path], *last = NavPath_ptrHeader[path]->last, *nearest = first;
-	long long best = -1;
-	for (struct NavFrame *f = first; f < last; f++)
-	{
-		const long long dx = f->pos.x - (d->posCurr.x >> 8), dy = f->pos.y - (d->posCurr.y >> 8), dz = f->pos.z - (d->posCurr.z >> 8);
-		const long long dist = dx * dx + dy * dy + dz * dz; // 3D: tracks that cross over themselves differ in height
-		if (best < 0 || dist < best)
-			best = dist, nearest = f;
-	}
+	struct NavFrame *first = NavPath_ptrNavFrameArray[path], *last = NavPath_ptrHeader[path]->last, *nearest = WebNet_NearestNav(d, path);
 	d->botData.botNavFrame = nearest + 1 < last ? nearest + 1 : first;
 	BOTS_SetRotation(d, 0);
 }

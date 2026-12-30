@@ -461,7 +461,30 @@ fn stalled_racer_is_the_one_behind() {
     rooms.leave("SLOW", host.slot);
     let left = last_of(&guest.json(), "left").unwrap();
     assert_eq!(left["after"], 3, "last frame it sent: its kart goes to the AI there");
-    assert!(!rooms.rooms["SLOW"].stalled(guest.slot, now), "alone in its race");
+    assert!(
+        rooms.rooms["SLOW"].stalled(guest.slot, now),
+        "alone, but it sent inputs: online"
+    );
+}
+
+#[test]
+fn racer_back_in_the_room_is_not_waited_for() {
+    let config = Config::default();
+    let mut rooms = Rooms::default();
+    let mut host = join(&mut rooms, &config, "1.1.1.1", "BACK", "Host", true).unwrap();
+    let guest = join(&mut rooms, &config, "2.2.2.2", "BACK", "Guest", false).unwrap();
+    send(&mut rooms, &config, "BACK", &host, r#"{"t":"start"}"#);
+    input(&mut rooms, "BACK", &guest, 3);
+    host.json();
+    // the guest's race ended first (out of sync)
+    send(&mut rooms, &config, "BACK", &guest, r#"{"t":"lobby"}"#);
+    let left = last_of(&host.json(), "left").unwrap();
+    assert_eq!((left["slot"].as_u64(), left["after"].as_u64()), (Some(1), Some(3)));
+    // the host never sent an input: a page alone in its race (solo) is not dropped for that
+    assert!(!rooms.rooms["BACK"].stalled(host.slot, Duration::ZERO));
+    // already in the room: said once
+    send(&mut rooms, &config, "BACK", &guest, r#"{"t":"lobby"}"#);
+    assert!(last_of(&host.json(), "left").is_none());
 }
 
 #[test]

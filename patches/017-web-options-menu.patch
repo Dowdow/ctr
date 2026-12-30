@@ -1,5 +1,5 @@
 diff --git a/game/MAIN/MainFreeze.c b/game/MAIN/MainFreeze.c
-index e5a9f10..e6caba6 100644
+index e5a9f10..678fd59 100644
 --- a/game/MAIN/MainFreeze.c
 +++ b/game/MAIN/MainFreeze.c
 @@ -59,6 +59,13 @@ s16 namcoGamepadMenuLayout[0x30 / 2] = {

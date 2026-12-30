@@ -23,11 +23,15 @@ export const Module = {
 } as CtrModule;
 window.Module = Module;
 
-// same for a wasm trap (out of bounds, signature mismatch), which does not go through onAbort
+// same for a wasm trap (out of bounds, signature mismatch) or a stack overflow (RangeError), which do not go through onAbort
 for (const type of ['error', 'unhandledrejection'])
   addEventListener(type, (e) => {
     const { error, reason } = e as ErrorEvent & PromiseRejectionEvent;
-    if ((error ?? reason) instanceof WebAssembly.RuntimeError) net.leave();
+    const e2 = error ?? reason;
+    if (e2 instanceof WebAssembly.RuntimeError || e2 instanceof RangeError) {
+      net.onCrash?.(e2);
+      net.leave();
+    }
   });
 
 /** Loads the engine once its canvas is in the page. It starts at callMain (stores/disc.ts). */

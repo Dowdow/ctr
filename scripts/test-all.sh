@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every test, with a pass/fail summary (~15 min): the image is built once, the tests without a browser (type check,
+# Every test, with a pass/fail summary (~17 min): the image is built once, the tests without a browser (type check,
 # lockstep buffers, running server) run in the background while the browser tests run one after the other (two
 # Chromium pages running the engine at once would not fit in WSL's RAM, and would skew the frame rate checks).
 # A run fails if a test exits with an error or logs a failure (FAIL_MARKERS, scripts/smoke-web.sh).
@@ -53,6 +53,7 @@ browser net-latency-50 40 TEST=net-web LATENCY=50
 browser finish-cup 40 TEST=net-web FINISH=1
 browser finish-gone 40 TEST=net-web FINISH=gone
 browser finish-timeout 40 TEST=net-web FINISH=timeout
+browser full-race 180 TEST=net-web FINISH=full TRACK=16 CHARS=15,1 LAPS=1
 wait
 
 echo

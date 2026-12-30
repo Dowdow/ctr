@@ -72,8 +72,9 @@ indexing in shaders · 005/006 race-only hook (level loads, boot level) · 007 s
 (`src/web_view.h`) · 011 humans vs views (`src/web_humans.h`) · 012 hidden tab and window size sync at every vblank
 wait · 013 characters online (8 model slots, MEMPACK +2 MiB) · 014 disc sectors from the page · 015 internal
 resolution (`src/web_render.h`) · 016 garage stat table readable for the lobby ·
-017 no controllers in the options menu (the page has the rumble option). Offline defaults of the hook macros:
-`include/common.h` (added by 010 and 011).
+017 no controllers in the options menu (the page has the rumble option) ·
+018 one kart's sounds only for this client's human. Offline defaults of the hook macros:
+`include/common.h` (added by 010, 011 and 018).
 
 ## Commands
 
@@ -83,9 +84,10 @@ git config core.hooksPath scripts/hooks           # after a clone: type check be
 npm ci && npm run dev                             # page on :5173 with live reload, engine and rooms from the server on :8080
 scripts/typecheck.sh [--write]                    # npm run check + npm test in Docker, ~15 s; --write fixes the format
 docker compose up -d --build                      # web server → http://localhost:8080 (pick the .bin in the page)
-scripts/test-all.sh                               # every test, pass/fail summary (~15 min, logs in out/all/): before a release
+scripts/test-all.sh                               # every test, pass/fail summary (~17 min, logs in out/all/): before a release
 scripts/smoke-web.sh                              # solo browser test → out/web-NN.png + out/web.log (env vars: script header)
 CHROME_GL=gl scripts/smoke-web.sh                 # same through Mesa instead of SwiftShader (not in test-all)
+TEST=net-web FINISH=full LAPS=1 scripts/smoke-web.sh 180   # a whole online race, self-driven: after any lockstep change
 TEST=net-web scripts/smoke-web.sh 40              # online test (HUMANS, CHARS, CHEATS, FINISH, LATENCY: tests/net-web.mjs)
 docker build --target server-test .               # server fmt, clippy, unit tests, cargo deny
 docker build --target native -t ctr:native .      # native 32-bit Linux build + upstream ctest (not in test-all)
@@ -145,7 +147,8 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
 - Characters online: up to 7 models outside driver 0's pack (patch 013); on Polar Pass they leave ~1.9 MB of the
   MEMPACK arena free (log `[net] free memory before driver birth`).
 - The server only relays inputs that come frame by frame, so the racer furthest behind is the frozen one
-  (`relay_input`, `stalled` in `server/src/room.rs`). The cup result comes from the lowest slot still racing
+  (`relay_input`, `stalled` in `server/src/room.rs`). A racer back in the room is announced as `left` to those still
+  racing: out of sync, they would wait for it forever. The cup result comes from the lowest slot still racing
   (`reporter`), not always the host.
 - Online cups are run by the room (server), not the engine's cup mode (its screens and 8-human points would need many
   patches); solo cups use the engine's own.
@@ -162,6 +165,9 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   load (`/ws?check=1`).
 - Host: whoever took over keeps the room, a newcomer in a lower slot doesn't (user's choice, 2026-12-30).
 - Home in steps (user's request): server password if any, name, host or join, code (`web/src/stores/lobby.ts`).
+- Problem in a real race: ask both players for their "Race report" (`web/src/stores/report.ts`) and the server log
+  (`slot N left, <reason>`). No "Out of sync" message while the screens disagree = a lost connection, each one racing a bot
+  version of the other, not a desync.
 - Rumble: a box and its strength in the room, off by default (user's choice), and the only one: patch 017 takes the
   engine's own out of the solo pause menu's options. None for the touch controls.
 
@@ -196,7 +202,7 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
 - Chromium's `(pointer: coarse)` change event comes asynchronously; its device mode emulates one finger only.
 - iPhone Safari (no fullscreen, no orientation lock, silent switch: `GameScreen.vue`, `web/src/engine/audio.ts`) is untestable here, checked by the
   user.
-- Test switches (`?testitems`, `?testfinish`) change the simulation: online they only work with the server's
+- Test switches (`?testitems`, `?testfinish`, `?testdrive`) change the race: online they only work with the server's
   `CTR_TEST_MODE` (solo, `?testfinish` always works). They stay in the prod binary on purpose.
 - Audio: SDL renders on the main thread (~46 ms buffer): a frame longer than that crackles, no cheap fix.
 
@@ -231,7 +237,7 @@ Closed for the beta (2026-12-19), each with its reason: don't reopen without a n
   to the version when tagged).
 - In beta since `0.13.0`: the user brings new ideas from their tests; `1.0.0` decided from them. Tested by the user:
   Firefox, Android, 2–4 players over the internet.
-- Hosting: image `ghcr.io/dowdow/ctr`, channels in `.github/workflows/image.yml` (git tag `X.Y.Z`, no "v", user's
-  choice); setup in README. The user hosts it behind SWAG: their compose needs `TRUSTED_PROXIES`, else every player
-  shares the proxy's limits.
+- Hosting: image `ghcr.io/dowdow/ctr`, published on git tags only (`X.Y.Z`, no "v", user's choice; no `edge` image:
+  the user doesn't use it), `.github/workflows/image.yml`; setup in README. The user hosts it
+  behind SWAG: their compose needs `TRUSTED_PROXIES`, else every player shares the proxy's limits.
 - Tag only when the user says so. Internet tests are done by the user as they go.

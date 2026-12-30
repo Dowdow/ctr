@@ -1,0 +1,528 @@
+diff --git a/game/231/RB_Collision.h b/game/231/RB_Collision.h
+index 8f3e3a4..bb43f9c 100644
+--- a/game/231/RB_Collision.h
++++ b/game/231/RB_Collision.h
+@@ -27,7 +27,10 @@ static inline void RB_CheckHazardCollisions(struct Instance *inst, struct Thread
+ 		wasNotSpinning = hitDriver->kartState != KS_SPINNING;
+ 		if (RB_Hazard_HurtDriver(hitDriver, damage, 0, 0) && wasNotSpinning && sound != 0)
+ 		{
+-			OtherFX_Play_Echo(sound, 1, (hitDriver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
++			if (CTR_IS_REMOTE_HUMAN(hitInst->thread))
++				PlaySound3D(sound, inst);
++			else
++				OtherFX_Play_Echo(sound, 1, (hitDriver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+ 		}
+ 		return;
+ 	}
+diff --git a/game/231/RB_Crate.c b/game/231/RB_Crate.c
+index e8889f8..4c7cbf4 100644
+--- a/game/231/RB_Crate.c
++++ b/game/231/RB_Crate.c
+@@ -197,7 +197,7 @@ int RB_CrateWeapon_ThCollide(struct Thread *crateThread, struct Thread *collidin
+ 				driver->numTimesHitWeaponBox++;
+ 				driver->itemRollTimer = 90;
+ 
+-				if ((GAME_TRACKER->gameMode1 & ROLLING_ITEM) == 0)
++				if (((GAME_TRACKER->gameMode1 & ROLLING_ITEM) == 0) && !CTR_IS_REMOTE_HUMAN(driver->instSelf->thread))
+ 				{
+ 					OtherFX_Play(0x5d, 0);
+ 					GAME_TRACKER->gameMode1 |= ROLLING_ITEM;
+diff --git a/game/231/RB_MaskShieldCloud.c b/game/231/RB_MaskShieldCloud.c
+index cf7a9b2..b99b3e6 100644
+--- a/game/231/RB_MaskShieldCloud.c
++++ b/game/231/RB_MaskShieldCloud.c
+@@ -426,7 +426,7 @@ void RB_ShieldDark_ThTick_Grow(struct Thread *th)
+ 		bombInst = INSTANCE_BirthWithThread(DYNAMIC_SHIELD_GREEN, rb_nameShieldBomb, MEDIUM, OTHER, RB_MovingExplosive_ThTick, sizeof(struct TrackerWeapon),
+ 		                                    player->instSelf->thread);
+ 	}
+-	if (!(player->actionsFlagSet & ACTION_BOT))
++	if (!(player->actionsFlagSet & ACTION_BOT) && CTR_IS_LOCAL_DRIVER(player))
+ 	{
+ 		Voiceline_RequestPlay(13, g_characterIDs[player->driverID], 0x10);
+ 	}
+diff --git a/game/231/RB_Plant.c b/game/231/RB_Plant.c
+index 8043e5a..1a9cc57 100644
+--- a/game/231/RB_Plant.c
++++ b/game/231/RB_Plant.c
+@@ -261,12 +261,15 @@ void RB_Plant_ThTick_Hungry(struct Thread *t)
+ 			hitDriver = hitInst->thread->object;
+ 			if (RB_Hazard_HurtDriver(hitDriver, 5, NULL, 0) != 0)
+ 			{
+-				OtherFX_Play(0x6d, 0);
++				if (CTR_IS_REMOTE_HUMAN(hitInst->thread))
++					PlaySound3D(0x6d, plantInst);
++				else
++					OtherFX_Play(0x6d, 0);
+ 				hitDriver->plantEatingMe = t;
+ 				plantInst->animFrame = 0;
+ 				plantInst->animIndex = PlantAnim_GrabDriver;
+ 				plantObj->cycleCount = 0;
+-				plantObj->boolEatingPlayer = 1;
++				plantObj->boolEatingPlayer = CTR_IS_LOCAL_HUMAN(hitInst->thread); // only read for its sounds
+ 				ThTick_SetAndExec(t, RB_Plant_ThTick_Grab);
+ 			}
+ 		}
+diff --git a/game/231/RB_Player.c b/game/231/RB_Player.c
+index 9366e64..66533b6 100644
+--- a/game/231/RB_Player.c
++++ b/game/231/RB_Player.c
+@@ -193,7 +193,8 @@ void RB_Player_ModifyWumpa(struct Driver *driver, int wumpaDelta)
+ 	    (driver->numWumpas == DRIVER_WUMPA_JUICED_COUNT))
+ 	{
+ 		// Play "juiced up" sound
+-		OtherFX_Play(0x41, 1);
++		if (!CTR_IS_REMOTE_HUMAN(driver->instSelf->thread))
++			OtherFX_Play(0x41, 1);
+ 
+ 		driver->BattleHUD.juicedUpCooldown = DRIVER_WUMPA_JUICED_HUD_COOLDOWN_FRAMES;
+ 	}
+diff --git a/game/231/RB_Spider.c b/game/231/RB_Spider.c
+index c84b3a3..d5011d9 100644
+--- a/game/231/RB_Spider.c
++++ b/game/231/RB_Spider.c
+@@ -242,8 +242,12 @@ checkCollision:
+ 		wasNotSpinning = victim->kartState != KS_SPINNING;
+ 		if (RB_Hazard_HurtDriver(victim, 1, 0, 0) && wasNotSpinning)
+ 		{
+-			OtherFX_Play(0x7b, 1);
+-			Voiceline_RequestPlay(1, g_characterIDs[victim->driverID], 0x10);
++			if (CTR_IS_REMOTE_HUMAN(hitInst->thread))
++				PlaySound3D(0x7b, spiderInst);
++			else
++				OtherFX_Play(0x7b, 1);
++			if (CTR_IS_LOCAL_DRIVER(victim))
++				Voiceline_RequestPlay(1, g_characterIDs[victim->driverID], 0x10);
+ 		}
+ 		return;
+ 	}
+diff --git a/game/BOTS.c b/game/BOTS.c
+index 266887f..10d6d0a 100644
+--- a/game/BOTS.c
++++ b/game/BOTS.c
+@@ -2578,7 +2578,7 @@ DriveActiveAfterStartGate:
+ 			// first frame of race
+ 			botDriver->botData.botFlags |= BOT_FLAG_STARTLINE_INIT_DONE;
+ 
+-			if (g_characterIDs[botDriver->driverID] == NITROS_OXIDE)
++			if ((g_characterIDs[botDriver->driverID] == NITROS_OXIDE) && !CTR_IS_REMOTE_HUMAN(botThread))
+ 			{ // if oxide, then talk
+ 				Voiceline_RequestPlay(0, 0xf, 0x10);
+ 			}
+@@ -4517,7 +4517,7 @@ u32 BOTS_ChangeState(struct Driver *driverVictim, int damageType, struct Driver
+ 			goto ChangeStateSuccess;
+ 		}
+ 
+-		if ((driverAttacker->actionsFlagSet & ACTION_BOT) == 0)
++		if (((driverAttacker->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(driverAttacker))
+ 		{
+ 			int voiceKind = 1;
+ 			u32 characterPage = 0x80080000;
+diff --git a/game/COLL/COLL_FixedPlayer.c b/game/COLL/COLL_FixedPlayer.c
+index 42bf833..3bdb1a8 100644
+--- a/game/COLL/COLL_FixedPlayer.c
++++ b/game/COLL/COLL_FixedPlayer.c
+@@ -417,7 +417,8 @@ void COLL_FIXED_PlayerSearch(struct Thread *t, struct Driver *d)
+ 				{
+ 					soundFlags |= 0x8080u;
+ 				}
+-				OtherFX_Play_LowLevel(7, 1, soundFlags);
++				if (CTR_IS_LOCAL_DRIVER(d))
++					OtherFX_Play_LowLevel(7, 1, soundFlags);
+ 			}
+ 		}
+ 	}
+@@ -571,7 +572,8 @@ BlendNormal:
+ 
+ 			if ((d->kartState != KS_SPINNING) && ((s8)d->Screen_OffsetY > 0))
+ 			{
+-				OtherFX_Play(0x10, 1);
++				if (CTR_IS_LOCAL_DRIVER(d))
++					OtherFX_Play(0x10, 1);
+ 			}
+ 		}
+ 	}
+@@ -630,7 +632,8 @@ UpdateGroundOffset:
+ 						soundFlags |= 0x1000000u;
+ 					}
+ 
+-					OtherFX_Play_LowLevel(soundID, 0, soundFlags);
++					if (CTR_IS_LOCAL_DRIVER(d))
++						OtherFX_Play_LowLevel(soundID, 0, soundFlags);
+ 				}
+ 			}
+ 		}
+diff --git a/game/COLL/COLL_MovedScrubImpact.c b/game/COLL/COLL_MovedScrubImpact.c
+index 9a36b00..fd05304 100644
+--- a/game/COLL/COLL_MovedScrubImpact.c
++++ b/game/COLL/COLL_MovedScrubImpact.c
+@@ -281,8 +281,10 @@ u32 COLL_MOVED_ScrubImpact(struct Driver *d, struct Thread *t, struct Scratchpad
+ 							soundFlags = HowlSfx_Pack(HOWL_SFX_LR_CENTER, HOWL_SFX_DISTORTION_NONE, HOWL_SFX_VOLUME_MAX, 1);
+ 						}
+ 
+-						OtherFX_Play_LowLevel(6, 1, soundFlags);
+-						Voiceline_RequestPlay(6, g_characterIDs[d->driverID], 0x10);
++						if (CTR_IS_LOCAL_DRIVER(d))
++							OtherFX_Play_LowLevel(6, 1, soundFlags);
++						if (CTR_IS_LOCAL_DRIVER(d))
++							Voiceline_RequestPlay(6, g_characterIDs[d->driverID], 0x10);
+ 						GAMEPAD_ShockFreq(d, 8, 0);
+ 						GAMEPAD_ShockForce1(d, 8, 0x7f);
+ 
+diff --git a/game/HOWL/HOWL_AudioState.c b/game/HOWL/HOWL_AudioState.c
+index db6bf26..712d490 100644
+--- a/game/HOWL/HOWL_AudioState.c
++++ b/game/HOWL/HOWL_AudioState.c
+@@ -241,7 +241,7 @@ void Audio_Update1(void)
+ 		{
+ 			candidate = gGT->driversInRaceOrder[i];
+ 
+-			if ((candidate != NULL) && ((candidate->actionsFlagSet & ACTION_BOT) == 0))
++			if ((candidate != NULL) && ((candidate->actionsFlagSet & ACTION_BOT) == 0) && CTR_DRIVER_HAS_VIEW(gGT, candidate->driverID))
+ 			{
+ 				d = candidate;
+ 				break;
+@@ -282,7 +282,7 @@ void Audio_Update1(void)
+ 		{
+ 			candidate = gGT->driversInRaceOrder[i];
+ 
+-			if ((candidate != NULL) && ((candidate->actionsFlagSet & ACTION_BOT) == 0))
++			if ((candidate != NULL) && ((candidate->actionsFlagSet & ACTION_BOT) == 0) && CTR_DRIVER_HAS_VIEW(gGT, candidate->driverID))
+ 			{
+ 				d = candidate;
+ 				break;
+@@ -356,7 +356,7 @@ void Audio_Update1(void)
+ 		{
+ 			candidate = gGT->driversInRaceOrder[i];
+ 
+-			if ((candidate != NULL) && ((candidate->actionsFlagSet & ACTION_BOT) == 0))
++			if ((candidate != NULL) && ((candidate->actionsFlagSet & ACTION_BOT) == 0) && CTR_DRIVER_HAS_VIEW(gGT, candidate->driverID))
+ 			{
+ 				d = candidate;
+ 				break;
+@@ -395,7 +395,7 @@ void Audio_Update1(void)
+ 		{
+ 			candidate = gGT->driversInRaceOrder[i];
+ 
+-			if ((candidate != NULL) && (candidate->instSelf->thread->modelIndex == DYNAMIC_PLAYER))
++			if ((candidate != NULL) && CTR_IS_LOCAL_HUMAN(candidate->instSelf->thread))
+ 			{
+ 				raceOrderIndex = i;
+ 				d = candidate;
+diff --git a/game/PlayLevel.c b/game/PlayLevel.c
+index 5c392cb..208949e 100644
+--- a/game/PlayLevel.c
++++ b/game/PlayLevel.c
+@@ -60,7 +60,7 @@ void PlayLevel_UpdateLapStats(void)
+ 
+ 		orderedDriver = gGT->driversInRaceOrder[driverIndex];
+ 
+-		if ((orderedDriver != 0) && ((orderedDriver->actionsFlagSet & ACTION_BOT) == 0))
++		if ((orderedDriver != 0) && ((orderedDriver->actionsFlagSet & ACTION_BOT) == 0) && CTR_DRIVER_HAS_VIEW(gGT, orderedDriver->driverID)) // only for the lap sound
+ 		{
+ 			farthestHuman = orderedDriver;
+ 			break;
+diff --git a/game/UI/UI_JumpMeter_Update.c b/game/UI/UI_JumpMeter_Update.c
+index 3a8849e..5706a6d 100644
+--- a/game/UI/UI_JumpMeter_Update.c
++++ b/game/UI/UI_JumpMeter_Update.c
+@@ -6,7 +6,8 @@ void UI_JumpMeter_Update(struct Driver *driver)
+ 	{
+ 		if ((UI_JUMP_METER_LANDING_VOICELINE_MIN < driver->jump_LandingBoost) && (driver->jumpMeter < UI_JUMP_METER_LANDING_VOICELINE_CUTOFF))
+ 		{
+-			Voiceline_RequestPlay(UI_JUMP_METER_LANDING_VOICELINE_ID, g_characterIDs[driver->driverID], UI_JUMP_METER_LANDING_VOICELINE_FLAGS);
++			if (CTR_IS_LOCAL_DRIVER(driver))
++				Voiceline_RequestPlay(UI_JUMP_METER_LANDING_VOICELINE_ID, g_characterIDs[driver->driverID], UI_JUMP_METER_LANDING_VOICELINE_FLAGS);
+ 		}
+ 
+ 		// NOTE(aalhendi): Sample landing boost after the voice provider, not before it.
+diff --git a/game/UI/UI_RenderFrame.c b/game/UI/UI_RenderFrame.c
+index 7944dc2..ccfd6bd 100644
+--- a/game/UI/UI_RenderFrame.c
++++ b/game/UI/UI_RenderFrame.c
+@@ -986,7 +986,7 @@ void UI_RenderFrame_Racing(void)
+ 		}
+ 
+ 		// if item roll is not done
+-		if (d->itemRollTimer != 0)
++		if ((d->itemRollTimer != 0) && (d->heldItemID == HELD_ITEM_ROULETTE)) // finishing drops the item, not its timer
+ 		{
+ 			anyDriverRollingItem = true;
+ 		}
+diff --git a/game/Vehicle/VehPhysCrash.c b/game/Vehicle/VehPhysCrash.c
+index 9104681..43a70a1 100644
+--- a/game/Vehicle/VehPhysCrash.c
++++ b/game/Vehicle/VehPhysCrash.c
+@@ -577,7 +577,7 @@ void VehPhysCrash_AnyTwoCars(struct Thread *thread, struct DriverCollisionSearch
+ 			otherDriver->actionsFlagSet |= ACTION_HUMAN_HUMAN_COLLISION;
+ 		}
+ 
+-		attackResult = VehPhysCrash_Attack(selfDriver, otherDriver, canPlayFeedback, 0);
++		attackResult = VehPhysCrash_Attack(selfDriver, otherDriver, canPlayFeedback && (CTR_IS_LOCAL_DRIVER(selfDriver) || CTR_IS_LOCAL_DRIVER(otherDriver)), 0);
+ 		VehPhysCrash_Attack(otherDriver, selfDriver, attackResult, 1);
+ 	}
+ }
+diff --git a/game/Vehicle/VehPhysGeneral.c b/game/Vehicle/VehPhysGeneral.c
+index 45ca9ac..049a00d 100644
+--- a/game/Vehicle/VehPhysGeneral.c
++++ b/game/Vehicle/VehPhysGeneral.c
+@@ -1397,7 +1397,8 @@ CHECK_FOR_ANY_JUMP:
+ 			jumpForce = CTR_MipsAddLo(CTR_MipsSll(d->const_JumpForce, 3), d->const_JumpForce);
+ 			d->jump_InitialVelY = (s16)VehPhysGeneral_Jump_Div4TowardZero(jumpForce);
+ 
+-			OtherFX_Play_Echo(VEH_PHYS_JUMP_SPRING_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
++			if (CTR_IS_LOCAL_DRIVER(d))
++				OtherFX_Play_Echo(VEH_PHYS_JUMP_SPRING_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+ 
+ 			d->jump_HighJumpTimerMS = VEH_PHYS_JUMP_HIGH_TIMER_MS;
+ 			goto PROCESS_JUMP;
+@@ -1413,7 +1414,8 @@ CHECK_FOR_ANY_JUMP:
+ 	{
+ 		if ((d->jump_ForcedMS == 0) || (d->jump_InitialVelY == d->const_JumpForce))
+ 		{
+-			OtherFX_Play(VEH_PHYS_JUMP_FORCED_SFX, 1);
++			if (CTR_IS_LOCAL_DRIVER(d))
++				OtherFX_Play(VEH_PHYS_JUMP_FORCED_SFX, 1);
+ 		}
+ 
+ 		d->jump_ForcedMS = VEH_PHYS_JUMP_FORCED_MS;
+@@ -1447,7 +1449,8 @@ NORMAL_JUMP:
+ 	d->numberOfJumps = (s16)CTR_MipsAddLo((u16)d->numberOfJumps, 1);
+ 	d->jump_InitialVelY = d->const_JumpForce;
+ 
+-	OtherFX_Play_Echo(VEH_PHYS_JUMP_NORMAL_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
++	if (CTR_IS_LOCAL_DRIVER(d))
++		OtherFX_Play_Echo(VEH_PHYS_JUMP_NORMAL_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+ 
+ PROCESS_JUMP:
+ 	d->jump_CooldownMS = VEH_PHYS_JUMP_COOLDOWN_MS;
+diff --git a/game/Vehicle/VehPhysProc.c b/game/Vehicle/VehPhysProc.c
+index d8a659a..7b48906 100644
+--- a/game/Vehicle/VehPhysProc.c
++++ b/game/Vehicle/VehPhysProc.c
+@@ -568,7 +568,8 @@ hazardDone:
+ 			hasJuicedWumpa = false;
+ 		}
+ 
+-		OtherFX_Play(itemSound, hasJuicedWumpa);
++		if (CTR_IS_LOCAL_DRIVER(driver))
++			OtherFX_Play(itemSound, hasJuicedWumpa);
+ 	}
+ itemRollDone:
+ 	CTR_PSX_KEEP_VALUE(normalVecIndex);
+@@ -624,7 +625,8 @@ itemRollDone:
+ 		{
+ 			driver->instSelf->flags = driver->instFlagsBackup;
+ 			driver->instSelf->alphaScale = 0;
+-			OtherFX_Play(VEH_PHYS_PROC_INVISIBLE_REAPPEAR_FX, 1);
++			if (CTR_IS_LOCAL_DRIVER(driver))
++				OtherFX_Play(VEH_PHYS_PROC_INVISIBLE_REAPPEAR_FX, 1);
+ 		}
+ 	}
+ 
+@@ -2430,7 +2432,8 @@ void VehPhysProc_PowerSlide_Update(struct Thread *t, struct Driver *d)
+ 
+ 			if (d->turbo_MeterRoomLeft == 0)
+ 			{
+-				OtherFX_Play_Echo(VEH_PHYS_PROC_DRIFT_METER_FULL_FX, 1, (u16)(d->actionsFlagSet >> 16) & 1);
++				if (CTR_IS_LOCAL_DRIVER(d))
++					OtherFX_Play_Echo(VEH_PHYS_PROC_DRIFT_METER_FULL_FX, 1, (u16)(d->actionsFlagSet >> 16) & 1);
+ 
+ 				d->KartStates.Drifting.numBoostsAttempted = (s8)CTR_MipsAddLo((u8)d->KartStates.Drifting.numBoostsAttempted, VEH_PHYS_PROC_DRIFT_MAX_BOOSTS);
+ 			}
+@@ -2762,7 +2765,8 @@ void VehPhysProc_SpinFirst_Init(struct Thread *t, struct Driver *d)
+ 		RB_Player_ModifyWumpa(d, -1);
+ 	}
+ 
+-	Voiceline_RequestPlay(VEH_PHYS_PROC_SPIN_VOICELINE_ID, g_characterIDs[d->driverID], VEH_PHYS_PROC_SPIN_VOICELINE_PRIORITY);
++	if (CTR_IS_LOCAL_DRIVER(d))
++		Voiceline_RequestPlay(VEH_PHYS_PROC_SPIN_VOICELINE_ID, g_characterIDs[d->driverID], VEH_PHYS_PROC_SPIN_VOICELINE_PRIORITY);
+ 
+ 	// if spinning left
+ 	d->KartStates.Spinning.spinDir = 1;
+diff --git a/game/Vehicle/VehPickState.c b/game/Vehicle/VehPickState.c
+index 7135c98..085151a 100644
+--- a/game/Vehicle/VehPickState.c
++++ b/game/Vehicle/VehPickState.c
+@@ -106,7 +106,8 @@ int VehPickState_NewState(struct Driver *victimDriver, int damageType, struct Dr
+ 	}
+ 
+ VictimLaugh:
+-	Voiceline_RequestPlay(voiceType, characterIDs[victimID], VEH_PICK_VOICELINE_PRIORITY);
++	if (CTR_IS_LOCAL_DRIVER(victimDriver))
++		Voiceline_RequestPlay(voiceType, characterIDs[victimID], VEH_PICK_VOICELINE_PRIORITY);
+ ReturnZero:
+ 	return 0;
+ 
+@@ -205,12 +206,14 @@ CommonDamageVoice:
+ 		s16 *characterEntry;
+ 
+ 		characterEntry = (void *)((size_t)CTR_MipsSll((u32)victimID, voiceType) + (size_t)characterIDs);
+-		Voiceline_RequestPlay(voiceType, *characterEntry, VEH_PICK_VOICELINE_PRIORITY);
++		// ours, or the player we hit
++		if (CTR_IS_LOCAL_DRIVER(victimDriver) || ((attackDriver != NULL) && CTR_IS_LOCAL_DRIVER(attackDriver)))
++			Voiceline_RequestPlay(voiceType, *characterEntry, VEH_PICK_VOICELINE_PRIORITY);
+ 	}
+ 	goto DamageApplied;
+ 
+ Burn:
+-	if (victimDriver->burnTimer == 0)
++	if ((victimDriver->burnTimer == 0) && CTR_IS_LOCAL_DRIVER(victimDriver))
+ 	{
+ 		OtherFX_Play(VEH_PICK_SOUND_BURN, 1);
+ 		Voiceline_RequestPlay(VEH_PICK_VOICELINE_COMMON_DAMAGE, g_characterIDs[victimDriver->driverID], VEH_PICK_VOICELINE_PRIORITY);
+@@ -221,7 +224,7 @@ Burn:
+ 	goto SpinOut;
+ 
+ Squish:
+-	if (victimState != KS_SPINNING)
++	if ((victimState != KS_SPINNING) && CTR_IS_LOCAL_DRIVER(victimDriver))
+ 	{
+ 		OtherFX_Play_Echo(VEH_PICK_SOUND_SQUISH, 1, (u16)(victimDriver->actionsFlagSet >> 16) & 1);
+ 		Voiceline_RequestPlay(VEH_PICK_VOICELINE_SQUISH, g_characterIDs[victimDriver->driverID], VEH_PICK_VOICELINE_PRIORITY);
+diff --git a/game/Vehicle/VehPickupItem.c b/game/Vehicle/VehPickupItem.c
+index 1bba648..6e3141f 100644
+--- a/game/Vehicle/VehPickupItem.c
++++ b/game/Vehicle/VehPickupItem.c
+@@ -233,7 +233,8 @@ struct MaskHeadWeapon *VehPickupItem_MaskUseWeapon(struct Driver *driver, b32 bo
+ 				goto MaskAlreadyActive;
+ 			}
+ 
+-			OtherFX_Play_Echo(soundID, 1, (actionsFlagSet >> 16) & 1);
++			if (CTR_IS_LOCAL_DRIVER(driver))
++				OtherFX_Play_Echo(soundID, 1, (actionsFlagSet >> 16) & 1);
+ 		}
+ 
+ 	MaskAlreadyActive:
+@@ -251,7 +252,7 @@ struct MaskHeadWeapon *VehPickupItem_MaskUseWeapon(struct Driver *driver, b32 bo
+ 		instance = INSTANCE_BirthWithThread(STATIC_AKUAKU, s_doctor1, SMALL, OTHER, RB_MaskWeapon_ThTick, sizeof(struct MaskHeadWeapon), parentThread);
+ 
+ 		actionsFlagSet = driver->actionsFlagSet;
+-		if (((actionsFlagSet & ACTION_BOT) == 0) && (OtherFX_Play_Echo(STATIC_AKUAKU + MASK_SOUND_ID_OFFSET_FROM_MODEL, 1, (actionsFlagSet >> 16) & 1),
++		if (((actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(driver) && (OtherFX_Play_Echo(STATIC_AKUAKU + MASK_SOUND_ID_OFFSET_FROM_MODEL, 1, (actionsFlagSet >> 16) & 1),
+ 		                                             (u32)(driver->kartState - KS_ENGINE_REVVING) > 1))
+ 		{
+ 			GAME_TRACKER->gameMode1 = (GAME_TRACKER->gameMode1 | AKU_SONG) & ~UKA_SONG;
+@@ -267,7 +268,7 @@ struct MaskHeadWeapon *VehPickupItem_MaskUseWeapon(struct Driver *driver, b32 bo
+ 		instance = INSTANCE_BirthWithThread(STATIC_UKAUKA, s_doctor1, SMALL, OTHER, RB_MaskWeapon_ThTick, sizeof(struct MaskHeadWeapon), parentThread);
+ 
+ 		actionsFlagSet = driver->actionsFlagSet;
+-		if (((actionsFlagSet & ACTION_BOT) == 0) && (OtherFX_Play_Echo(STATIC_UKAUKA + MASK_SOUND_ID_OFFSET_FROM_MODEL, 1, (actionsFlagSet >> 16) & 1),
++		if (((actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(driver) && (OtherFX_Play_Echo(STATIC_UKAUKA + MASK_SOUND_ID_OFFSET_FROM_MODEL, 1, (actionsFlagSet >> 16) & 1),
+ 		                                             (u32)(driver->kartState - KS_ENGINE_REVVING) > 1))
+ 		{
+ 			GAME_TRACKER->gameMode1 = (GAME_TRACKER->gameMode1 | UKA_SONG) & ~AKU_SONG;
+@@ -776,7 +777,7 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 				d->instBombThrow = weaponInst;
+ 
+ 				PlaySound3D(SOUND_BOMB_LAUNCH, weaponInst);
+-				if ((d->actionsFlagSet & ACTION_BOT) == 0)
++				if (((d->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(d))
+ 				{
+ 					Voiceline_RequestPlay(VOICELINE_BOMB_LAUNCH, g_characterIDs[d->driverID], VOICELINE_WEAPON_PRIORITY);
+ 				}
+@@ -798,7 +799,7 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 					tw->driverTarget = 0;
+ 				}
+ 				PlaySound3D(SOUND_MISSILE_LAUNCH, weaponInst);
+-				if ((d->actionsFlagSet & ACTION_BOT) == 0)
++				if (((d->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(d))
+ 				{
+ 					Voiceline_RequestPlay(VOICELINE_MISSILE_LAUNCH, g_characterIDs[d->driverID], VOICELINE_WEAPON_PRIORITY);
+ 				}
+@@ -855,7 +856,7 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 			d->numTimesClockWeaponUsed++;
+ 			OtherFX_Play(SOUND_CLOCK, 1);
+ 
+-			if ((d->actionsFlagSet & ACTION_BOT) == 0)
++			if (((d->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(d))
+ 			{
+ 				Voiceline_RequestPlay(VOICELINE_CLOCK, g_characterIDs[d->driverID], VOICELINE_WEAPON_PRIORITY);
+ 			}
+@@ -923,7 +924,10 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 			weaponInst->scale.z = SHIELD_SCALE;
+ 
+ 			weaponInst->thread->funcThDestroy = PROC_DestroyInstance;
+-			OtherFX_Play(SOUND_SHIELD, 1);
++			if (CTR_IS_REMOTE_HUMAN(d->instSelf->thread))
++				PlaySound3D(SOUND_SHIELD, d->instSelf);
++			else
++				OtherFX_Play(SOUND_SHIELD, 1);
+ 
+ 			shieldObj = weaponInst->thread->object;
+ 			if (d->numWumpas >= DRIVER_WUMPA_JUICED_COUNT)
+@@ -1027,7 +1031,7 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 			PlaySound3D(SOUND_WARPBALL, weaponInst);
+ 
+ 			// if human and not AI (AIs can not use Warpball)
+-			if ((d->actionsFlagSet & ACTION_BOT) == 0)
++			if (((d->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(d))
+ 			{
+ 				Voiceline_RequestPlay(VOICELINE_WARPBALL, g_characterIDs[d->driverID], VOICELINE_WEAPON_PRIORITY);
+ 			}
+@@ -1165,7 +1169,7 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 
+ 			PlaySound3D(soundID, soundInstance);
+ 
+-			if ((d->actionsFlagSet & ACTION_BOT) == 0)
++			if (((d->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(d))
+ 			{
+ 				Voiceline_RequestPlay(VOICELINE_MINE_DROP, g_characterIDs[d->driverID], VOICELINE_WEAPON_PRIORITY);
+ 			}
+@@ -1346,7 +1350,7 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 				PlaySound3D(soundID, soundInstance);
+ 			}
+ 
+-			if ((d->actionsFlagSet & ACTION_BOT) == 0)
++			if (((d->actionsFlagSet & ACTION_BOT) == 0) && CTR_IS_LOCAL_DRIVER(d))
+ 			{
+ 				Voiceline_RequestPlay(VOICELINE_MINE_DROP, g_characterIDs[d->driverID], VOICELINE_WEAPON_PRIORITY);
+ 			}
+@@ -1484,7 +1488,10 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
+ 				d->instSelf->flags &= INVISIBILITY_CLEAR_DRAW_FLAGS;
+ 				d->instSelf->flags |= GHOST_DRAW_TRANSPARENT;
+ 
+-				OtherFX_Play(SOUND_INVISIBILITY, 1);
++				if (CTR_IS_REMOTE_HUMAN(d->instSelf->thread))
++					PlaySound3D(SOUND_INVISIBILITY, d->instSelf);
++				else
++					OtherFX_Play(SOUND_INVISIBILITY, 1);
+ 			}
+ 
+ 			time = d->numWumpas;
+diff --git a/game/Vehicle/VehStuckProc.c b/game/Vehicle/VehStuckProc.c
+index 5550d70..973d647 100644
+--- a/game/Vehicle/VehStuckProc.c
++++ b/game/Vehicle/VehStuckProc.c
+@@ -430,7 +430,8 @@ void VehStuckProc_MaskGrab_Animate(struct Thread *t, struct Driver *d)
+ 	{
+ 		if ((d->KartStates.MaskGrab.boolWhistle == false) && (d->NoInputTimer < VEH_STUCK_MASK_GRAB_WHISTLE_TIME))
+ 		{
+-			OtherFX_Play(VEH_STUCK_MASK_GRAB_WHISTLE_FX, 1);
++			if (CTR_IS_LOCAL_DRIVER(d))
++				OtherFX_Play(VEH_STUCK_MASK_GRAB_WHISTLE_FX, 1);
+ 			d->KartStates.MaskGrab.boolWhistle = true;
+ 		}
+ 
+@@ -1042,7 +1043,8 @@ void VehStuckProc_RevEngine_Animate(struct Thread *t, struct Driver *d)
+ 					d->KartStates.RevEngine.chargeState = REV_ENGINE_CHARGE_IDLE;
+ 					d->KartStates.RevEngine.lockoutFlags |= REV_ENGINE_LOCKOUT_ALL;
+ 
+-					OtherFX_Play_Echo(VEH_STUCK_REV_OVERREV_FX, 1, ((u32)d->actionsFlagSet >> 16) & 1);
++					if (CTR_IS_LOCAL_DRIVER(d))
++						OtherFX_Play_Echo(VEH_STUCK_REV_OVERREV_FX, 1, ((u32)d->actionsFlagSet >> 16) & 1);
+ 				}
+ 			}
+ 			else
+diff --git a/include/common.h b/include/common.h
+index 21b6463..ee41e68 100644
+--- a/include/common.h
++++ b/include/common.h
+@@ -628,5 +628,8 @@ static inline void *CTR_PsyqMemmove(void *dest, const void *src, s32 count)
+ // player karts born for `views` local views (online: every human, patch 008)
+ #define CTR_NUM_PLAYER_KARTS(gt, views) (views)
+ #endif
++// sounds that belong to one kart, played at full volume: only for this client's own (patch 018)
++#define CTR_IS_LOCAL_DRIVER(driver) CTR_IS_LOCAL_HUMAN((driver)->instSelf->thread)
++#define CTR_IS_REMOTE_HUMAN(thread) (((thread)->modelIndex == DYNAMIC_PLAYER) && !CTR_IS_LOCAL_HUMAN(thread))
+ 
+ #endif

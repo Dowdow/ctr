@@ -81,7 +81,6 @@ services:
 | Image tag | Content |
 |-----------|---------|
 | `latest`, `X.Y`, `X.Y.Z` | releases, see the [changelog](CHANGELOG.md) |
-| `edge`, `sha-<commit>` | every push to `main`, for testing |
 
 ### Settings
 

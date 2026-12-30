@@ -49,14 +49,15 @@ EM_JS(int, WebNet_JsMenu, (u32 tapped), { return Module.ctrPauseMenu(tapped >>> 
 // End of race: characters in finish order, for the room's cup standings (server/src/room.rs counts one page's).
 EM_JS(void, WebNet_JsResult, (const u32 *chars, int n), { Module.ctrNet.result(Array.from(HEAPU32.subarray(chars >> 2, (chars >> 2) + n))); });
 EM_JS(void, WebNet_JsHash, (int frame, u32 hash), { Module.ctrNet.hash(frame, hash); });
-// Desync diagnosis (page opened with ?trace): a snapshot of the simulation every frame, see WebNet_Trace.
-EM_JS(int, WebNet_JsTracing, (void), { return Module.ctrNet.tracing ? 1 : 0; });
 // Tests only (?testitems on every page, server with CTR_TEST_MODE=1): every human gets an item every 150 frames.
 EM_JS(int, WebNet_JsTestItems, (void), { return Module.ctrNet.testItems ? 1 : 0; });
 // Tests only (?testfinish=N on every page, server with CTR_TEST_MODE=1): the last N humans start on the last lap,
 // already past the start line, so their first crossing of the line just ahead of the grid finishes their race.
 // It also shortens the end of race timeout to 10 s.
 EM_JS(int, WebNet_JsTestFinish, (void), { return Module.ctrNet.testFinish; });
+// Tests only (?testdrive, server with CTR_TEST_MODE=1): this page's pad drives itself (WebNet_TestDrive). Only a pad: the
+// others get it through the lockstep.
+EM_JS(int, WebNet_JsTestDrive, (void), { return Module.ctrNet.testDrive ? 1 : 0; });
 EM_JS(void, WebNet_JsTrace, (int frame, const u32 *v, int n), { Module.ctrNet.trace(frame, HEAPU32.slice(v >> 2, (v >> 2) + n)); });
 
 internal void WebNet_ReadRace(void)

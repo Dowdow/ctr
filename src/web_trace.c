@@ -1,6 +1,6 @@
-// Desync detection: the simulation snapshot, its hash every 30 frames, the ?trace snapshots.
+// Desync detection: the simulation snapshot, its hash every 30 frames, the snapshots given to the page.
 
-#define WEBNET_SNAPSHOT_LEN (18 + 8 * 17)
+#define WEBNET_SNAPSHOT_LEN (18 + 8 * 20)
 
 // Where the track's own objects are (snowballs, barrels, seals, crates...).
 internal u32 WebNet_ObstaclesHash(void)
@@ -57,6 +57,9 @@ internal int WebNet_Snapshot(u32 v[WEBNET_SNAPSHOT_LEN])
 		v[n++] = (u32)g_gamepadsPtr->gamepad[i].buttonsTapped;
 		v[n++] = d ? (u32)d->botData.botAccel : 0; // start-line acceleration and path: drawn from the RNGs at load
 		v[n++] = d ? (u32)d->botData.botPath : 0;
+		v[n++] = d ? (u32)d->driverRank : 0;
+		v[n++] = d ? (u32)d->lapIndex : 0;
+		v[n++] = d ? (u32)d->distanceToFinish_curr : 0;
 	}
 	return n;
 }
@@ -71,7 +74,7 @@ internal u32 WebNet_Hash(void)
 	return h;
 }
 
-// ?trace: the snapshot of every frame, compared by tests/net-web.mjs.
+// The snapshot of every frame, for the page's race report and tests/net-web.mjs (net.trace in web/src/engine/net.ts).
 internal void WebNet_Trace(void)
 {
 	u32 v[WEBNET_SNAPSHOT_LEN];

@@ -10,9 +10,12 @@ const GONE = [0x80000000, 0x8080] as Pad; // a human who left: neutral, flagged 
 const build = () => document.querySelector<HTMLMetaElement>('meta[name=build]')?.content ?? '';
 // 20 s ahead: a real peer is at most a few frames ahead; without a limit a hostile one could fill our memory
 const MAX_AHEAD = 600;
+// the engine is blocked meanwhile and can't open its menu: the page does, to let the player quit
+const STUCK_AFTER = 5000;
 const MAX_HUMANS = 8; // src/web_net.c holds 8 drivers' pads (g_netPads)
 
-// ?trace in the page URL: record a snapshot of the simulation every race frame (WebNet_Trace, src/web_trace.c);
+// The engine gives a snapshot of the simulation every race frame (WebNet_Trace, src/web_trace.c): the last ones are kept
+// for the report of a race out of sync (stores/report.ts), all of them with ?trace in the page URL;
 // tests/net-web.mjs compares the snapshots of two players to find the first frame and field that differ.
 const TRACE_FIELDS = [
   'randomNumber',
@@ -52,6 +55,9 @@ const TRACE_FIELDS = [
       'padTapped',
       'botAccel',
       'botPath',
+      'rank',
+      'lap',
+      'distance',
     ].map((f) => `driver${d}.${f}`),
   ).flat(),
 ];
@@ -83,10 +89,15 @@ export const net = {
   // every 150 frames / the last N humans start on their last lap (end of race timeout 10 s); read by src/web_net.c
   testItems: false,
   testFinish: 0,
-  /** frame -> snapshot, only with ?trace */
+  /** tests only, same condition: the engine drives this page's pad (WebNet_TestDrive, src/web_lockstep.c) */
+  testDrive: false,
+  /** snapshots kept without ?trace: more than the 30 frames between two hashes, plus the network's delay */
+  keepTraces: 120,
+  /** frame -> snapshot */
   traces: new Map() as Map<number, Uint32Array>,
   trace(frame: number, values: Uint32Array) {
     this.traces.set(frame, values);
+    if (!this.tracing) this.traces.delete(frame - this.keepTraces);
   },
   // For each field, the first frame where it differs from the other player's traces, earliest first:
   traceDiff(other: Map<number, Uint32Array>) {
@@ -118,6 +129,13 @@ export const net = {
   onError: null as ((message: string, needPassword: boolean) => void) | null,
   onClose: null as (() => void) | null,
   onDesync: null as ((slot: number) => void) | null,
+  /** another human left, or went back to the room, while our race goes on */
+  onLeft: null as ((slot: number) => void) | null,
+  onCrash: null as ((error: Error) => void) | null,
+  /** every 300 frames */
+  onAlive: null as ((frame: number) => void) | null,
+  /** true: the race has waited STUCK_AFTER for another player; false: it goes on */
+  onStuck: null as ((stuck: boolean) => void) | null,
   // lockstep state, set by begin()
   delay: 3,
   /** room slot -> driver */
@@ -129,6 +147,8 @@ export const net = {
   /** driver -> last frame received from it */
   lastFrom: new Map() as Map<number, number>,
   lastSent: 0,
+  /** our race has ended, its results are shown */
+  over: false,
   played: -1, // last frame handed to the engine
   myHashes: new Map() as Map<number, number>,
   theirHashes: [] as Hash[],
@@ -191,12 +211,8 @@ export const net = {
   },
   // read by src/web_platform.c; driverOf is set only while a race runs
   hiddenRace() {
-    return (
-      document.hidden &&
-      !!this.ws &&
-      !!this.driverOf &&
-      [...this.driverOf.values()].some((d) => d !== this.race.me && !this.left.has(d))
-    );
+    // even if the others are back in the room: they wait for us there
+    return document.hidden && !!this.ws && !!this.driverOf && this.driverOf.size > 1;
   },
   send(msg: object) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
@@ -216,7 +232,10 @@ export const net = {
       this.onStart?.(m);
     } else if (m.t === 'left') {
       const d = this.driverOf?.get(m.slot);
-      if (d !== undefined) this.left.set(d, m.after);
+      if (d !== undefined && !this.left.has(d)) {
+        this.left.set(d, m.after);
+        if (!this.over) this.onLeft?.(m.slot);
+      }
       this.waiter?.();
     } else if (m.t === 'hash') this.checkHash(m.slot, m.frame, m.hash);
     else if (m.t === 'pong' && typeof m.id === 'number') this.ping = Math.round(performance.now() - m.id);
@@ -228,6 +247,7 @@ export const net = {
     this.delay = delay;
     this.testItems = testMode && URL_PARAMS.has('testitems');
     this.testFinish = testMode ? Number(URL_PARAMS.get('testfinish')) || 0 : 0;
+    this.testDrive = testMode && URL_PARAMS.has('testdrive');
     this.traces.clear();
     this.race = {
       humans: roster.length,
@@ -242,6 +262,7 @@ export const net = {
     this.lastFrom = new Map();
     this.lastSent = delay - 1;
     this.played = -1;
+    this.over = false;
     this.myHashes = new Map();
     this.theirHashes = [];
     for (let f = 0; f < delay; f++)
@@ -317,9 +338,16 @@ export const net = {
   },
   waitFrame(f: number): Promise<Uint32Array> {
     return new Promise((resolve) => {
+      let stuck = false;
+      const timer = setTimeout(() => {
+        stuck = true;
+        this.onStuck?.(true);
+      }, STUCK_AFTER);
       this.waiter = () => {
         const v = this.collect(f);
         if (v) {
+          clearTimeout(timer);
+          if (stuck) this.onStuck?.(false);
           this.waiter = null;
           resolve(v);
         }
@@ -331,6 +359,7 @@ export const net = {
   // end of race (first END_OF_RACE frame, src/web_lockstep.c): characters in finish order; every page sends it,
   // the server counts one (Room::reporter) for the cup standings (9/6/3/1 points by character)
   result(order: number[]) {
+    this.over = true;
     this.send({ t: 'result', order });
   },
 
@@ -339,6 +368,7 @@ export const net = {
     h >>>= 0;
     this.myHashes.set(f, h);
     this.send({ t: 'hash', frame: f, hash: h });
+    if (f % 300 === 0) this.onAlive?.(f);
     // compared now, or too old to ever be (a frame this page never hashes)
     this.theirHashes = this.theirHashes.filter((x) => !this.compare(x) && x.frame > f - MAX_AHEAD);
   },

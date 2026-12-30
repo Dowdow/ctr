@@ -1,6 +1,6 @@
 // Online test: two browser pages (host A "Ann", guest B "Bob") in one room race in lockstep. Writes <out>/net.log
 // (every page's console + "[test] ..." lines) and screenshots net-{a,b}-NN.png.
-// Usage: TEST=net-web [HUMANS=n] [CHARS=...] [TRACK=n] [CHEATS=1] [FINISH=1|gone|timeout] [LATENCY=ms[,jitter]]
+// Usage: TEST=net-web [HUMANS=n] [CHARS=...] [TRACK=n] [CHEATS=1] [FINISH=1|full|gone|timeout] [LAPS=n] [LATENCY=ms[,jitter]]
 //   scripts/smoke-web.sh [seconds]   (runs: node net-web.mjs <url> <path to ctr-u.bin> <seconds> <output dir>)
 // The server must run with CTR_TEST_MODE=1 (smoke-web.sh does): the page switches below change the simulation, so
 // the server only lets pages use them in test mode (sent in "start").
@@ -8,6 +8,8 @@
 //   ?testitems     every human gets an item every 150 game frames (~5 s), the same on every page
 //   ?testfinish=N  the last N humans (in driver order) start on their last lap past the start line; end timeout 10 s
 //   ?scale=1       original resolution: this test measures the lockstep, not the software renderer (SwiftShader)
+//   ?testdrive     the engine drives this page's pad along the bots' path (hops, powerslides, items)
+// FINISH=full: a whole race driven that way (LAPS, default 3): the only run with real laps, falls and drifts for minutes.
 // Default run (no HUMANS, CHEATS, LATENCY): the guest races solo first, on another track than the online race. After the race starts: B reverses (engine flag), both accelerate, B fires items; then B opens and closes
 // the online menu, B's tab is hidden then shown, B drops its connection (its kart becomes a bot on A), A quits.
 // HUMANS=n (2-8): n-2 ghost players (WebSocket only, neutral inputs) join between the two pages, so the guest page
@@ -49,7 +51,9 @@ async function player(name, code, played = false) {
   // the last 2 for FINISH=1 (the host too with HUMANS=2), only the guest otherwise (the idle host must not finish)
   const fin = process.env.FINISH;
   // scale=1: this test measures the lockstep's speed, and software rendering (SwiftShader) slows down at higher resolutions
-  await page.goto(`${url}?scale=1&trace&testitems${fin ? `&testfinish=${fin === '1' ? 2 : 1}` : ''}`);
+  await page.goto(
+    `${url}?scale=1&trace&testitems${fin === 'full' ? '&testdrive' : fin ? `&testfinish=${fin === '1' ? 2 : 1}` : ''}`,
+  );
   await page.setInputFiles('#disc', bin);
   await page.waitForFunction(() => !$('start').disabled, null, { timeout: 60000 });
   await page.click('#start');
@@ -165,6 +169,7 @@ else
     s.dispatchEvent(new Event('change'));
   }, track); // hidden behind the carousel
 await b.waitForFunction((t) => $('track').value === t, track, { timeout: 5000 });
+if (process.env.LAPS) await a.selectOption('#laps', process.env.LAPS);
 log.push('[test] guest sees the host track: OK');
 // CHEATS=1: every cheat on (infinite bombs as the starting item) and extreme bots: the race must stay in sync
 if (process.env.CHEATS) {
@@ -189,7 +194,7 @@ await a.click('#go');
 await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
 log.push('[test] race started on both pages: OK');
 const switches = await b.evaluate(() => [net.testItems, net.testFinish]);
-const wantFinish = process.env.FINISH ? (process.env.FINISH === '1' ? 2 : 1) : 0;
+const wantFinish = process.env.FINISH && process.env.FINISH !== 'full' ? (process.env.FINISH === '1' ? 2 : 1) : 0;
 log.push(
   `[test] test switches: items ${switches[0]}, finish ${switches[1]}${switches[0] && switches[1] === wantFinish ? ' OK' : ' WRONG'}`,
 );
@@ -225,7 +230,7 @@ if (!finish) {
     `[test] reverse: ${reversing > 30 ? 'OK' : 'FAILED'} (reversing during ${reversing} of ${(await last()) - f0} frames)`,
   );
 }
-await b.keyboard.down('ArrowUp');
+if (finish !== 'full') await b.keyboard.down('ArrowUp');
 const guestFinished = () =>
   b.waitForFunction(
     (B) => [...net.traces.values()].some((v) => v[TRACE_FIELDS.indexOf(`driver${B}.actions`)] & 0x2000000),
@@ -252,13 +257,15 @@ if (finish === 'gone') {
     .catch(() => {});
 } else if (finish === 'timeout') {
   /* host stays still */
+} else if (finish === 'full') {
+  /* both drive themselves */
 } else if (finish)
   guestFinished()
     .then(() => a.keyboard.down('ArrowUp'))
     .catch(() => {});
 else await a.keyboard.down('ArrowUp');
 // the guest uses its items (X) twice a second: desyncs were reported when a guest fires items
-const fire = setInterval(() => b.keyboard.press('x').catch(() => {}), 500);
+const fire = setInterval(() => finish !== 'full' && b.keyboard.press('x').catch(() => {}), 500);
 for (let t = 5; t <= Number(secs); t += 5) {
   await a.waitForTimeout(5000);
   if (finish === '1' && (await a.isVisible('#room'))) break; // the cup's next race would start by itself: check this one now
@@ -315,11 +322,13 @@ if (finish) {
   }, B);
   const wait = end - guest;
   const right =
-    finish === '1'
-      ? wait >= 20 && wait < 300
-      : finish === 'gone'
-        ? hostLeftAt !== undefined && wait < 200
-        : wait >= 300 && wait <= 310;
+    finish === 'full'
+      ? wait >= 0
+      : finish === '1'
+        ? wait >= 20 && wait < 300
+        : finish === 'gone'
+          ? hostLeftAt !== undefined && wait < 200
+          : wait >= 300 && wait <= 310;
   log.push(`[test] race end ${wait} frames after the guest: ${guest > 0 && end > 0 && right ? 'OK' : 'FAILED'}`);
 }
 if (process.env.CHEATS) {
@@ -351,6 +360,10 @@ if (finish) {
   await Promise.all([a, b].map((p) => p.waitForSelector('#room:not([hidden])', { timeout: 60000 })));
   await Promise.all([a, b].map((p) => p.keyboard.up('ArrowUp')));
   log.push('[test] both back in the room: OK');
+  if (finish === 'full') {
+    await browser.close();
+    process.exit(0); // nothing more to check than the other end of race runs
+  }
   // the main menu runs behind the lobby (src/web_race.c): its music plays, and the mute button silences it
   // (the engine's volumes, CD audio included); the last race's engine voices must be gone
   const peak = () =>

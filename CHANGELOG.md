@@ -1,7 +1,21 @@
 # Changelog
 
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
-Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
+Before 1.0, `:latest` may still be beta quality.
+
+## Unreleased
+
+- Online, sounds: you no longer hear the other players' falls, jumps, hits, items and voices as if they were yours. The
+  final lap and finish music follow your own race, not the leader's.
+- Online, fixed:
+  - a player still racing froze for good when another one was already back in the room;
+  - a missile could pick another target on the screen of a player who had finished (possible desync);
+  - the results list was cut short or missing from the second race on.
+- Online, new messages: a player who leaves the race is announced (a bot drives their kart), and after 5 s waiting for
+  someone the menu opens by itself, so you can quit.
+- "Race report", under the controls: a file with what happened in your last online races, to send with a bug report.
+- Docker: only releases are published (`X.Y.Z`, `X.Y`, `latest`), no more `edge` and `sha-…` images.
+- Tests: a whole online race driven by the engine itself, compared frame by frame between two players.
 
 ## 0.18.0 (2026-12-30)
 

@@ -53,7 +53,7 @@ race are gated by player count (`UI/UI_VsQuip.c` `UI_VsQuipAssignAll`) or run on
 | 7 | `Vehicle/VehBirth.c` `VehBirth_TeleportSelf`: invisibility cheat | Applies to `driverID < numPlyrCurrGame` = driver 0. | Won't fix: the invisibility cheat is not offered (user's choice, not fun in multiplayer). The other cheats are offered and apply to every kart. |
 | 8 | `MAIN/MainGameEnd.c` `MainGameEnd_Initialize`: VS cup points | `standingsPoints` counted for driver 0 only. | ✅ Not used: online cups are run by the room (the server counts the points from the finish order the host's page reports, `WebNet_SendResult` in `src/web_lockstep.c`), the engine's cup mode stays off. |
 
-## UI-LOCAL (17)
+## UI-LOCAL (18)
 
 | # | Site | Problem | Status |
 |---|------|---------|--------|
@@ -66,9 +66,10 @@ race are gated by player count (`UI/UI_VsQuip.c` `UI_VsQuipAssignAll`) or run on
 | 7 | `222.c` `AA_EndEvent_DisplayTime`, `AA_EndEvent_DrawMenu`: arcade results | Time, big number, fruit from `drivers[0]`; `numIconsEOR = 1 + bots`. | ✅ patch 011 (`CTR_VIEW_DRIVER_ID`, `CTR_NUM_HUMANS`; also the icon count). |
 | 8 | `UI/UI_Rank.c` `UI_DrawRankedDrivers`: track progress icons | Loop `< numPlyr + numBots`: last n-1 drivers missing. | ✅ patch 011 `CTR_NUM_HUMANS`. |
 | 9 | `PlayLevel_UpdateLapStats`: result lap times | `gGT->lapTime[]` overwritten by every human. | ✅ patch 011: only the local human's laps. |
-| 10 | `PlayLevel_UpdateLapStats`: "passed" voice line | `drivers[0]` only. (The final-lap sound follows the leading human: acceptable.) | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
+| 10 | `PlayLevel_UpdateLapStats`: "passed" voice line, lap sound; `HOWL/HOWL_AudioState.c` `Audio_Update1`: final lap music, win / lose jingle | `drivers[0]`, or the leading human: its laps and its finish played on every client, whose voice lines then stopped. | ✅ patch 011 `CTR_VIEW_DRIVER_ID`; patch 018: the local human. |
 | 11 | `PickupBots_UpdateArcade`: bot-attack voice line | Plays when the target is any human (meant for "me"). | ✅ patch 011: `PickupBots_PlayVoice` only for this client's human (`#ifdef CTR_WEB`). |
 | 12 | Engine and kart sounds gated on `DYNAMIC_PLAYER`: `HOWL/HOWL_Engine.c` `EngineSound_Player` via `VehPhysProc_Driving_Audio` and `BOTS_ThTick_Drive`; `VehFire_Increment`, `VehTurbo_ThTick`, `VehPhysForce_TranslateMatrix`, `BOTS_ThTick_Drive`, `BOTS_ChangeState` | Every human's engine/turbo/squish/jump plays as the local one; other humans not in the positional engine channels. | ✅ patch 011 `CTR_IS_LOCAL_HUMAN`, `CTR_ENGINE_SOUND_FIRST/NEXT`. ✅ also patch 011: ground, wall and skid sounds (`VehEmitter_DriverMain`), kart crash (`VehPhysCrash_AnyTwoCars`), bot-mode jump (`BOTS_ThTick_Drive`) (sounds only: `audioRNG` is never read by the simulation). The ghost tape part of `VehFire_Increment` is time trial only. ✅ Rumble: patch 011 `CTR_RUMBLE_PAD` (local human = pad 0, others = a slot never played), pad 0's motors sent to the page every frame (`WebRace_JsRumble`, `web/src/engine/pads.ts` `rumble`); the vibration option bits of `gameMode1` (per client, in the snapshot) are never set: patch 017 removes the option. |
+| 18 | Sounds of one kart played without a position (`OtherFX_Play*`, `Voiceline_RequestPlay`), ~40 sites in `Vehicle/`, `COLL/`, `231/`, `BOTS.c`, `UI/` | Falls, jumps, hits, items and voices of the other humans at full volume, wherever they are. | ✅ patch 018 `CTR_IS_LOCAL_DRIVER`: local human only; `CTR_IS_REMOTE_HUMAN`: `PlaySound3D` instead for shield, invisibility and track hazards. Only the sound line is guarded, never the state beside it. Never `PlaySound3D` in `COLL/`: it changes the GTE matrix the collisions still use, on some clients only. Kept global: clock, traffic lights. |
 | 13 | `HOWL/HOWL_Music.c` `Music_AsyncParseBanks`: voice banks; `HOWL/HOWL_AudioState.c` `Audio_SetMaskSong`: mask music; `HOWL/HOWL_Voiceline.c` `Voiceline_Update`: wrong-way XA | Only character 0's voice bank loaded; mask music and Aku/Uka voice follow `drivers[0]`. | ✅ mask music and wrong-way XA (patch 011). ⏳ Voice banks: only the first `numPlyrCurrGame` characters' banks are loaded (sound memory budget), other humans' voice lines may be missing (8-human races with all 16 characters are possible since patch 013): listen for it in real online races. |
 | 14 | `MAIN/MainVisibility.c` `MainFrame_VisMemFullFrame`: view-0 visibility fallback | Uses `drivers[0]->underDriver`: wrong culling. | ✅ patch 011 `CTR_VIEW_DRIVER_ID`. |
 | 15 | `VehBirth_NonGhost` + `RenderBucket/RenderBucket_NativeQueue.c` `RenderBucket_ApplyOwnerPushBufferGate`: own-kart gate | Driver ID compared with view index. | ✅ patch 011 (`CTR_DRIVER_HAS_VIEW`, `CTR_DRIVER_VIEW_INDEX`). |
@@ -144,6 +145,9 @@ Searched in `upstream/platform`: `SDL_SCANCODE_*`, `SDL_EVENT_WINDOW*`, `SDL_Get
 - Pad "previous frame" buttons came from the local pad: taps differed, items fired on one client only
   (`WebNet_InstallPads` rebuilds held/tapped from lockstep pads).
 - Missile targeting used the human's camera (patch 010).
+- Found by reading (2026-12-30): missile targeting also used the projection the renderer left in the GTE
+  (`VehPickupItem_MissileGetTargetDriver`). The end of race camera zooms on the client whose human has finished, bots'
+  missiles included: patch 010 sets view 1's, which nobody changes.
 - The HUD item roulette uses `rand()`: own seed online (`WebNet_HudThread` swaps the BIOS seed).
 - Found by reading an upstream fix (2026-12-28), not by a test: pool items keep the bytes of earlier races, and
   `RB_Snowball_LInB` reads its old `pointIndex` (snowball / barrel phase). `WebNet_BeforeDriverBirth` zeroes the pools.

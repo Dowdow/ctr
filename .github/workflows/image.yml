@@ -1,5 +1,5 @@
-# Checks, prod image, server tests, then push of that same image to ghcr.io.
-# Two channels: push to main -> :edge + :sha-<commit> (testing); tag X.Y.Z (no "v") -> :X.Y.Z, :X.Y, :latest (releases).
+# Checks, prod image and server tests on every push to main; a tag X.Y.Z (no "v") also publishes that same image to
+# ghcr.io as :X.Y.Z, :X.Y, :latest. The image is built on main too: the server tests run it.
 name: Image
 
 on:
@@ -41,8 +41,6 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=edge,branch=main
-            type=sha
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
@@ -78,6 +76,7 @@ jobs:
 
       # the image the tests ran on, not a second build of it
       - name: Push
+        if: github.ref_type == 'tag'
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |

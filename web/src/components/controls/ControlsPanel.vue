@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { layoutKnown } from '../../stores/controls.ts';
 import { game } from '../../stores/game.ts';
+import { downloadReport, hasReport } from '../../stores/report.ts';
 import BaseCard from '../ui/BaseCard.vue';
 import NoteText from '../ui/NoteText.vue';
 import ControlsTable from './ControlsTable.vue';
@@ -25,6 +26,18 @@ import PadInfo from './PadInfo.vue';
       with your own disc. <a href="https://github.com/Dowdow/ctr" target="_blank" rel="noopener">Source code</a>
       (GPL-3.0) · <a href="#/licenses" target="_blank">Licenses</a> ·
       <a href="#/pad-test" target="_blank">Gamepad test</a>
+      <template v-if="hasReport">
+        ·
+        <button
+          id="report"
+          type="button"
+          class="cursor-pointer text-yellow underline"
+          title="What happened in your last online races, to report a problem"
+          @click="downloadReport"
+        >
+          Race report
+        </button>
+      </template>
     </NoteText>
   </BaseCard>
 </template>

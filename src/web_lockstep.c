@@ -74,12 +74,39 @@ internal void WebNet_StartLockstep(struct GameTracker *gt)
 	gt->elapsedEventTime = 0;
 }
 
+// ?testdrive: follows the bots' path, with hops, powerslides, boosts and items at times that differ per player.
+internal void WebNet_TestDrive(struct GameTracker *gt, u32 *held, u32 *sticks)
+{
+	struct Driver *d = gt->drivers[g_netMe];
+	if (!d || (d->actionsFlagSet & ACTION_BOT) || NavPath_ptrHeader[0]->numPoints < 2)
+		return;
+	struct NavFrame *first = NavPath_ptrNavFrameArray[0], *last = NavPath_ptrHeader[0]->last;
+	const int ahead = (int)(WebNet_NearestNav(d, 0) - first) + 4;
+	struct NavFrame *to = first + ahead % (int)(last - first);
+	int turn = (ratan2(to->pos.x - (d->posCurr.x >> 8), to->pos.z - (d->posCurr.z >> 8)) - d->rotCurr.y) & 0xfff;
+	if (turn >= 0x800)
+		turn -= 0x1000;
+	int stick = 0x80 - turn / 3; // angles grow to the left
+	stick = stick < 0 ? 0 : stick > 0xff ? 0xff : stick;
+	const int t = g_netFrame + g_netMe * 37;
+	*held = BTN_CROSS;
+	if (t % 200 < 45 && (turn > 60 || turn < -60))
+		*held |= BTN_R1; // hop, then powerslide
+	if (t % 200 < 45 && t % 14 < 2)
+		*held |= BTN_L1; // powerslide boost
+	if (t % 90 < 3)
+		*held |= BTN_CIRCLE;
+	*sticks = (u32)stick | 0x8000;
+}
+
 // Sends our pad for frame + delay (neutral while the online menu is open), then waits for every human's pad for this
 // frame (asyncify).
 internal void WebNet_ExchangePads(struct GamepadSystem *gs)
 {
 	struct GamepadBuffer *local = &gs->gamepad[0];
 	u32 localHeld = (u32)local->buttonsHeldCurrFrame, sticks = (u8)local->stickLX | ((u8)local->stickLY << 8);
+	if (WebNet_JsTestDrive())
+		WebNet_TestDrive(GAME_TRACKER, &localHeld, &sticks);
 	const int menu = WebNet_JsMenu(localHeld & ~g_netLocalPrev);
 	g_netLocalPrev = localHeld;
 	if (menu != WEBNET_MENU_CLOSED)
@@ -154,6 +181,12 @@ internal void WebNet_EndOfRace(struct GameTracker *gt)
 		struct Driver *me = gt->drivers[WebView_DriverID(0)];
 		if (g_netEndFrames == 0 && me)
 			me->framesSinceRaceEnded_forThisDriver = 0;
+		// the results list's own counters: only the solo end menu, never shown online, resets them
+		if (g_netEndFrames == 0)
+		{
+			framesSinceRaceEnded = 0;
+			numIconsEOR = 1;
+		}
 		// same frame on every client: back to the lobby (like "Quit"), the page then shows the room
 		if (++g_netEndFrames == WEBNET_END_FRAMES)
 		{
@@ -213,7 +246,6 @@ internal void WebNet_InstallRemotePads(struct GamepadSystem *gs)
 		WebNet_JsHash(g_netFrame, WebNet_Hash());
 	WebNet_EndOfRace(gt);
 	WebNet_TestSwitches(gt);
-	if (WebNet_JsTracing())
-		WebNet_Trace();
+	WebNet_Trace();
 	g_netFrame++;
 }
