@@ -192,6 +192,38 @@ log.push(
 );
 await accessible(page, 'lobby');
 await page.screenshot({ path: `${out}/web-lobby.png` });
+// home, one step at a time (web/lobby.js), as on a server with a password (the server's answer is faked here,
+// tests/server-web.mjs checks the real one)
+const shown = async () => {
+  const ids = ['locked', 'online', 'choice', 'join-step'];
+  const seen = await Promise.all(ids.map((id) => page.isVisible(`#${id}`)));
+  return ids.filter((_, i) => seen[i]).join(' ');
+};
+const steps = [await shown()];
+await page.evaluate(() => {
+  net.check = async (given) =>
+    given === 's3cret' ? { t: 'unlocked' } : { t: 'error', message: 'Wrong server password.', password: true };
+  return unlock('');
+});
+steps.push(await shown());
+await accessible(page, 'server password');
+for (const given of ['wrong', 's3cret']) {
+  await page.fill('#password', given);
+  await page.press('#password', 'Enter');
+  await page.waitForFunction(() => !$('unlock').disabled);
+  steps.push(await shown());
+}
+await page.fill('#name', 'Ann');
+steps.push(await shown());
+await page.click('#show-join');
+steps.push(await shown());
+await accessible(page, 'join a room');
+await page.click('#hide-join');
+steps.push(await shown());
+const expected = ['online', 'locked', 'locked', 'online', 'online choice', 'online join-step', 'online choice'];
+log.push(
+  `[test] home steps: ${steps.join(' > ')}${steps.join() === expected.join() && (await page.evaluate(() => localStorage.getItem('ctr-password'))) === 's3cret' ? ' OK' : ' FAILED'}`,
+);
 await page.click('#solo');
 // narrow window: the room's controls must take clicks (the absolute canvas used to cover the lobby there);
 // a trial click fails if another element would receive it

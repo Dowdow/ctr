@@ -51,10 +51,19 @@ async function player(name, code, played = false) {
   await page.waitForFunction(() => !$('start').disabled, null, { timeout: 60000 });
   await page.click('#start');
   await page.waitForSelector('#lobby:not([hidden])', { timeout: 90000 });
+  // the engine's rumble for this page's player (no gamepad here: only what the engine sends is checked)
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.rumbles = 0;
+    pads.rumble = (small, big) => {
+      if (small || big) w.rumbles++;
+    };
+  });
   // typed key by key: checks SDL does not swallow keyboard input outside the canvas
   await page.locator('#name').pressSequentially(name);
   if (played) await soloFirst(page);
   if (code) {
+    await page.click('#show-join');
     await page.locator('#code').pressSequentially(code);
     await page.click('#join');
   } else await page.click('#host');
@@ -170,6 +179,9 @@ if (process.env.CHEATS) {
 }
 log.push(`[info] ${humans} players in the room, guest page is driver ${B}`);
 await a.screenshot({ path: `${out}/net-lobby.png` });
+await b.evaluate(() => {
+  /** @type {any} */ (window).rumbles = 0; // the solo race's
+});
 await a.click('#go');
 await Promise.all([a, b].map((p) => p.waitForSelector('#lobby', { state: 'hidden', timeout: 20000 })));
 log.push('[test] race started on both pages: OK');
@@ -281,6 +293,9 @@ const heldItems = await b.evaluate(
 log.push(
   `[test] traces: ${bTraces.length} frames, guest held an item during ${heldItems} frames${heldItems > 100 ? ' OK' : ' FAILED'}`,
 );
+// the guest is not driver 0: its rumble must still reach its first pad
+const rumbles = await b.evaluate(() => /** @type {any} */ (window).rumbles);
+if (!finish) log.push(`[test] guest rumble: ${rumbles} frames${rumbles > 0 ? ' OK' : ' FAILED'}`);
 // frame at which each human finished (ACTION_RACE_FINISHED = 0x2000000) and the race ended (END_OF_RACE = 0x200000),
 // from the guest's traces
 log.push(

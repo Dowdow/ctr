@@ -175,12 +175,6 @@ button.secondary {
   flex: 1;
 }
 
-.or {
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 .note {
   color: var(--muted);
   font-size: 0.85rem;
@@ -592,10 +586,27 @@ td:last-child {
   font-weight: 600;
 }
 
-/* same width for every select; fits "Rendering" */
-#room label {
+/* same width for every field; fits "Rendering" */
+#room label,
+#online label {
   display: grid;
   grid-template-columns: 5.5rem 1fr;
+}
+
+#rumble-row {
+  display: grid;
+  grid-template-columns: 5.5rem auto 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+
+#rumble-level:disabled {
+  opacity: 0.4;
+}
+
+.step {
+  display: grid;
+  gap: 0.8rem;
 }
 
 #lobby input,
@@ -626,6 +637,7 @@ td:last-child {
 
 #lobby input[type="checkbox"] {
   flex: none;
+  justify-self: start;
   padding: 0;
   accent-color: var(--orange);
 }

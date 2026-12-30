@@ -65,7 +65,7 @@ const TRACE_FIELDS = [
 /** @typedef {{ t: 'start', track: number, laps: number, cheats: number, difficulty: number, cup: number, cupRace: number, delay: number, testMode: boolean, roster: RosterEntry[] }} StartMessage */
 /** @typedef {{ slot: number, frame: number, hash: number }} Hash */
 /** Server → page JSON messages (server/src/room.rs). @typedef {RoomMessage | StartMessage
- *   | { t: 'welcome', slot: number } | { t: 'error', message: string } | { t: 'left', slot: number, after: number }
+ *   | { t: 'unlocked' } | { t: 'welcome', slot: number } | { t: 'error', message: string, password?: boolean } | { t: 'left', slot: number, after: number }
  *   | ({ t: 'hash' } & Hash) | { t: 'pong', id: unknown }} ServerMessage */
 
 const net = {
@@ -110,7 +110,8 @@ const net = {
   /** @type {((code: string) => void) | null} */ onWelcome: null,
   /** @type {((room: RoomMessage) => void) | null} */ onRoom: null,
   /** @type {((start: StartMessage) => void) | null} */ onStart: null,
-  /** @type {((message: string) => void) | null} */ onError: null,
+  /** needPassword: refused for the server password @type {((message: string, needPassword: boolean) => void) | null} */ onError:
+    null,
   /** @type {(() => void) | null} */ onClose: null,
   /** @type {((slot: number) => void) | null} */ onDesync: null,
   // lockstep state, set by begin()
@@ -132,12 +133,29 @@ const net = {
   /** @type {(() => void) | null} wakes waitFrame() when an input or a departure arrives */
   waiter: null,
 
-  // create = host a new room with this code, otherwise join an existing one
-  /** @param {string} name @param {string} code @param {boolean} create */
-  connect(name, code, create) {
-    const q = new URLSearchParams({ room: code, name, v: BUILD, ...(create ? { create: '1' } : {}) });
-    this.code = code;
+  /** @param {Record<string, string>} query @param {string} password server's, '' if unknown */
+  open(query, password) {
+    const q = new URLSearchParams({ ...query, v: BUILD });
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
+    // first message, always (a server without a password ignores it); not in the URL: reverse proxies log it
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'password', password }));
+    return ws;
+  },
+  // is this the server's password? null: no answer (offline)
+  /** @param {string} password @returns {Promise<ServerMessage | null>} 'unlocked' or 'error' */
+  check(password) {
+    return new Promise((resolve) => {
+      const ws = this.open({ check: '1' }, password);
+      ws.onmessage = (e) => resolve(JSON.parse(e.data));
+      ws.onclose = () => resolve(null);
+    });
+  },
+
+  // create = host a new room with this code, otherwise join an existing one
+  /** @param {string} name @param {string} code @param {boolean} create @param {string} password */
+  connect(name, code, create, password) {
+    this.code = code;
+    const ws = this.open({ room: code, name, ...(create ? { create: '1' } : {}) }, password);
     this.ws = ws;
     ws.binaryType = 'arraybuffer';
     clearInterval(this.pinger);
@@ -193,7 +211,7 @@ const net = {
       this.slot = m.slot;
       this.onWelcome?.(this.code);
     } else if (m.t === 'room') this.onRoom?.(m);
-    else if (m.t === 'error') this.onError?.(m.message);
+    else if (m.t === 'error') this.onError?.(m.message, !!m.password);
     // a roster without us (cannot happen with this server): not our race, the others don't wait for us
     else if (m.t === 'start' && !m.roster.some((p) => p.slot === this.slot))
       console.error('[net] start without us ignored');

@@ -55,9 +55,19 @@
     <div id="lobby" class="card" hidden>
       <section id="home">
         <h2>Race online</h2>
-        <div class="row"><input id="name" minlength="2" maxlength="16" required placeholder="Your name" aria-label="Your name (2 to 16 characters)" autocomplete="nickname"><button id="host">Host a room</button></div>
-        <p class="or">or join a friend's room</p>
-        <div class="row"><input id="code" minlength="4" maxlength="4" placeholder="CODE" autocomplete="off"><button id="join">Join room</button></div>
+        <!-- one step at a time (web/lobby.js, refreshHome): server password if it has one, name, then host or join -->
+        <div id="locked" class="step" hidden>
+          <label>Server password <input id="password" type="password" autocomplete="current-password"></label>
+          <button id="unlock">Continue</button>
+        </div>
+        <div id="online" class="step" hidden>
+          <label>Your name <input id="name" minlength="2" maxlength="16" required placeholder="2 to 16 characters" autocomplete="nickname"></label>
+          <div id="choice" class="row" hidden><button id="host">Host a room</button><button id="show-join">Join a room</button></div>
+          <div id="join-step" class="step" hidden>
+            <label>Room code <input id="code" minlength="4" maxlength="4" placeholder="CODE" autocomplete="off"></label>
+            <div class="row"><button id="hide-join" class="secondary">Back</button><button id="join">Join</button></div>
+          </div>
+        </div>
         <p class="note" id="home-note"></p>
         <hr>
         <h2>Race offline</h2>
@@ -108,6 +118,7 @@
             <h3>Sound &amp; display</h3>
             <label>Rendering <select id="render"><option value="8">Sharp</option><option value="1">Original</option></select></label>
             <label>Volume <input type="range" id="volume" min="0" max="100" step="5" value="100"></label>
+            <div id="rumble-row"><label for="rumble">Rumble</label><input type="checkbox" id="rumble" title="Gamepad rumble"><input type="range" id="rumble-level" min="10" max="100" step="10" value="100" aria-label="Rumble strength"></div>
           </div>
         </div>
         <ol id="standings" hidden></ol>

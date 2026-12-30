@@ -110,6 +110,20 @@ renderSelect.onchange = () => {
   localStorage.setItem('ctr-render', renderSelect.value);
   Module.ctrRenderScale = Number(renderSelect.value);
 };
+// Gamepad rumble: same, off by default. A buzz at each change to feel the strength
+$('rumble').checked = localStorage.getItem('ctr-rumble') === '1';
+$('rumble-level').value = localStorage.getItem('ctr-rumble-level') ?? '100';
+function applyRumble() {
+  $('rumble-level').disabled = !$('rumble').checked;
+  pads.rumbleLevel = $('rumble').checked ? Number($('rumble-level').value) / 100 : 0;
+}
+applyRumble();
+$('rumble').onchange = $('rumble-level').oninput = () => {
+  applyRumble();
+  localStorage.setItem('ctr-rumble', $('rumble').checked ? '1' : '0');
+  localStorage.setItem('ctr-rumble-level', $('rumble-level').value);
+  if (pads.rumbleLevel) pads.buzz(255, 255);
+};
 // listed alphabetically, each option keeps the engine ID as value
 const trackSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('track')));
 TRACKS.map((n, i) => /** @type {[string, number]} */ ([n, i]))
@@ -326,24 +340,64 @@ $('solo').onclick = () => {
   renderCharacters(soloCharacter);
   show('room');
 };
-// online needs a name of 2-16 characters (checked by the server too) and a 4-character code to join; solo needs neither
+// online, one step at a time: the server password if it has one, a name of 2-16 characters (checked by the server too),
+// then host or join, then the 4-character code (at once with an invite link). Solo needs none of them.
 const NAME_MIN = 2;
+let password = localStorage.getItem('ctr-password') || '';
+let joining = $('code').value !== '';
 const refreshHome = () => {
   const named = [...$('name').value.trim()].length >= NAME_MIN;
-  $('host').disabled = !named;
-  $('join').disabled = !named || !/^[A-Z0-9]{4}$/.test($('code').value.trim().toUpperCase());
+  $('choice').hidden = !named || joining;
+  $('join-step').hidden = !named || !joining;
+  $('host').disabled = false;
+  $('join').disabled = !/^[A-Z0-9]{4}$/.test($('code').value.trim().toUpperCase());
 };
+/** @param {boolean} locked */
+const showLocked = (locked) => {
+  $('locked').hidden = !locked;
+  $('online').hidden = locked;
+};
+/** @param {string} given */
+async function unlock(given) {
+  $('unlock').disabled = true;
+  const m = await net.check(given);
+  $('unlock').disabled = false;
+  const refused = m?.t === 'error' ? m : null; // no answer (offline): connecting will say so
+  showLocked(!!refused?.password);
+  // nothing tried yet: the field is enough, no error
+  note('home-note', refused && (given || !refused.password) ? refused.message : '', true);
+  if (refused) return;
+  password = given;
+  localStorage.setItem('ctr-password', given);
+}
+unlock(password);
+$('unlock').onclick = async () => {
+  await unlock($('password').value);
+  $($('locked').hidden ? 'name' : 'password').focus();
+};
+$('password').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !$('unlock').disabled) $('unlock').click();
+});
 $('name').addEventListener('input', () => {
   note('home-note', '');
   refreshHome();
 });
 $('code').addEventListener('input', refreshHome);
+/** @param {boolean} on */
+const setJoining = (on) => {
+  joining = on;
+  note('home-note', '');
+  refreshHome();
+  $(on ? 'code' : 'show-join').focus();
+};
+$('show-join').onclick = () => setJoining(true);
+$('hide-join').onclick = () => setJoining(false);
 refreshHome();
 /** @param {string} code @param {boolean} create */
 function connect(code, create) {
   note('home-note', 'Connecting…');
   $('host').disabled = $('join').disabled = true;
-  net.connect(playerName(), code, create);
+  net.connect(playerName(), code, create, password);
 }
 $('host').onclick = () =>
   connect(
@@ -369,6 +423,7 @@ net.onWelcome = (code) => {
 };
 net.onRoom = (room) => {
   const host = room.host === net.slot;
+  hosting = host;
   $('players').replaceChildren(
     ...room.players.map((p) => {
       const li = document.createElement('li');
@@ -414,7 +469,7 @@ net.onRoom = (room) => {
       ? `Start the cup${over ? ' again' : ''}`
       : 'Start race';
   renderStandings(room);
-  if (running && !racing.length) startCountdown(host);
+  if (running && !racing.length) startCountdown();
   else stopCountdown();
   if (running && !racing.length) return; // the countdown writes the note
   const leader = cup && over ? room.points.indexOf(Math.max(...room.points)) : -1;
@@ -454,8 +509,8 @@ function renderStandings(room) {
 // between cup races: the next one starts by itself (sent by the host's page), the host can start it sooner
 /** @type {ReturnType<typeof setInterval> | undefined} */
 let countdown;
-/** @param {boolean} host */
-function startCountdown(host) {
+let hosting = false; // may change during the countdown (the host left)
+function startCountdown() {
   if (countdown) return;
   const end = Date.now() + CUP_COUNTDOWN * 1000;
   const tick = () => {
@@ -463,7 +518,7 @@ function startCountdown(host) {
     note('room-note', `Next race in ${Math.max(left, 0)} s.`);
     if (left <= 0) {
       stopCountdown();
-      if (host) net.send({ t: 'start' });
+      if (hosting) net.send({ t: 'start' });
     }
   };
   countdown = setInterval(tick, 250);
@@ -473,7 +528,10 @@ function stopCountdown() {
   clearInterval(countdown);
   countdown = undefined;
 }
-net.onError = (message) => note(online ? 'room-note' : 'home-note', message, true);
+net.onError = (message, needPassword) => {
+  note(online ? 'room-note' : 'home-note', message, true);
+  if (needPassword) showLocked(true); // changed since the page was opened
+};
 // shown over the game for a few seconds (connection lost, desync)
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let toastTimer;
