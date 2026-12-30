@@ -3,6 +3,10 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality; from 1.0 on it holds tested releases only and testing goes to `:edge`.
 
+## Unreleased
+
+- Dependencies: Node 22 → 26 for the checks and tests (images and `@types/node` 26.6.12); nothing served changes.
+
 ## 0.17.0 (2026-12-30)
 
 - Gamepad rumble, solo and online: tick "Rumble" in the room and set its strength, felt as you move the slider (Chrome,

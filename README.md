@@ -191,7 +191,7 @@ Everything runs in Docker, nothing to install.
 git config core.hooksPath scripts/hooks   # once per clone: type check before each commit
 
 # optional, for your editor (types, Biome): the scripts don't need it
-docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v "$PWD:/p" -w /p node:22-slim npm ci --ignore-scripts
+docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v "$PWD:/p" -w /p node:26-slim npm ci --ignore-scripts
 
 # no disc needed
 scripts/typecheck.sh                      # types, lint and format of the page and tests (--write fixes the format)

@@ -5,7 +5,7 @@
 // Usage: node server-web.mjs ws://host:port [ws://host:port]   (the second one: a server with SERVER_PASSWORD=s3cret,
 //   checked first; Node >= 22, global WebSocket). From the repo:
 //   docker run -d --name ctr-web-srv --network ctrnet -e TRUSTED_PROXIES=172.16.0.0/12 ctr:web
-//   docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:22-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
+//   docker run --rm --network ctrnet -v "$PWD/tests:/t:ro" node:26-alpine node /t/server-web.mjs ws://ctr-web-srv:8080
 // The server must run as in production, plus TRUSTED_PROXIES covering this container's address (the test plays the
 // reverse proxy to pick its X-Forwarded-For addresses) and without CTR_TEST_MODE (checked).
 // Exits at the first failed check ("FAIL ..."), else prints "all server checks passed".

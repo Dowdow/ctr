@@ -13,5 +13,5 @@ else rw=ro; run='npx tsc -p tsconfig.json && npx tsc -p tests && npx biome ci --
 exec docker run --rm -e npm_config_update_notifier=false -v ctr-typecheck-modules:/p/node_modules -w /p \
   -v "$PWD/web:/p/web:$rw" -v "$PWD/tests:/p/tests:$rw" -v "$PWD/tsconfig.json:/p/tsconfig.json:ro" \
   -v "$PWD/biome.json:/p/biome.json:ro" \
-  -v "$PWD/package.json:/p/package.json:ro" -v "$PWD/package-lock.json:/p/package-lock.json:ro" node:22-alpine \
+  -v "$PWD/package.json:/p/package.json:ro" -v "$PWD/package-lock.json:/p/package-lock.json:ro" node:26-alpine \
   sh -c "npm ci --no-audit --no-fund --silent && $run"
