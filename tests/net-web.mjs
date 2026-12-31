@@ -158,7 +158,9 @@ const again = await a.context().newPage();
 await again.goto(url);
 log.push(`[test] name remembered: ${(await again.inputValue('#name')) === 'Ann' ? 'OK' : 'FAILED'}`);
 await again.close();
-await a.waitForFunction((n) => document.querySelectorAll('#players li').length === n, humans, { timeout: 20000 });
+await a.waitForFunction((n) => document.querySelectorAll('#characters .player').length === n, humans, {
+  timeout: 20000,
+});
 // host changes the track (TRACK=n, default Coco Park; plain run: Blizzard Bluff, for its snowballs): guests must follow
 // FINISH=1 runs a cup (Wumpa Cup: Crash Cove, then Tiger Temple)
 const track = process.env.FINISH === '1' ? '3' : process.env.TRACK || (plain ? '2' : '14');

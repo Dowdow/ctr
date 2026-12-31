@@ -90,7 +90,7 @@ test("a refused join shows the server's reason, not the closed connection that f
 
 test('no answer: says so, or can be tried again, without a second player left behind', async () => {
   await click('host');
-  expect([note(), byId('host').disabled]).toEqual(['Connecting…', true]);
+  expect([byId('host').textContent, byId('host').disabled]).toEqual(['Connecting…', true]);
   FakeSocket.last.close();
   await settle();
   expect([note(), byId('host').disabled]).toEqual(['Could not reach the server.', false]);
@@ -104,7 +104,7 @@ test('no answer: says so, or can be tried again, without a second player left be
   expect(FakeSocket.last).not.toBe(hanging);
   expect(hanging.readyState).toBe(3);
   await settle();
-  expect(note()).toBe('Connecting…');
+  expect([note(), byId('host').textContent]).toEqual(['', 'Connecting…']);
 });
 
 test('a solo race drops a connection still opening', async () => {

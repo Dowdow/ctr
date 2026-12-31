@@ -16,10 +16,9 @@ import PadInfo from './PadInfo.vue';
     <h1 class="title mb-[0.6rem] text-[1.7rem]/none [text-shadow:3px_3px_0_var(--color-red)]!">CTR Web</h1>
     <PadInfo />
     <ControlsTable />
-    <template v-if="!game.touch">
-      <NoteText v-if="!layoutKnown" class="mt-2">Keys go by position: on AZERTY, Z is W and Q is A.</NoteText>
-      <NoteText class="mt-2">Click the game screen if the keyboard stops responding.</NoteText>
-    </template>
+    <NoteText v-if="!game.touch && !layoutKnown" class="mt-2">
+      Keys go by position: on AZERTY, Z is W and Q is A.
+    </NoteText>
     <!-- new tabs: leaving this page would stop the game -->
     <NoteText class="mt-2 [&_a]:text-yellow [&_a]:underline">
       Unofficial fan project, not affiliated with the owners of Crash Team Racing. No game data is included: you play

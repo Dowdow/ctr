@@ -118,7 +118,7 @@ export function setJoining(on: boolean) {
 function connect(code: string, create: boolean) {
   const name = home.name.trim();
   localStorage.setItem('ctr-name', name);
-  note('homeNote', 'Connecting…');
+  note('homeNote', '');
   home.connecting = true;
   net.connect(name, code, create, password);
 }
@@ -170,39 +170,32 @@ const cupOver = computed(() => (room.value?.cupRace ?? 0) >= 4);
 const cupRunning = computed(() => !!room.value?.cup && room.value.cupRace > 0 && !cupOver.value);
 export const trackLocked = computed(() => !isHost.value || !!cup.value);
 export const canGo = computed(() => isHost.value && !racers.value.length);
+/** seconds before the next cup race starts by itself */
+const nextIn = ref<number | null>(null);
 export const goLabel = computed(() => {
-  if (cupRunning.value) return `Next race (${(room.value?.cupRace ?? 0) + 1}/4)`;
+  if (cupRunning.value)
+    return `Next race (${(room.value?.cupRace ?? 0) + 1}/4)${nextIn.value === null ? '' : ` · ${nextIn.value} s`}`;
+  if (!isHost.value) return 'Waiting for host';
   return cup.value ? `Start the cup${cupOver.value ? ' again' : ''}` : 'Start race';
 });
-export const players = computed(() =>
-  (room.value?.players ?? []).map((p) => ({
-    slot: p.slot,
-    me: p.slot === online.mySlot,
-    who: `${p.slot === room.value?.host ? '★ ' : ''}${p.name}${p.slot === online.mySlot ? ' (you)' : ''}`,
-    what: p.inLobby ? CHARACTERS[p.character] : 'racing…',
-  })),
-);
 export const characters = computed(() => {
   const mine = lobby.online
     ? room.value?.players.find((p) => p.slot === online.mySlot)?.character
     : lobby.soloCharacter;
-  return CHARACTERS.map((name, id) => ({
-    id,
-    name,
-    icon: icons.character[id],
-    mine: id === mine,
-    takenBy: room.value?.players.find((p) => p.slot !== online.mySlot && p.character === id)?.name,
-  }));
+  return CHARACTERS.map((name, id) => {
+    const p = room.value?.players.find((p) => p.character === id);
+    return {
+      id,
+      name,
+      icon: icons.character[id],
+      mine: id === mine,
+      player: p?.name,
+      host: !!p && p.slot === room.value?.host,
+      takenBy: p?.slot === online.mySlot ? undefined : p?.name,
+    };
+  });
 });
-export const roomStatus = computed(() => {
-  const r = room.value;
-  if (!r || !racers.value.length) return '';
-  const names = [...ITEMS, ...CHEATS].filter((o) => o.value & r.cheats).map((o) => o.label.toLowerCase());
-  return (
-    `${r.cup ? `${CUPS[r.cup - 1].name} in progress, race ${Math.min(r.cupRace + 1, 4)}/4` : 'A race is in progress'}` +
-    `${names.length ? ` with ${names.join(', ')}` : ''} (${racers.value.map((p) => p.name).join(', ')}): you will join the next one.`
-  );
-});
+export const roomStatus = computed(() => (racers.value.length ? "Race in progress: you're in the next one" : ''));
 const driverName = (r: RoomMessage, character: number) =>
   r.players.find((p) => p.character === character)?.name ?? `${CHARACTERS[character]} (bot)`;
 export const standings = computed(() => {
@@ -307,7 +300,6 @@ export function back() {
   if (lobby.online) leaveRoom();
   lobby.view = 'home';
 }
-export const noteCopied = () => note('roomNote', `Code ${online.code} copied: send it to your friends.`);
 
 // between cup races: the next one starts by itself (sent by the host's page), the host can start it sooner
 let countdown: ReturnType<typeof setInterval> | undefined;
@@ -315,9 +307,8 @@ function startCountdown() {
   if (countdown) return;
   const end = Date.now() + CUP_COUNTDOWN * 1000;
   const tick = () => {
-    const left = Math.ceil((end - Date.now()) / 1000);
-    note('roomNote', `Next race in ${Math.max(left, 0)} s.`);
-    if (left > 0) return;
+    nextIn.value = Math.max(Math.ceil((end - Date.now()) / 1000), 0);
+    if (nextIn.value) return;
     stopCountdown();
     if (isHost.value) net.send({ t: 'start' }); // may have changed during the countdown (the host left)
   };
@@ -327,6 +318,7 @@ function startCountdown() {
 function stopCountdown() {
   clearInterval(countdown);
   countdown = undefined;
+  nextIn.value = null;
 }
 
 net.onWelcome = (code) => {
@@ -344,11 +336,9 @@ net.onRoom = (r) => {
   const track = next ? next.tracks[r.cupRace >= 4 ? 0 : r.cupRace] : r.track;
   Object.assign(settings, { track, laps: r.laps, cup: r.cup, difficulty: r.difficulty, bots: r.bots });
   showCheats(r.cheats);
-  if (cupRunning.value && !racers.value.length) return startCountdown();
-  stopCountdown();
-  if (next && cupOver.value)
-    note('roomNote', `${next.name} over: ${driverName(r, r.points.indexOf(Math.max(...r.points)))} wins!`);
-  else note('roomNote', isHost.value ? '' : `Waiting for the host to start the ${next ? 'cup' : 'race'}.`);
+  note('roomNote', '');
+  if (cupRunning.value && !racers.value.length) startCountdown();
+  else stopCountdown();
 };
 net.onError = (message, needPassword) => {
   note(lobby.online ? 'roomNote' : 'homeNote', message, true);

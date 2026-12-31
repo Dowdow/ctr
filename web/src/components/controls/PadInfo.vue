@@ -20,7 +20,7 @@ async function copyProfile() {
 
 <template>
   <div class="mb-[0.8rem] flex flex-col gap-[0.4rem]">
-    <NoteText v-if="!firstPad" class="mt-2">No gamepad: plug one in and press a button.</NoteText>
+    <NoteText v-if="!firstPad" class="mt-2">No gamepad detected</NoteText>
     <template v-else>
       <div class="font-bold">
         🎮 {{ firstPad.name

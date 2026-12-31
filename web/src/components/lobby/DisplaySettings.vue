@@ -11,7 +11,8 @@ import SectionTitle from './SectionTitle.vue';
   <SelectField id="render" v-model="prefs.render" label="Rendering" :options="RENDERINGS" />
   <div class="labelled">
     <label for="volume">Volume</label>
-    <RangeInput id="volume" v-model="prefs.volume" min="0" max="100" step="5" />
+    <!-- greyed when muted, not disabled: moving it unmutes (stores/prefs.ts) -->
+    <RangeInput id="volume" v-model="prefs.volume" min="0" max="100" step="5" :class="{ 'opacity-40 grayscale': prefs.muted }" />
   </div>
   <div class="grid grid-cols-[5.5rem_auto_1fr] items-center gap-4">
     <label for="rumble">Rumble</label>

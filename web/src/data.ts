@@ -40,6 +40,25 @@ export const CHARACTERS = [
   'Fake Crash',
   'Nitros Oxide',
 ];
+// Each character's dot on the race's minimap (g_colors, upstream/game/DecalFont.c), as classes Tailwind can find
+export const CHARACTER_COLOURS = [
+  '[--kart:#0066f5]',
+  '[--kart:#f60000]',
+  '[--kart:#5bdc00]',
+  '[--kart:#f500f5]',
+  '[--kart:#a900ff]',
+  '[--kart:#aacc00]',
+  '[--kart:#00e6e6]',
+  '[--kart:#5500ff]',
+  '[--kart:#406080]',
+  '[--kart:#e6d300]',
+  '[--kart:#ff7f00]',
+  '[--kart:#cc9747]',
+  '[--kart:#40bfff]',
+  '[--kart:#ffffff]',
+  '[--kart:#808080]',
+  '[--kart:#80e650]',
+];
 // Same list as server/src/room.rs (CUPS). Online the room runs the cup, solo uses the engine's own.
 export const CUPS = [
   { name: 'Wumpa Cup', tracks: [3, 4, 2, 14] },

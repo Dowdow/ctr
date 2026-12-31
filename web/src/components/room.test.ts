@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { RoomMessage } from '../engine/net.ts';
 import { byId, click, FakeSocket, loadPage, mount, room, settle } from '../testing.ts';
 
-const text = () => document.body.textContent;
 const select = async (id: string, value: number) => {
   byId(id).value = String(value);
   byId(id).dispatchEvent(new Event('change'));
@@ -46,35 +45,57 @@ test("a guest sees the host's settings and can't change them", async () => {
   expect(['track', 'track-next', 'mode', 'laps', 'difficulty', 'item', 'go'].every((id) => byId(id).disabled)).toBe(
     true,
   );
+  expect(byId('go').textContent).toBe('Waiting for host');
+  expect(document.querySelectorAll('[aria-label="Chosen by the host"]')).toHaveLength(2); // race and cheats
   const boxes = [...document.querySelectorAll<HTMLInputElement>('#cheats input')];
   expect(boxes.map((b) => b.checked)).toEqual([true, false, false, false, false]);
   expect(boxes.every((b) => b.disabled)).toBe(true);
 });
 
-test("someone else's character is locked, ours is not", async () => {
+test("someone else's character is locked, ours is not, each with its player's name", async () => {
   await openRoom(0, room([0, 5]));
-  expect([characters()[5].disabled, characters()[5].title]).toEqual([true, 'Taken by Bob']);
+  expect([0, 5, 2].map((c) => characters()[c].querySelector('.player')?.textContent)).toEqual([
+    'Ann',
+    'Bob',
+    undefined,
+  ]);
+  expect([0, 5].map((c) => !!characters()[c].querySelector('[aria-label=Host]'))).toEqual([true, false]);
+  expect([characters()[5].disabled, characters()[5].title]).toEqual([true, 'Dingodile, taken by Bob']);
   expect([characters()[0].disabled, characters()[0].getAttribute('aria-pressed')]).toEqual([false, 'true']);
   characters()[2].click();
   expect(FakeSocket.last.sentOf('pick')).toEqual([{ t: 'pick', character: 2 }]);
 });
 
-test('joining during a race: told who races, no start until they are back', async () => {
+test('copy code: the button says so for a moment', async () => {
+  vi.useFakeTimers();
+  await openRoom(0, room([0]));
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  const shown = () => byId('copy').querySelector('span > span:not(.invisible)')?.textContent;
+  expect(shown()).toBe('Copy code');
+  await click('copy');
+  expect([writeText.mock.calls, shown()]).toEqual([[[byId('room-code').textContent]], 'Copied!']);
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(shown()).toBe('Copy code');
+  vi.unstubAllGlobals();
+});
+
+test('joining during a race: told so, no start until they are back', async () => {
   const message = room([0, 5]);
   message.players[1].inLobby = false;
   await openRoom(0, message);
-  expect(byId('room-status').textContent).toContain('(Bob): you will join the next one.');
+  expect(byId('room-status').textContent).toContain('Race in progress');
   expect(byId('go').disabled).toBe(true);
 });
 
 test('between two cup races: a countdown, then the host starts the next one, once', async () => {
   vi.useFakeTimers();
   await openRoom(0, room([0, 5], { cup: 1, cupRace: 1 }));
-  expect(text()).toContain('Next race in 10 s.');
+  expect(byId('go').textContent).toBe('Next race (2/4) · 10 s');
   expect(byId('track').value).toBe('4');
   await vi.advanceTimersByTimeAsync(5000);
   await FakeSocket.last.receive(room([0, 5], { cup: 1, cupRace: 1 })); // a state in between does not restart it
-  expect(text()).toContain('Next race in 5 s.');
+  expect(byId('go').textContent).toBe('Next race (2/4) · 5 s');
   expect(FakeSocket.last.sentOf('start')).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(20000);
   expect(FakeSocket.last.sentOf('start')).toHaveLength(1);
@@ -95,7 +116,7 @@ test('a guest never starts the next race', async () => {
   vi.useFakeTimers();
   await openRoom(1, room([0, 5], { cup: 1, cupRace: 1 }));
   await vi.advanceTimersByTimeAsync(20000);
-  expect(text()).toContain('Next race in 0 s.');
+  expect(byId('go').textContent).toBe('Next race (2/4)');
   expect(FakeSocket.last.sentOf('start')).toHaveLength(0);
 });
 
@@ -106,10 +127,10 @@ test('leaving during the countdown stops it: nothing of it in the solo screen', 
   expect([lobby.view, lobby.online, location.search]).toEqual(['home', false, '']);
   openSolo();
   await vi.advanceTimersByTimeAsync(1000);
-  expect(text()).not.toContain('Next race in');
+  expect(byId('go').textContent).toBe('Start the cup');
 });
 
-test('cup standings: best first, bots included, our line marked; the winner at the end', async () => {
+test('cup standings: best first, bots included, our line marked', async () => {
   const points = Array(16).fill(0);
   points[5] = 9;
   points[7] = 30;
@@ -117,7 +138,6 @@ test('cup standings: best first, bots included, our line marked; the winner at t
   const lines = [...document.querySelectorAll('#standings li')];
   expect(lines.map((l) => l.textContent)).toEqual(['1. Pura (bot)30', '2. Bob9', '3. Ann0']);
   expect(lines.map((l) => l.classList.contains('text-yellow'))).toEqual([false, false, true]);
-  expect(text()).toContain('Wumpa Cup over: Pura (bot) wins!');
   expect(byId('go').textContent).toBe('Start the cup again');
 });
 

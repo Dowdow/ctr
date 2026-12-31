@@ -34,7 +34,7 @@ unlockSaved();
         autocomplete="nickname"
       />
       <div id="choice" class="grid grid-cols-2 gap-[0.6rem]" :hidden="!named || home.joining">
-        <BaseButton id="host" :disabled="home.connecting" @click="hostRoom">Host a room</BaseButton>
+        <BaseButton id="host" :disabled="home.connecting" @click="hostRoom">{{ home.connecting ? 'Connecting…' : 'Host a room' }}</BaseButton>
         <BaseButton id="show-join" @click="setJoining(true)">Join a room</BaseButton>
       </div>
       <div id="join-step" class="grid gap-[0.8rem]" :hidden="!named || !home.joining">
@@ -51,7 +51,7 @@ unlockSaved();
         />
         <div class="grid grid-cols-2 gap-[0.6rem]">
           <BaseButton id="hide-join" variant="secondary" @click="setJoining(false)">Back</BaseButton>
-          <BaseButton id="join" :disabled="!canJoin" @click="joinRoom">Join</BaseButton>
+          <BaseButton id="join" :disabled="!canJoin" @click="joinRoom">{{ home.connecting ? 'Connecting…' : 'Join' }}</BaseButton>
         </div>
       </div>
     </div>
