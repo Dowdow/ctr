@@ -3,7 +3,7 @@
 Releases are git tags `X.Y.Z` (no "v"), published as `ghcr.io/dowdow/ctr:X.Y.Z`, `:X.Y` and `:latest`.
 Before 1.0, `:latest` may still be beta quality.
 
-## Unreleased
+## 0.19.0 (2026-12-31)
 
 - Bots, solo and online, chosen by the host:
 
@@ -12,6 +12,14 @@ Before 1.0, `:latest` may still be beta quality.
   | Original | the game picks them, 8 karts |
   | None | players only |
   | Custom | up to 7 characters, in order: players take the place of the last ones |
+- Room and solo screens, less scrolling:
+  - three columns on a wide screen, and "Start race" always in sight;
+  - each player's name is on their character (★ = host) instead of in a separate list, and the characters of
+    the others take the colour of their dot on the minimap;
+  - fewer messages: "Waiting for host", the countdown between two cup races, "Connecting…" and "Copied!" are now on
+    the buttons;
+  - the room code and its copy button are on the title's line;
+  - on a phone, four characters per row.
 
 ## 0.18.1 (2026-12-30)
 

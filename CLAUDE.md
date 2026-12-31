@@ -45,7 +45,7 @@ scripts/    apply-patches.sh, edit-patches.sh, upstream-check.sh, smoke-native.s
 tests/      smoke-web.mjs, net-web.mjs (Playwright), server-web.mjs, net-unit.mjs (Node); headers say what and how.
             tsconfig.json, globals.d.ts: their type check
 .github/    workflows/image.yml (CI, image push), dependabot.yml
-Dockerfile  stages: sources, native, native-run, web-build, rust-tools, server-build, page-build, prod, server-test, browser-test
+Dockerfile  stages: sources, native, native-run, web-build, rust-tools, server-build, page-build, prod, server-test-tools, server-test, browser-test
 package.json  the page's dependencies and the check and test tools, versions pinned; npm run dev / build / check / format / test
 assets/     the user's ctr-u.bin (ignored by git and docker)
 out/        local outputs (logs, screenshots), ignored
@@ -166,6 +166,11 @@ The server and `net-unit` test lines are in their file headers and in `scripts/t
   (boost by leaving its circle), Item next to it. A gamepad on a touch screen hides only the on-screen controls.
 - Narrow screens: the original menu stays visible in a band above the lobby, Start race sticks to the bottom (user's
   request).
+- Room (user's request, 2026-12-31): players' names are on the character tiles (over the character's name: a tile must
+  never change size, names stay on one line), no separate list. Others' tiles take the colour of their minimap dot
+  (`CHARACTER_COLOURS`), not greyed. State goes on the buttons (waiting for the host, countdown, connecting, copied);
+  messages are for errors and the race in progress. Code and copy button on the title's line; one to three columns by the
+  panel's own width (`RoomPanel.vue`); Start race always sticks to the bottom.
 - Perspective-correct textures (a simple PGXP) tried and dropped: no visible gain, ~10% missing lookups would make
   textures flicker; a real PGXP would track every vertex through the renderer.
 - Server password (`SERVER_PASSWORD`, optional): guards the rooms, not the page (no game data, solo plays offline). Sent
@@ -248,4 +253,6 @@ Closed for the beta (2026-12-19), each with its reason: don't reopen without a n
 - Hosting: image `ghcr.io/dowdow/ctr`, published on git tags only (`X.Y.Z`, no "v", user's choice; no `edge` image:
   the user doesn't use it), `.github/workflows/image.yml`; setup in README. The user hosts it
   behind SWAG: their compose needs `TRUSTED_PROXIES`, else every player shares the proxy's limits.
+- Releasing: push `main`, wait for its CI run, then push the tag: the tag's run reads the cache `main` wrote (~3 min
+  instead of ~11). Pushed together, both build everything.
 - Tag only when the user says so. Internet tests are done by the user as they go.
