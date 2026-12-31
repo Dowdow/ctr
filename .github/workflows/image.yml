@@ -73,6 +73,10 @@ jobs:
           context: .
           target: server-test
           outputs: type=cacheonly
+          # both again: a layer found in the cache by a step above is not downloaded, so not there for this one
+          cache-from: |
+            type=gha
+            type=gha,scope=server-test-tools
           no-cache-filters: server-test
 
       # the running server from outside; TRUSTED_PROXIES lets the test pick its X-Forwarded-For addresses, no
