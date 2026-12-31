@@ -86,9 +86,12 @@ CMD ["ctr-server"]
 # Not part of the prod image; scripts/test-all.sh and the CI build this target. Test stages come after prod: the
 # legacy builder (no BuildKit) builds every stage written before its target.
 # From rust-tools: a change in server/ must not install the tools again (minutes).
-FROM rust-tools AS server-test
-# known vulnerabilities in the crates (RustSec advisory database, fetched at build: a new advisory fails this stage)
+FROM rust-tools AS server-test-tools
 RUN apk add --no-cache git && cargo install cargo-deny --version 0.22.3 --locked && rustup component add rustfmt clippy
+
+# Apart from its tools: the CI caches them but always runs this stage (known vulnerabilities in the crates: RustSec advisory
+# database, fetched at build, a new advisory fails it).
+FROM server-test-tools AS server-test
 COPY --from=server-build /server /server
 WORKDIR /server
 # format (server/rustfmt.toml) and lints: run `cargo fmt` to fix the first

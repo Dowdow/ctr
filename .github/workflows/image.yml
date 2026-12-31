@@ -53,11 +53,27 @@ jobs:
           tags: ctr:ci
           labels: ${{ steps.meta.outputs.labels }} # incl. image.source: links the package to this repository
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # not on a tag: only that tag could read it, and the space is limited (10 GB)
+          cache-to: ${{ github.ref_type == 'branch' && 'type=gha,mode=max' || '' }}
 
       # server rules without a network (server/tests/) and known vulnerabilities in its crates (cargo deny)
+      # with buildx, like the image: a plain `docker build` has no cache here and compiled the tools again (6 min)
+      - name: Server test tools
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: server-test-tools
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=server-test-tools
+          cache-to: ${{ github.ref_type == 'branch' && 'type=gha,mode=max,scope=server-test-tools' || '' }}
+
       - name: Server unit tests
-        run: docker build --target server-test .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: server-test
+          outputs: type=cacheonly
+          no-cache-filters: server-test
 
       # the running server from outside; TRUSTED_PROXIES lets the test pick its X-Forwarded-For addresses, no
       # CTR_TEST_MODE (the test checks it is off)
